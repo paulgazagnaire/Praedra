@@ -16,7 +16,7 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
     private static Withdrawal Head(int side, ulong number, AdmiralGrade grade = AdmiralGrade.Normal) => new(side, number, new ComputerAdmiral(side, grade, number));
     private static void Kill(SB b, int ship) { b.Ships[ship].HullLost = b.Ships[ship].Hull; b.Step(); Assert.True(b.Ships[ship].Gone); }
 
-    // m7-space-battle T750: from which share on, that is drawn for each battle: over 200 numbers every one of the sixteen between 40 and 55 of 100 for the Collective, between 30 and 45 for the Hand, the same number always the same
+    // m7-space-battle T760: from which share on, that is drawn for each battle: over 200 numbers every one of the sixteen between 40 and 55 of 100 for the Collective, between 30 and 45 for the Hand, the same number always the same
     [Theory, InlineData(0, 30, 45), InlineData(1, 40, 55)]
     public void NotAtTheSameNumberEveryTime(int side, int least, int most)
     {
@@ -29,7 +29,7 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
         Assert.Equal(0, new Withdrawal(side, 1, new ComputerAdmiral(side, Real.Admirals[1] with { HandHomePercent = 0, CollectiveHomePercent = 0 }, 1)).Share(Real)); // 0 = never
     }
 
-    // m7-space-battle T751: where a fight is about a ship or a place the enemy stays, for he can still win that or has to guard it; in every other fight of the game he goes home when he is beaten. Not in a chase, that has rules of its own
+    // m7-space-battle T761: where a fight is about a ship or a place the enemy stays, for he can still win that or has to guard it; in every other fight of the game he goes home when he is beaten. Not in a chase, that has rules of its own
     [Fact]
     public void WhereItIsAboutSomethingHeStays()
     {
@@ -47,9 +47,9 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
     private static SB Even() => Fight(Harmless, 1, Open, At("Mandate", -1500, -4500, 0), At("Mandate", 1500, -4500, 0), At("Writ", -3000, -4500, 0), At("Writ", 3000, -4500, 0),
         At("Ark", -1500, 4500, 180), At("Rake", 1500, 4500, 180), At("Dodger", -3000, 4500, 180), At("Wasp", 3000, 4500, 180));
 
-    // m7-space-battle T752: badly hurt, but with all his ships, he fights on; a second after his first big ship is destroyed all turn for home at once, only the fastest one with big guns, or his squadrons, keeps the others off, and goes too
+    // m7-space-battle T762: badly hurt, but with all his ships, he fights on; a second after his first big ship is destroyed all turn for home at once, only his squadrons keep the others off and go too
     // when they are half through; nobody comes back, the battle is over when the last one has left, and the player has won
-    [Theory, InlineData(AdmiralGrade.Easy, 2, 7), InlineData(AdmiralGrade.Normal, 2, 7), InlineData(AdmiralGrade.Hard, 2, 7), InlineData(AdmiralGrade.Normal, 5, -1)] // the Rake at a fifth: so little is left that the Wasp was on its way home by itself (§30.6), and it does not turn round to cover anybody
+    [Theory, InlineData(AdmiralGrade.Easy, 2, -1), InlineData(AdmiralGrade.Normal, 2, -1), InlineData(AdmiralGrade.Hard, 2, -1), InlineData(AdmiralGrade.Normal, 5, -1)] // the Rake at a fifth: so little is left that the Wasp was on its way home by itself (§30.6), and it does not turn round to cover anybody
     public void AllTogetherAndForGood(AdmiralGrade grade, int hurt, int guard)
     {
         var b = Even(); var head = Head(1, 7, grade); var gone = new SortedSet<int>(); int went = -1;
@@ -83,7 +83,7 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
         output.WriteLine($"{grade}: went at {went}, over at {b.Tick}, guard {head.Guard}");
     }
 
-    // m7-space-battle T753: a ship that has gone home by itself is not a destroyed one: his only other big ship left, he is far the weaker one, and he fights on
+    // m7-space-battle T763: a ship that has gone home by itself is not a destroyed one: his only other big ship left, he is far the weaker one, and he fights on
     [Fact]
     public void WhoLeftByItselfWasNotDestroyed()
     {
@@ -98,7 +98,7 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
         Assert.True(head.Runs);
     }
 
-    // m7-space-battle T754: he judges by what he knows: an enemy out of sight counts as he was when he was seen last. Two Mandates that he saw as wrecks a moment ago do not drive him away; whom he never saw hurt counts whole
+    // m7-space-battle T764: he judges by what he knows: an enemy out of sight counts as he was when he was seen last. Two Mandates that he saw as wrecks a moment ago do not drive him away; whom he never saw hurt counts whole
     [Theory, InlineData(true, false), InlineData(false, true)]
     public void OutOfSightTheyAreAsHeSawThem(bool sawThem, bool goes)
     {
@@ -114,7 +114,7 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
         Assert.Equal(goes, head.Runs);
     }
 
-    // m7-space-battle T755: four fights of the game from two starts each in which he goes home, the plain leader for the player: he has lost a big ship by then, he never wins such a battle, nobody comes back, and more than one of them is there to turn for home
+    // m7-space-battle T765: four fights of the game from two starts each in which he goes home, the plain leader for the player: he has lost a big ship by then, he never wins such a battle, nobody comes back, and more than one of them is there to turn for home
     [Theory, InlineData("the-canyon"), InlineData("rose-weather"), InlineData("thunderheads"), InlineData("no-cover")]
     public void InTheFightsOfTheGame(string id)
     {

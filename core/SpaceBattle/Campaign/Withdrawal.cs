@@ -4,7 +4,7 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// Leads a side of a battle of the campaign that no player leads, and knows when it has lost: it runs with everything, at once when it came far too weak, else from the first hit on a hull on as
-/// soon as it is worth too little beside the enemies it knows of. A battle beside the campaign has it too, with a number of its own (<see cref="SpaceFight.Enemy"/>). Its squadrons, or without any its fastest armed ship, go at the nearest enemy until the others are through half of what they need at
+/// soon as it is worth too little beside the enemies it knows of. Its squadrons, or without any its fastest armed ship, go at the nearest enemy until the others are through half of what they need at
 /// the edge, and leave then too: whoever hunts them sees them go, and has somebody in his way. Whoever cannot leave fights on. Who runs once never comes back. Admiral, 2026-12-26. rule: m7-campaign-battles §Who runs, m7-space-battle §30.14
 /// </summary>
 public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommander fights) : ISpaceCommander, IPlansAloud
@@ -26,7 +26,7 @@ public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommande
 
     /// <summary>
     /// A battle beside the campaign: beaten it goes home, and at which share of what it knows of the enemy, that is drawn for each battle anew, the Collective sooner than the Hand. An enemy out of sight counts as it was
-    /// seen last. rule: m7-space-battle §30.14 (board order 213)
+    /// seen last, and no ship stays behind alone to cover the others. rule: m7-space-battle §30.14 (board order 213)
     /// </summary>
     public Withdrawal(int side, ulong number, ComputerAdmiral fights) : this(side, false, 0, fights) { _own = fights; _number = number; }
     private readonly ComputerAdmiral? _own; private readonly ulong _number; private int? _share; private int _wentAt;
@@ -100,7 +100,8 @@ public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommande
     {
         WingsGuard = v.Fighters.Any(f => f.Side == side && goes.Any(s => s.Id == f.Carrier));
         // without them the fastest ship with guns that hurt a shield, the cheaper one of two; it covers somebody or it goes too. One that is on its way home already does not turn round for it
-        if (!WingsGuard && goes.Count > 1 && goes.Where(Armed).OrderByDescending(s => Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines])).ThenBy(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault() is { } first && first.Order?.Kind != SpaceOrderKind.Retreat) Guard = first.Id;
+        // in a battle beside the campaign nobody stays behind alone: it sets out only when the others are nearly gone, and the player has one more little ship to hunt. rule: m7-space-battle §30.14
+        if (_own == null && !WingsGuard && goes.Count > 1 && goes.Where(Armed).OrderByDescending(s => Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines])).ThenBy(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault() is { } first && first.Order?.Kind != SpaceOrderKind.Retreat) Guard = first.Id;
     }
 
     /// <summary>
