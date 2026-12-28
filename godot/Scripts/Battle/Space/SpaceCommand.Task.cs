@@ -133,9 +133,20 @@ public sealed partial class SpaceCommand
     Vector3 PlaceName(Rules.GroundMark at) => SpaceLog.Place(at.X, at.Y) + new Vector3(0, 0, at.ReachMm / 1000f * 0.42f).Rotated(Vector3.Up, Mathf.DegToRad(_eye.Turn));
     void DrawPlace()
     {
-        if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(PlaceName(at)); _aboutPlace = held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name; Say(there, _aboutPlace, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
+        if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(PlaceName(at)); _aboutPlace = held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name; var (name, lit) = Called(); there.Y += Below(there, name != "" && !_placeMark.Box.HasArea() ? name : ""); Say(there, _aboutPlace, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
         _over.Circle(mid, at.ReachMm / 1000f, (Yours(_view.TaskHeld.Ship) ? YourWay * 1.3f : Foe) * (_view.TaskStops ? 0.5f : 1), 2.4f, 0, Mathf.Tau * Math.Clamp(1 - HoldLeft / (Duty.Ready * SpaceLog.Tenth), 0.002f, 1));
-        var (name, lit) = Called(); if (name != "" && !_placeMark.Box.HasArea()) Say(there + new Vector2(0, 28 * Tall), name, new Color(Bright, lit));
+        if (name != "" && !_placeMark.Box.HasArea()) Say(there + new Vector2(0, NextLine * Tall), name, new Color(Bright, lit));
+    }
+    float _below; const float NextLine = 28, FarBelow = 160, Slips = 220; // points at 810 high: the name under the clock, as far as both of them make way, and so many in a second
+    /// <summary>
+    /// So far lower the name of the place stands because a ship or its name is there already: whoever is sent to the wreck stops right in front of it, and "Roll Call 1:43" lay across the word Rake. It slips down and back again, and where the names stand too thick it stays.
+    /// </summary>
+    float Below(Vector2 there, string name)
+    {
+        var box = Covers(there, _aboutPlace, true).GrowSide(Godot.Side.Left, 24 * Tall); if (name != "") box = box.Merge(Covers(there + new Vector2(0, NextLine * Tall), name, true)); float to = 0;
+        var taken = _view.Ships.Select(s => _s.Ships[s.Id]).Where(s => s.Node.Visible).Select(Ring).Select(r => new Rect2(r.Mid - Vector2.One * r.R * 0.55f, Vector2.One * r.R * 1.1f)).Concat(_nameBoxes).ToArray(); // the hulls, not their rings
+        for (int n = 0; n < 4; n++) { var b = new Rect2(box.Position + new Vector2(0, to), box.Size); var under = taken.Where(o => o.Intersects(b)).ToArray(); if (under.Length == 0) break; to = under.Max(o => o.End.Y) - box.Position.Y + 3 * Tall; }
+        return _below = Mathf.MoveToward(_below, to > FarBelow * Tall ? 0 : to, Slips * Tall * (float)GetProcessDeltaTime());
     }
 
     Rules.SpaceRollCall _called; const float NameComes = 0.35f, NameGoes = 0.5f; // seconds
