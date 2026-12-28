@@ -456,11 +456,12 @@ public sealed partial class SimpleAi
     /// </summary>
     internal (string Rally, int Need)? SiegeMuster(bool fresh = false)
     {
-        if (fresh) _siegeMusterDone = _rallyDone = false;
+        if (fresh) { _siegeMusterDone = _rallyDone = false; _finishing = null; }
         if (_siegeMusterDone) return _siegeMuster;
         _siegeMusterDone = true;
         _siegeMuster = null;
         if (!WinSiegeOn || _p.SiegeMusterPercent <= 0 || WinTarget() is not { } win || !AssaultForbiddenSeen(win)) return null;
+        if (_p.SiegeMusterFinishing && !Finishing()) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterFinishing
         if (Rally() is not { } rally || rally == win || !Held(rally)) return null;
         int need = ShieldStrengthSeen(win) + _p.WinSiegeMarginPower + 1;
         // only the fleets the muster can call count (Ponytail #473): armed, not due for repair, idle on a held world other than the guard world

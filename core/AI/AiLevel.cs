@@ -79,7 +79,10 @@ public static class AiLevels
             // 2 / 17 / 13 and 1 / 23 / 8; Medium Hand against the Hard Collective, 32 seeds, 2 / 19 / 11 and 0 / 23 / 9. Front-only (no
             // NeutraliseElsewherePercent) changed nothing (4 / 20 / 8 against 5 / 18 / 9). Notes: specs/engine/ai-notes/rooster-log.md.
             AiLevel.Medium => Neutralised(BestNavy(PlayToWin(p))) with { FortifyWorlds = 1, SiegeShields = true, FrontPlans = true, FrontMemory = true, CollectiveMilitaryEvery = MediumCollectiveMilitaryEvery, SafeHearth = true, Cells = true, Guerrilla = true, Campaign = true, StrandedAgentsHome = true, HarvesterYardValue = HarvesterYardHunt, InvasionReadyAtRally = true, BooksTalentWindow = true, FoundYardsBelow = FoundBelow, ShelledSitePenalty = ShelledSite, FoundYardSystems = FoundYards, DeepSitePenalty = MediumDeepSite,
-                InciteMinSupport = InciteFloor }, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
+                InciteMinSupport = InciteFloor, // the Collective incites only where its support is 41 or more, as Hard (2026-12-01)
+                // far ahead, the Collective gathers one great fleet and ends the game (MediumFinishingSiege, Dev lead 2026-12-28)
+                SiegeMusterPercent = HardSiegeMuster, SiegeMusterCycleDays = HardSiegeMusterCycle, SiegeMusterMaxDays = HardSiegeMusterHold,
+                SiegeMusterCountAll = HardSiegeMusterCountAll, SiegeMusterStrike = HardSiegeMusterStrike, SiegeMusterFinishing = MediumFinishingSiege },
             // AI trainer 2026-10-17 (sim tourney, 16 seeds x both sides, Medium against Medium plus one change; a placebo change scored 55%, so
             // only a gap well above that counts): a military review every day (Medium every 3) took 63% of the systems, the one clear win of 15
             // tried. Probe speculators on the HQ hunt found the Hearth in 13 of 16 games against 8 for Medium without costing systems (51%); kept
@@ -407,6 +410,14 @@ public static class AiLevels
     /// 98 / 5 / 185, 34. Both sets: +23 Collective wins (40 gained, 17 lost), -3 Hand wins, -6 Hearths lost; Charter taken in 432 games of 576 against 384.
     /// </summary>
     private const bool HardSiegeMusterStrike = true;
+
+    /// <summary>
+    /// SiegeMusterFinishing at Medium (Dev lead 2026-12-28): the gathering of Hard, but only once the Collective holds five times the worlds it
+    /// knows the Hand to hold. Medium mirror, MedE, fog, day 3000, on #1122 (half of the leaders aboard a lost fleet are taken), Collective / Hand /
+    /// open: seeds 1-72 45 / 0 / 27 -> 50 / 0 / 22. Paired: seven games go another way at all, five open ones are won (days 2370 to 2896), none is
+    /// lost, one is won 48 days later and one 440 days sooner.
+    /// </summary>
+    private const bool MediumFinishingSiege = true;
 
     /// <summary>
     /// RefusedWallsFloor at Hard (Rooster 2026-12-01): a landing refused for the shields since the last look means the shields seen are at least

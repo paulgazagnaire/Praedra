@@ -489,6 +489,31 @@ public class CollectivePlansScenarioTests
             Assert.Equal(strike, toCharter.Count > 0);
         }
     }
+    // ai tuning SiegeMusterFinishing (Dev lead 2026-12-28). The Medium Collective gathers for Charter only once it is far ahead: it holds at least
+    // FinishWhenAheadRatio (5) times the worlds it knows the Hand to hold. The picture is set to exactly that many Hand worlds (on) and to one
+    // more (off); with the switch off the gathering does not ask. The size of the gathering and its release window are apart (M1, M3).
+    [Fact]
+    public void M9_TheMediumCollectiveGathersOnlyOnceItIsFarAhead()
+    {
+        var medium = AiLevels.For(AiLevel.Medium);
+        Assert.True(medium.SiegeMusterPercent > 0 && medium.SiegeMusterFinishing);
+        foreach (var (finishing, more, on) in new[] { (true, 0, true), (true, 1, false), (false, 1, true) })
+        {
+            var (h, m) = Start(medium with { SiegeMusterPercent = 1, SiegeMusterCycleDays = 0, SiegeMusterFinishing = finishing });
+            var (gen, _) = WeakestShield(h);
+            Look(h, Charter, h.Game.Day - 1, gen, 2);
+            var fog = h.Game.State.Fog.Of(Side.Collective).Systems;
+            int held = h.Game.State.SystemOwners.Count(kv => kv.Value == Side.Collective), keep = held / medium.FinishWhenAheadRatio + more;
+            var known = fog.Where(kv => kv.Value.Owner == Side.Hand && kv.Key != Charter).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).ToList();
+            Assert.True(keep >= 1 && known.Count >= keep, $"{held} held, {known.Count} known beside Charter: the scenario needs {keep}");
+            Assert.Equal(Side.Hand, fog[Charter].Owner);
+            foreach (var other in known.Skip(keep - 1)) fog[other].Owner = null; // Charter is one of those kept
+            bool gathers = m.Collective.SiegeMuster(fresh: true) != null;
+            _out.WriteLine($"finishing {finishing}: {held} held against {keep} known: {(gathers ? "gathers" : "does not gather")}");
+            Assert.Equal(on, gathers);
+        }
+    }
+
     // ai tuning SiegeStrikeFirst (Rooster 2026-12-01, rooster-log.md). M7's ready pile at the rally, and an enemy fleet seen on another held
     // world (m5-fog-and-hq §F3 group E) that the pile would relieve. On: the pile strikes Charter first. Off: it relieves that world first.
     // On with the enemy at the guard world (the Hearth's): the Hearth comes first, the pile relieves it.
