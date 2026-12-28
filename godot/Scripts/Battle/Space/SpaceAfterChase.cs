@@ -15,7 +15,7 @@ public partial class SpaceCommand
     public event Action<Rules.SpaceChase> Pursues; public event Action New;
 
     /// <summary>The enemy's head: his grade from the page; a hunted fleet leaves as soon as its drives are cold. rule: m7-pursuit §C4</summary>
-    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { if (Campaign != null) { var his = Campaign.Admiral(1 - Side, Choice.Grade); _hunted = his as Rules.HuntedEnemy; _withdraws = his as Rules.Withdrawal; return his; } var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
+    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { if (Campaign != null) { var his = Campaign.Admiral(1 - Side, Choice.Grade); _hunted = his as Rules.HuntedEnemy; _withdraws = his as Rules.Withdrawal; return his; } var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); _withdraws = head as Rules.Withdrawal; return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
     /// <summary>In this chase the player is the one who ran. rule: m7-pursuit §C7</summary>
     /// <summary>The side that is right behind the other from the start, or -1: in the battle after one that somebody fled from, here or on the map.</summary>
     int Hunter => Chase?.Hunter ?? (Arena is { HotSide: >= 0 and int hot } ? 1 - hot : -1); bool Chased => Hunter >= 0;
@@ -33,11 +33,11 @@ public partial class SpaceCommand
     /// <summary>They run from a battle of the campaign: said at once where their jump drives charge, for the light of it lies over the whole field, else as soon as he sees one of them; and who holds him off as soon as he sees that one. rule: m7-campaign-battles §Who runs</summary>
     void TellRuns()
     {
-        if (_withdraws is not { Runs: true } w || _clock < 1) return; var seen = _view.Ships.Where(s => s.Side != Side).ToList();
-        if (!_toldRuns && (seen.Count > 0 || _view.Scene.Charges)) { _toldRuns = true; if (seen.Count != 1 || w.Guard != seen[0].Id) _news.Add((seen.Find(s => s.Id != w.Guard)?.Id ?? -1, _log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "It runs." : "They run.", _clock, false)); }
+        if (Watching || _withdraws is not { Runs: true } w || _clock < 1) return; /* "holds you off": nobody is held off who only watches */ int left = _log.Ships.Count(s => s.Hand != (Side == 0) && !_away.Contains(s.Id) && !StillWaits(s.Id) && _log.Deaths.All(d => d.Ship != s.Id)); var seen = _view.Ships.Where(s => s.Side != Side).ToList();
+        if (!_toldRuns && (seen.Count > 0 || _view.Scene.Charges)) { _toldRuns = true; if (seen.Count != 1 || w.Guard != seen[0].Id) _news.Add((seen.Find(s => s.Id != w.Guard)?.Id ?? -1, left == 1 ? "It runs." : "They run.", _clock, false)); }
         if (w.Jailer >= 0 && w.Jailer != _toldJailer) { _toldJailer = w.Jailer; _toldGuard = true; _news.Add((w.Jailer, $"Your field holds them. They come for the {_log.Ships[w.Jailer].Class}.", _clock, true)); }
         if (_toldGuard) return; if (w.Guard >= 0 && seen.Any(s => s.Id == w.Guard && !s.Leaving)) { _toldGuard = true; _news.Add((w.Guard, $"The {_log.Ships[w.Guard].Class} holds you off while the others run.", _clock, false)); }
-        else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(_log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
+        else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(left == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
     }
     bool _toldRuns, _toldGuard; int _toldJailer = -1;
 
@@ -51,7 +51,7 @@ public partial class SpaceCommand
     {
         var r = _view.Result; bool won = r.Winner == Side; _page?.QueueFree(); _page = null; var ended = _host.Ended; var (title, ink, left) = Ends(r);
         string why = left ?? r.Reason switch { Rules.SpaceEndReason.Cap => "The time is up.", Rules.SpaceEndReason.Losses => r.Winner < 0 ? "Nobody could hurt the other any more." : won ? "Nobody could hurt the other any more. You lost less." : "Nobody could hurt the other any more. You lost more.", Rules.SpaceEndReason.Helpless => GotAway(!won), Rules.SpaceEndReason.Left => "Everybody has left the field.", _ => won ? "No enemy ship is left." : r.Winner < 0 ? "No ship is left." : "None of your ships is left." };
-        string took = $"It took {Long(r.Tick * SpaceLog.Tenth)}.", more = WhatDecided(r) ?? (!Watching && r.Winner == 1 - Side ? WhyLost() : null) ?? ""; if (Chase != null && r.Winner == Chase.Hunter)
+        string took = $"It took {Long(r.Tick * SpaceLog.Tenth)}.", more = WhatDecided(r) ?? (!Watching && r.Winner == 1 - Side ? WhyLost() : null) ?? ""; more = (StoodThere(r) + more).TrimEnd(); if (Chase != null && r.Winner == Chase.Hunter)
         {
             // the chase and the battle before it are one story. rule: m7-pursuit §C5
             (title, ink, more) = Hunted(Chase, ended);
@@ -62,7 +62,7 @@ public partial class SpaceCommand
             (title, ink) = Caught(Hunter, ended); more = ""; /* "it died alone, nobody could help it" is no lesson for who is hunted */ if (left == null && r.Reason is not (Rules.SpaceEndReason.Cap or Rules.SpaceEndReason.Losses or Rules.SpaceEndReason.Helpless or Rules.SpaceEndReason.Left) && HotLeft is > 0 and <= Close) why = $"{(HuntsMe ? "None of your ships" : "No enemy ship")} is left, {Mathf.CeilToInt(HotLeft)} s before {(HuntsMe ? "your" : "their")} drives were cold.";
         }
         bool can = !Watching && Campaign == null && Rules.SpaceChase.Can(ended, Side), comes = !Watching && Campaign == null && Rules.SpaceChase.Comes(ended, 1 - Side, Choice?.Grade ?? Rules.AdmiralGrade.Normal); int fled = Rules.SpaceChase.Hunted(ended, Side).Count(), ran = can ? fled : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
-        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? SpaceAfter.FightOn : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Foretells = can, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
+        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}", More = more, Lesson = Chase == null && more != "", Beaten = !Watching && r.Winner == 1 - Side, Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? SpaceAfter.FightOn : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Foretells = can, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
         if (can || comes) Foresee(ended, ended.Result.Winner);
     }
 

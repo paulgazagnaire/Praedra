@@ -4,6 +4,7 @@ render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shado
 #define KEEPS_COLOUR // in the grey order view
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_thin.gdshaderinc"
+#include "res://Scripts/Battle/Space/space_behind_rock.gdshaderinc"
 uniform vec3 colour = vec3(0.10, 0.40, 0.87);
 uniform float screen_scale = 1.0; // screen pixels in one pixel of a picture 1,920 wide
 uniform float fade = 1.0;
@@ -17,10 +18,13 @@ void vertex() {
 	float pixel = length(at - CAMERA_POSITION_WORLD) * 2.0 / (abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y) * screen_scale * LINE_THIN;
 	v_round = UV2; v_half = UV.y * 0.5 + 5.0; v_across = UV.x * v_half;
 	VERTEX += NORMAL * UV.x * v_half * pixel / length(MODEL_MATRIX[0].xyz); // the ring of a ship that is drawn smaller is scaled, its line is not
+#ifdef BEHIND
+	POSITION = nearer_by_tall(MODELVIEW_MATRIX, PROJECTION_MATRIX, VERTEX);
+#endif
 }
 void fragment() {
 	float d = abs(v_across), w = v_half * 2.0 - 10.0, there = 1.0;
 	if (v_round.y > 0.5 && full < 0.995) { float piece = floor(v_round.x * 22.0), out_ = abs(fract((piece + 0.5) / 22.0) - 0.5) * 2.0; there = out_ + (grain(piece) - 0.5) * 0.34 < full * 1.17 - 0.17 ? 1.0 : 0.20; }
-	ALBEDO = given_on(colour * COLOR.a * fade * there * (line_core(v_across, w) * 1.4 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0);
-	ALPHA = clamp(COLOR.a * fade, 0.0, 1.0) * 0.72 * smoothstep(w * 0.5 + 2.4, w * 0.5, d); // a dark seam under the light: on white ice, on a bright planet the line keeps its colour; on black nobody sees it
+	ALBEDO = given_on(colour * COLOR.a * fade * HOW * there * (line_core(v_across, w) * 1.4 + exp(-d * 0.42) * 0.16 * smoothstep(v_half, v_half - 2.0, d)), 1.0);
+	ALPHA = clamp(COLOR.a * fade * HOW, 0.0, 1.0) * 0.72 * smoothstep(w * 0.5 + 2.4, w * 0.5, d); // a dark seam under the light: on white ice, on a bright planet the line keeps its colour; on black nobody sees it
 }

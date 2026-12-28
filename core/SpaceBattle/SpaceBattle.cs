@@ -4,7 +4,7 @@ using Praedra.Core.Clock;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>Launch and Recall are for a carrier (all of its squadrons) or for one squadron. rule: m7-space-battle §8, §14.5</summary>
-public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat, Field, Launch, Recall }
+public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat, Field, Launch, Recall, LetGo }
 
 /// <summary>What a ship does by itself. rule: m7-space-battle §9</summary>
 public enum SpaceBehaviour { Defensive, Aggressive, Passive }
@@ -70,6 +70,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public static SpaceOrder Launch(int unit) => new(unit, SpaceOrderKind.Launch);
     /// <summary>Home with the squadrons of this carrier, or with this one. rule: m7-space-battle §14.3, §14.5</summary>
     public static SpaceOrder Recall(int unit) => new(unit, SpaceOrderKind.Recall);
+    /// <summary>The side of this ship lets the others go, who all run: the battle is over. rule: m7-space-battle §19.11</summary>
+    public static SpaceOrder LetGo(int ship) => new(ship, SpaceOrderKind.LetGo);
 }
 
 /// <summary>Why a ship got a new plan; Onward: the next stretch of a long list of waypoints. rule: m7-space-battle §7.6, §16.5</summary>
@@ -504,6 +506,7 @@ public sealed partial class SpaceBattle
             if (FighterOrder(told)) continue;
             var order = OnField(told, told.Shown);
             if (Refusal(order) is string why) { Tell(new OrderRefused(Tick, order, why), order.Ship < 0 || order.Ship >= _ships.Length ? AllSides : Own(_ships[order.Ship])); continue; }
+            if (order.Kind == SpaceOrderKind.LetGo) { _letsGo = _ships[order.Ship].Side; continue; } // the ship keeps the order it has. rule: m7-space-battle §19.11
             Take(_ships[order.Ship], order, false, told.Shown is { } shown && shown.Shows(told) ? shown : null);
             // it leaves: its squadrons come home, or they stay behind. rule: m7-space-battle §14.3
             if (order.Kind == SpaceOrderKind.Retreat) foreach (var f in Of(_ships[order.Ship])) if (f.Out || f.Squadron!.Leaves) TakeFighter(f, SpaceOrder.Recall(f.Id));
@@ -736,6 +739,7 @@ public sealed partial class SpaceBattle
         if (Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Launch or SpaceOrderKind.Recall) return FighterRefusal(o);
         if (o.Ship < 0 || o.Ship >= _ships.Length || _ships[o.Ship].Gone) return "gone";
         if (o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) return null;
+        if (o.Kind == SpaceOrderKind.LetGo) return MayLetGo(_ships[o.Ship].Side) ? null : "stay"; // rule: m7-space-battle §19.11
         var s = _ships[o.Ship];
         if (o.Kind == SpaceOrderKind.Field) return !s.Class.HasField ? "nofield" : !FieldWorks(s) ? "broken" : null; // rule: m7-space-battle §21.2
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;

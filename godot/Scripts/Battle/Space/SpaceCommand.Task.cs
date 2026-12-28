@@ -94,9 +94,10 @@ public sealed partial class SpaceCommand
         return _view.TaskStops ? ($"{who} is at {Place1}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place1}: {Clocked(HoldLeft)}{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", OnGuard ? Orange : Watching ? Amber : Blue);
     }
 
+    (string Text, Color Ink) TaskLine() => Duty == null || Over ? ("", Bright) : DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() };
     float WriteTask(SpacePane p, float mid, float y)
     {
-        if (Duty == null || Over) return 0; var (says, ink) = DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() }; if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); if (Duty.Ships.Any(IsAbout) || Duty.Place != null) Star(p, MathF.Round(mid - SpacePane.Wide(says) / 2) - 14, y + 7, ink, About); /* what the mark means stands behind it */ return 20;
+        var (says, ink) = TaskLine(); if (says == "") return 0; p.Words(mid, y, says, ink, middle: true); if (Duty.Ships.Any(IsAbout) || Duty.Place != null) Star(p, MathF.Round(mid - SpacePane.Wide(says) / 2) - 14, y + 7, ink, About); /* what the mark means stands behind it */ return 20;
     }
 
     // ---------------------------------------------------------------- the place on the field
@@ -107,7 +108,7 @@ public sealed partial class SpaceCommand
     static readonly string[] About = ["#######", "######.", "#####..", "######.", "#######", "#......", "#......"]; const float AboutWide = 12;
     /// <summary>The fight hangs on this ship: it has to get away, or it is what the raiders came for.</summary>
     public bool IsAbout(int ship) => Duty != null && !Over && Duty.Ships.Contains(ship) && !Lost(ship);
-    static void Stamp(Overlay on, string[] of, Vector2 at, Color ink, bool ground = true) { if (ground) on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(11, 11)), new Color(Look.Bg, 0.6f)); for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#') on.DrawRect(new Rect2(at + new Vector2(c, r), Vector2.One), ink); }
+    static void Stamp(Overlay on, string[] of, Vector2 at, Color ink, bool ground = true) { if (ground) on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(of[0].Length + 4, of.Length + 4)), new Color(Look.Bg, 0.6f)); for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#') on.DrawRect(new Rect2(at + new Vector2(c, r), Vector2.One), ink); }
 
     int _holder = -1; string _aboutPlace = ""; // what is written at the place the fight is about: it carries the small pennant too
     /// <summary>The place gets a dotted ring like the edge of the field; it fills up while somebody holds it.</summary>
@@ -117,10 +118,13 @@ public sealed partial class SpaceCommand
         if (Duty?.Place is not { } at) return; var mid = SpaceLog.Place(at.X, at.Y); bool held = _view.TaskHeld.Ship >= 0; var there = Screen(mid); _aboutPlace = held ? $"{at.Name} {Clocked(HoldLeft)}" : at.Name; Say(there, _aboutPlace, held ? _view.TaskStops ? Amber : Yours(_view.TaskHeld.Ship) ? Blue : Orange : Grey1); if (!held) return;
         _over.Circle(mid, at.ReachMm / 1000f, (Yours(_view.TaskHeld.Ship) ? YourWay * 1.3f : Foe) * (_view.TaskStops ? 0.5f : 1), 2.4f, 0, Mathf.Tau * Math.Clamp(1 - HoldLeft / (Duty.Ready * SpaceLog.Tenth), 0.002f, 1));
     }
+    (int Ship, int Ticks) _atPlace = (-1, 0); // the longest that one of his stood at the place he came for
+    /// <summary>He came for a place and has lost: how near he was to it, or that he never went there. "" for everybody else.</summary>
+    public string StoodThere(Rules.SpaceResult r) => DutyIs != Rules.SpaceTaskKind.Hold || OnGuard || Watching || r.Winner != 1 - Side ? "" : _atPlace.Ship < 0 ? $"None of your big ships ever stood at {Place1}. " : $"Your {_log.Ships[_atPlace.Ship].Class} stood at {Place1} for {Clocked(MathF.Floor(_atPlace.Ticks * SpaceLog.Tenth))} of the {Clocked(Duty.Ready * SpaceLog.Tenth)} it takes. ";
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>
     void TellPlace()
     {
-        if (DutyIs != Rules.SpaceTaskKind.Hold || Over || _view.TaskHeld.Ship == _holder) return; int was = _holder; _holder = _view.TaskHeld.Ship; if (_holder >= 0)
+        if (DutyIs != Rules.SpaceTaskKind.Hold) return; if (_view.TaskHeld is { Ship: >= 0 } now && now.Ticks > _atPlace.Ticks && Yours(now.Ship)) _atPlace = now; if (Over || _view.TaskHeld.Ship == _holder) return; int was = _holder; _holder = _view.TaskHeld.Ship; if (_holder >= 0)
         {
             // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
             string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; int stood = (int)(Duty.Ready * SpaceLog.Tenth - MathF.Ceiling(HoldLeft)); // whole seconds, so that both numbers add up
@@ -146,10 +150,11 @@ public sealed partial class SpaceCommand
     public bool InReachNow(int ship, int foe) => _view.Ship(ship) is { } s && _view.Ship(foe) is { } f && InReach(s, f, 1, true) == 0;
     /// <summary>
     /// Whether this ship has the enemy who takes the place he guards in reach of its guns before the place is lost. Null: nobody takes it, or he is out of sight, or this ship can never reach or hurt him.
-    /// No seconds: "in reach in 51 s" stood at two Mandates that were still 3 km short after sixty (the critic of 27 December). Counted then, 498 ships in 240 battles, sent from everywhere and with their bows to every side: 80 of 100 came within 15 s of what is reckoned here, 5 later still, 15 sooner. So with 15 s to spare it says yes (96 of 100 were there), with 15 s too little it says too late (none of them had time left to do anything), and between the two it says that it is not sure (records/there-in-time.txt).
+    /// No seconds: "in reach in 51 s" stood at two Mandates that were still 3 km short after sixty (the critic of 27 December). What is reckoned here is the straight way at full speed; under fire and among rocks it takes longer, and the longer the way the more is lost on it. So the measure is a share of the time that is left, not a number of seconds to spare: with 15 s to spare it said yes in Burn the Books, and hardly one of them came (counted over two fights together, where the other fight's four minutes hid it).
+    /// Counted again fight by fight on the smaller ships (28 December, 144 battles, sent home from 4, 7 and 10 km away): of 361 that said yes 359 had him in reach in time or he was gone by then, of 18 that said too late none, of 70 between the two 24 (records/there-in-time-65.txt).
     /// </summary>
-    InTime? Takes2(Rules.ShipView s) => DutyIs == Rules.SpaceTaskKind.Hold && OnGuard && _view.TaskHeld.Ship is >= 0 and int who && !Yours(who) && _view.Ship(who) is { } foe && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws) /* a Tender cannot help there */ && InReach(s, foe, 600, true) is var takes && !float.IsNaN(takes) ? takes <= 0 ? InTime.There : takes + GiveOrTake <= HoldLeft ? InTime.Yes : takes - GiveOrTake > HoldLeft ? InTime.Late : InTime.Perhaps : null;
-    enum InTime { There, Yes, Perhaps, Late } const float GiveOrTake = 15; // seconds
+    InTime? Takes2(Rules.ShipView s) => DutyIs == Rules.SpaceTaskKind.Hold && OnGuard && _view.TaskHeld.Ship is >= 0 and int who && !Yours(who) && _view.Ship(who) is { } foe && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws) /* a Tender cannot help there */ && InReach(s, foe, 600, true) is var takes && !float.IsNaN(takes) ? takes <= 0 ? InTime.There : takes * Surely <= HoldLeft ? InTime.Yes : takes * Hopeless > HoldLeft ? InTime.Late : InTime.Perhaps : null;
+    enum InTime { There, Yes, Perhaps, Late } const float Surely = 2.5f, Hopeless = 1.25f; // times the reckoned way
     /// <summary>
     /// Once in a battle (the Admiral, 27 December 10:58), as soon as it begins: one of their big ships stands where he is to keep them off, and none of his own stops its clock there. Then the battle stops and the place is in the picture, with whoever stands there and as many of the player's ships as there is room for, the nearest first.
     /// The Ark had stood at the Tabularium for its 60 seconds and the battle was lost without one stop (the critic of 27 December). Whoever switched off the stops for enemies in sight has none here either.

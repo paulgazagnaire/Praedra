@@ -237,4 +237,35 @@ public class SpaceBerthTests(ITestOutputHelper output)
         Assert.True(all >= 10 && shut >= 5 && shown >= 5, $"{all}, {shut}, {shown}");
         Assert.True(wrong.Count == 0, string.Join("; ", wrong));
     }
+
+    // m7-space-battle T750 (QA-262): sent to where it may turn, but over the wide foot of a rock as it is seen, however far in, a ship is given a place beside that foot, on every map: a Mender rested 506 m inside one
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void NobodyIsSentOntoAFoot(int which)
+    {
+        int all = 0, deep = 0; var stays = new List<string>();
+        foreach (var g in Grounds)
+        {
+            var s = Free(SpaceScene.Of(g, Hand, Collective, -1, 0, Data)) with { Person = 0 };
+            var c = Data[s.Ships[which].Class]; var rng = new GameRng(742); int here = 0;
+            for (int k = 0; k < 20000 && here < 12; k++)
+            {
+                if (s.RockSeen.Length == 0) break;
+                var r = s.RockSeen[rng.NextInt(0, s.RockSeen.Length - 1)]; int way = rng.NextInt(0, 359) * SpaceMath.Degree, nose = rng.NextInt(0, 359) * SpaceMath.Degree; long off = r.R * rng.NextInt(0, 100) / 100;
+                long x = r.X + SpaceMath.Scale(off, SpaceMath.Sin(way)), y = r.Y + SpaceMath.Scale(off, SpaceMath.Cos(way));
+                if (SpaceMath.Length(x, y) > s.RadiusMm - 2 * Km || SpaceScene.RockAir(c, x, y, nose, s.RockSeen) is var over && over > -20 * M) continue;
+                if (s.RockCircles.Any(q => SpaceMath.Length(q.X - x, q.Y - y) < q.R + c.LengthMm / 2 + 150 * M)) continue; // there it may turn
+                var b = Quiet(s); b.Step();
+                b.Submit(SpaceOrder.Move(which, (x, y)) with { Facing = nose }); b.Step();
+                if (b.Ships[which].Order is not { } o) continue;
+                all++; here++; if (over < -250 * M) deep++;
+                var (lx, ly) = o.Berth is { } at ? (at.X, at.Y) : o.Points[^1];
+                if (SpaceScene.RockAir(c, lx, ly, nose, s.RockSeen) is var air && air < 0) stays.Add($"{g.Id} {over / M}>{air / M}");
+            }
+        }
+        output.WriteLine($"{all} sent onto a foot, {deep} of them more than 250 m in; {stays.Count} go there: {string.Join(", ", stays)}");
+        Assert.True(all >= 12 && deep >= 3 && stays.Count == 0, $"{stays.Count} of {all}");
+    }
 }

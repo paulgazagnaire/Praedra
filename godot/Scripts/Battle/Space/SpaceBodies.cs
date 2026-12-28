@@ -30,7 +30,7 @@ public partial class SpaceBodies : Node3D
     public static Prepared Prepare(IEnumerable<SpaceBody> bodies, IEnumerable<StrewnLook> strewn)
     {
         var all = bodies.ToArray(); var few = strewn.ToArray(); foreach (var s in all.Where(b => b.Skin == null).Select(b => b.Stuff).Concat(few.Select(s => s.Stuff)).Distinct()) SpaceGrain.Of(s); foreach (var b in all.Where(b => b.Look is { Burst: true }).DistinctBy(b => b.Stuff)) SpaceGrain.Of(b.Stuff, b.Look); // the picture of ice in plates takes a second: not while somebody waits for the first picture
-        var scars = Task.Run(() => new SpaceScars(all)); return new Prepared(all, few, Shade(all), scars.Result);
+        var scars = Task.Run(() => new SpaceScars(all)); return new Prepared(all, few, Shade([.. all.Select(b => (b.Form, b.Place)), .. few.Where(s => s.Shades).SelectMany(s => s.At.Select(t => (s.Form, t)))]), scars.Result);
     }
 
     readonly SpaceBody[] _all; readonly Dictionary<(BodyStuff, BodyLook), ShaderMaterial> _struck = new(); static BodyLook LookOf(SpaceBody b) => b.Look ?? BodyLook.Of(b.Stuff);
@@ -84,10 +84,10 @@ public partial class SpaceBodies : Node3D
     /// <summary>The skin of a stuff with this look, still without the light of the place.</summary>
     public static ShaderMaterial Paint(BodyStuff stuff, BodyLook l, params string[] also)
     {
-        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Burst) how.Add("BURST"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero || l.Ember != null) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS");
+        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Burst) how.Add("BURST"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero || l.Ember != null) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS"); if (l.Mirrored != Vector3.Zero) how.Add("GLASS");
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) };
         m.Put("grain", SpaceGrain.Of(stuff, l)); m.Put("tone_dark", l.Dark); m.Put("tone_pale", l.Pale); m.Put("tone_dust", l.Dust); m.Put("dusty", l.Dusty); m.Put("edge_light", l.Edge); m.Put("bump", l.Bump);
-        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers);
+        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers); m.Put("mirrored", l.Mirrored);
         if (l.Ember is var (a, b, ink, reach)) { m.Put("ember_a", a); m.Put("ember_b", b); m.Put("ember_ink", ink); m.Put("ember_reach", reach); } return m;
     }
 
@@ -96,7 +96,7 @@ public partial class SpaceBodies : Node3D
     const int Px = SpaceBake.ShadePx; const float Soft = 0.045f, SoftMost = 3.2f, Least = 0.12f; // a shadow's edge gets this much wider for every unit it falls, up to that; units of 45 m
 
     /// <summary>The shadows of all bodies: how much sun every spot of the gas gets, and up to what height over it (in SpaceBake.TopHigh) the shadow reaches.</summary>
-    static SpaceBake.Shade Shade(SpaceBody[] bodies)
+    static SpaceBake.Shade Shade((SpaceForm Form, Transform3D Place)[] bodies)
     {
         var s = SpaceLook.Sun; float Gas = SpaceLook.GasY / SpaceLook.Unit; float cell = SpaceBake.Span / Px; var top = new float[Px * Px];
         var seen = new (Vector3[] Q, int[] Ix, int Low, int High)[bodies.Length]; // x, y: where on the gas its shadow falls (pixels); z: how high over it

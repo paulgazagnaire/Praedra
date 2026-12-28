@@ -46,6 +46,8 @@ public sealed record BodyLook
     public Vector3 Inside { get; init; } = new(0.10f, 0.42f, 0.44f);
     /// <summary>Ice that has burst: flat plates, hard edges, straight cracks. Without it: snow that the wind has combed.</summary>
     public bool Burst { get; init; }
+    /// <summary>Black glass: smooth, no grain; what one sees of it is the light along the edge of the world that it mirrors, in this colour. Black: it is no glass.</summary>
+    public Vector3 Mirrored { get; init; }
     /// <summary>Layers (crust): how many metres apart; 0: none.</summary>
     public float Layers { get; init; }
 
@@ -71,6 +73,8 @@ public sealed record StrewnLook(SpaceForm Form, BodyStuff Stuff, Transform3D[] A
     public (float From, float Gone) Haze { get; init; } = (900, 9000);
     /// <summary>What they fade into (light, dark); null: the gas's own middle colour, darker.</summary>
     public Vector3? HazeInk { get; init; }
+    /// <summary>Great ones beyond the edge of the field: they throw shadows on the ground like the solid ones beside them.</summary>
+    public bool Shades { get; init; }
     /// <summary>Where one of them lies in the wide field, or null for one that is simply farther out like everything else.</summary>
     public Func<Vector3, Vector3?> InWide { get; init; }
 
