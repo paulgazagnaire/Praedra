@@ -130,16 +130,16 @@ public sealed class SpaceHost : IDisposable
 
     /// <summary>Whoever is to be brought home and has not been sent off yet: the screen asks when each of them would be gone if it were sent off now.</summary>
     public int[] ToBringHome { get => Volatile.Read(ref _toBring); set => Volatile.Write(ref _toBring, value); }
-    int[] _toBring = []; readonly Dictionary<int, (int Tick, SpacePreview Shown)> _home = new(); readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> _homeAt = new(); const int HomeAgain = 10; // ticks: looked up once a second
-    /// <summary>The tick in which it would be gone, by the way it would really fly, round every rock; -1: not looked up yet, and then the guess straight to the edge has to do. rule: m7-space-battle §17.3, §19.4</summary>
-    public int GoneAt(int ship) => _homeAt.TryGetValue(ship, out int at) ? at : -1;
+    int[] _toBring = []; readonly Dictionary<int, (int Tick, SpacePreview Shown)> _home = new(); readonly System.Collections.Concurrent.ConcurrentDictionary<int, (int At, int Asked)> _homeAt = new(); const int HomeAgain = 10; // ticks: looked up once a second
+    /// <summary>The tick in which it would be gone, by the way it would really fly, round every rock, and the tick in which that was asked; null: not looked up yet, and then the guess straight to the edge has to do. rule: m7-space-battle §17.3, §19.4</summary>
+    public (int At, int Asked)? GoneAt(int ship) => _homeAt.TryGetValue(ship, out var at) ? at : null;
     /// <summary>The same way that the pointer over Retreat would show: it hits the jump to the second, where the guess straight to the edge was 7 to 29 s short in the middle of the field (the critic, order 223).</summary>
     void LookHome()
     {
         if (_b.Result != null) return; foreach (int i in ToBringHome)
         {
             bool had = _home.TryGetValue(i, out var last); if (had && _b.Tick - last.Tick < HomeAgain && last.Shown is not { Searching: true }) continue;
-            var p = _b.Preview(SpaceOrder.Retreat(i), had ? last.Shown : null); _home[i] = (_b.Tick, p); if (p == null) _homeAt.TryRemove(i, out _); else if (p.LeavesAt >= 0) _homeAt[i] = p.LeavesAt;
+            var p = _b.Preview(SpaceOrder.Retreat(i), had ? last.Shown : null); _home[i] = (_b.Tick, p); if (p == null) _homeAt.TryRemove(i, out _); else if (p.LeavesAt >= 0) _homeAt[i] = (p.LeavesAt, _b.Tick);
         }
     }
 
