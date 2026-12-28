@@ -18,7 +18,7 @@ void vertex() { v_at = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT; }
 void fragment() {
 	vec4 m = texture(gas_map, v_at.xz * 0.0085 + vec2(drift * 0.00016, 0.0)), f = vec4(0.45); if (rough < 1.0) f = mix(texture(gas_map, v_at.zx * 0.031 - vec2(drift * 0.0004, 0.0)), f, rough);
 	vec2 uv = v_at.xz / shade_span + 0.5, bent = uv + (m.xy - 0.5) * 0.022 + (f.xy - 0.5) * 0.007;
-	vec4 h = texture(haze_map, bent); float a = clamp(h.a * (0.35 + 1.1 * f.x + 0.7 * m.z), 0.0, 1.0) * 0.72;
+	vec4 h = texture(haze_map, bent); float a = clamp(h.a * (0.35 + 1.1 * f.x + 0.7 * m.z), 0.0, 1.0) * 0.72 * smoothstep(0.5, 0.43, max(abs(uv.x - 0.5), abs(uv.y - 0.5))); // it fades before its sheet ends (dust that runs on past the field), or it is cut off along a line
 	float sun = texture(shade_map, uv).r, dim = 0.10; if (length(shines) > 0.0) {
 		float left = 1.0 - gone_below(uv); dim *= left; sun *= left; // in a shadow that goes down into the depth it is dark too
 		vec3 from = CAMERA_POSITION_WORLD / UNIT, look = normalize(v_at - from); // the lower one looks along it, the more of it lies in the way: 1 from the player's height
