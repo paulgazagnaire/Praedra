@@ -105,15 +105,18 @@ public sealed partial class ComputerAdmiral
             if (!_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { } way && StillComes(s, way)) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
     }
 
-    /// <summary>It flies an order that is too young to be changed, or it leaves.</summary>
-    private bool Bound(ShipView s)
+    /// <summary>
+    /// It flies an order that is too young to be changed, or it leaves. A big ship keeps an order for as long as it needs for half a turn, else it is sent forward and back and gets nowhere;
+    /// one that is hurt may go sooner. rule: m7-space-battle §30.6
+    /// </summary>
+    private bool Bound(ShipView s, bool hurt = false)
     {
         if (s.Order is not { } o) return false;
         if (o.Kind == SpaceOrderKind.Retreat || Grips(s) || StillComes(s, o)) return true;
-        if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= KeepTicks) return false;
+        if (!_toldAt.TryGetValue(s.Id, out int at) || _p.Tick - at >= (hurt || s.Class.Small ? KeepTicks : Math.Max(KeepTicks, s.Class.QuarterTicks * _d.BigKeepPercent / 100))) return false;
         return o.Kind switch
         {
-            SpaceOrderKind.Move => !Dry && (!s.Class.Small || Looks(s)) && Picture.Far(s.Motion, o.Points[^1]) > DoneMm,
+            SpaceOrderKind.Move => !Dry && (!s.Class.Small || Looks(s)) && (o.Points.IsDefaultOrEmpty || Picture.Far(s.Motion, o.Points[^1]) > DoneMm), // a turn on the spot leads to no place
             SpaceOrderKind.Attack => _p.Foe(o.Target) != null,
             SpaceOrderKind.Escort => _p.Mine(o.Target) != null,
             _ => false,
@@ -255,7 +258,7 @@ public sealed partial class ComputerAdmiral
             yield return true;
             if (lost && WayOut.Lives(_table, _p.View, jobs, i, ship, _p.Foes))
             {
-                if (_p.Mine(id) is { } hurt && !Bound(hurt)) { Away(hurt); Cover(hurt); }
+                if (_p.Mine(id) is { } hurt && !Bound(hurt, true)) { Away(hurt); Cover(hurt); }
                 yield break;
             }
             yield return true;

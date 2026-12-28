@@ -104,6 +104,17 @@ public static class SpaceBake
 
     readonly record struct Solid(SpaceRocks.Rock Rock, Vector3[] V, int[] Ix, Blocker Seen);
 
+    /// <summary>The finished shadows of a place whose stones lie in the wide shadow of its planet (SpaceMap.Dusk): it takes a part of their sun, however high they float, and leaves them their shape. Ships are not asked: they have lights of their own and must stay to be seen.</summary>
+    public static Shade Dusk(Shade shade, Func<Vector3, float> lit, Vector3 sun)
+    {
+        if (lit == null) return shade; var had = shade.Clouds?.GetImage(); had?.Convert(Image.Format.Rgh); int M = had?.GetWidth() ?? 512; var d = had?.GetData() ?? new byte[M * M * 4]; float step = Span * SpaceLook.Unit / M; var up = sun * (-SpaceLook.GasY / sun.Y);
+        Parallel.For(0, M, z => // what the thick clouds take of the sun is already in there: both together
+        {
+            var row = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(d.AsSpan(z * M * 4, M * 4)); for (int x = 0; x < M; x++) { float left = Math.Clamp(lit(new Vector3((x + 0.5f) * step - Span * SpaceLook.Unit / 2 + up.X, 0, (z + 0.5f) * step - Span * SpaceLook.Unit / 2 + up.Z)), 0, 1); row[x * 2] = (Half)(1 - (1 - (float)row[x * 2]) * left); if (left < 0.998f) row[x * 2 + 1] = (Half)1; }
+        });
+        return new(shade.Light, shade.Top) { Clouds = ImageTexture.CreateFromImage(Image.CreateFromData(M, M, false, Image.Format.Rgh, d)) };
+    }
+
     /// <summary>The finished shadows of a place with a night laid over them that something in its sky throws (SpaceMap.Night): it reaches up as high as anything flies.</summary>
     public static Shade Night(Shade shade, Func<Vector3, float> lit, Vector3 sun)
     {

@@ -30,13 +30,13 @@ void vertex() {
 #ifdef HIGH // over the gas, the rocks' shadows and the fire of the battle: only sun and sky
 	vec3 middle = MODEL_MATRIX[3].xyz; VERTEX *= low_sky(middle.y, INV_VIEW_MATRIX[2].y) * shown(middle, CAMERA_POSITION_WORLD, length(MODEL_MATRIX[0].xyz) * BROAD * abs(PROJECTION_MATRIX[1][1]) * VIEWPORT_SIZE.y * 0.5 / distance(middle, CAMERA_POSITION_WORLD));
 	vec3 over = CAMERA_POSITION_WORLD / UNIT; over += (at - over) / max(1.0 - at.y / over.y, 0.05); // the spot of the field it stands before
-	v_c = own * (sun_colour * sun + sky) * (night > 0.0 ? mix(0.25, 1.0, shade_at(vec3(over.x, 0.0, over.z))) : 1.0);
+	v_c = own * (sun_colour * sun + sky) * (night + dusky > 0.0 ? mix(0.25, 1.0, shade_on_stone(vec3(over.x, 0.0, over.z))) : 1.0);
 #else
 	VERTEX *= low_sky(at.y * UNIT, INV_VIEW_MATRIX[2].y);
 #ifndef NO_FIRE_LIGHT
 	sky += fire_on_wall(field_light(at.xz + n.xz * 4.0).rgb) * 0.34 * (0.62 - 0.38 * n.y);
 #endif
-	v_c = own * (sun_colour * sun * shade_at(at) + sky);
+	v_c = own * (sun_colour * sun * shade_on_stone(at) + sky);
 	v_c = mix(v_c, gas_mid * 0.7, clamp(1.0 - exp((at.y - gas_y) * 0.35 - 0.7), 0.0, 0.8) * step(at.y, gas_y + 2.0));
 #endif
 }

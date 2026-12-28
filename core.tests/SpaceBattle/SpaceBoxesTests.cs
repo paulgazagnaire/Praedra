@@ -156,4 +156,14 @@ public class SpaceBoxesTests
         }
         Assert.True(over > 10 && turns == 2, $"over it for {over} ticks, {turns} turns");
     }
+
+    // m7-space-battle T742: what strikes a ship is what one sees: every row of the ships is as long and as wide as its model, which the screen draws as big as it is (times `BoxPercent`)
+    [Fact]
+    public void EveryShipIsAsBigAsItsModel()
+    {
+        using var models = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(TestData.RepoRoot, "godot", "art", "ships-battle", "index.json")));
+        var drawn = models.RootElement.GetProperty("classes").EnumerateArray().ToDictionary(c => c.GetProperty("class").GetString()!, c => (Length: c.GetProperty("lengthM").GetDouble(), Width: c.GetProperty("widthM").GetDouble()));
+        Assert.True(Real.Classes.Count() > 25);
+        Assert.All(Real.Classes, c => { Assert.Equal(drawn[c.Name].Length, c.LengthMm / 1000.0, 1.0); Assert.Equal(drawn[c.Name].Width, c.WidthMm / 1000.0, 1.0); });
+    }
 }

@@ -137,6 +137,37 @@ public class SpaceInsideTests(ITestOutputHelper output)
         Assert.True(now.Taken > before.Taken && now.Worse <= before.Worse + 5, $"{now}, without the rule {before}");
     }
 
+    // m7-space-battle T741: the crossing fleets of T652, twelve starts each: a bigger friend lays out a flight across the way of a big ship that has a good one. While it looks for another one it flies on
+    // on that and does not take a slow one along its nose for a second: 0 of 83 (6 of 92 before)
+    [Fact]
+    public void WhileItLooksItKeepsItsFlight()
+    {
+        var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { Guns = false });
+        var fights = ThatMorning.Select(f => SpaceFight.Load(Design, f.Id) with { Attacker = f.Attacker, Fleets = ImmutableArray.Create(SpaceFleet.Parse(f.Hand), SpaceFleet.Parse(f.Collective)) }).ToArray();
+        var said = new (int New, int Dropped)[fights.Length * 12];
+        Parallel.For(0, said.Length, k =>
+        {
+            var f = fights[k / 12];
+            ulong start = 7000 + (ulong)(k % 12);
+            var b = SB.Create(f.Scene(Design, data, start), data, start, false, true);
+            var own = b.Ships.Where(s => s.Side == f.Side && !s.Gone && !s.InDeep).ToList();
+            long x = (long)own.Average(s => s.M.Xmm), ahead = (f.Side == 0 ? 6000 : -6000) * M;
+            foreach (var s in own) b.Submit(SpaceOrder.Move(s.Id, (2 * x - s.M.Xmm, s.M.Ymm + ahead)));
+            for (int t = 0; t < 1000; t++)
+            {
+                var was = b.Ships.Select(s => s.CurrentPlan).ToArray();
+                b.Step();
+                foreach (var made in b.DrainEvents().OfType<PlanMade>().Where(e => e.Why == PlanReason.Blocked && was[e.Ship] is { Rest.Speed: 0, OnlyStops: false } && own.Any(s => s.Id == e.Ship && !s.Class.Small)))
+                {
+                    said[k].New++;
+                    if (made.Plan.Rest.Speed > 0) said[k].Dropped++;
+                }
+            }
+        });
+        output.WriteLine($"another way {said.Sum(s => s.New)} times, {said.Sum(s => s.Dropped)} of them a slow one along the nose");
+        Assert.True(said.Sum(s => s.New) > 40 && said.Sum(s => s.Dropped) <= 2, $"{said.Sum(s => s.Dropped)} of {said.Sum(s => s.New)}");
+    }
+
     // m7-space-battle T666: three big ships one behind the other are sent at one enemy that lies there: each takes a place of its own to fire from, not the one where a friend that
     // goes first will be, 24 starts each: their hulls lie over one another for less than 1 s a fight (3 to 5 s without that)
     [Theory]
