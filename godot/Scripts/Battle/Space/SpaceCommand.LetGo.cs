@@ -16,7 +16,7 @@ public partial class SpaceCommand
     void MindRunners()
     {
         if (!_view.MayLetGo || Watching || Over) { _runsAll = -1; _stillGets = null; return; } if (_runsAll < 0) _runsAll = _clock; if (!CanLetGo || _clock - _lookedAt is >= 0 and < 0.5f) return; _lookedAt = _clock;
-        if (_stillGets is { } it && _view.Ship(it.Ship) is { } mine && !Retreats(it.Ship) && _view.Ship(it.Foe) is { } foe && Gets(mine, foe) >= StillEnough * Enough(foe)) return; var best = Own().Where(s => !Retreats(s.Id)).SelectMany(s => _view.Ships.Where(f => f.Side != Side && f.Leaving).Select(f => (Pair: (s.Id, f.Id), Share: Gets(s, f) / Enough(f)))).OrderByDescending(p => p.Share).FirstOrDefault(); _stillGets = best.Share >= 1 ? best.Pair : null;
+        if (_stillGets is { } it && _view.Ship(it.Ship) is { } mine && !Retreats(it.Ship) && _view.Ship(it.Foe) is { } foe && Gets(mine, foe) >= StillEnough * Enough(foe)) return; var best = Own().Where(s => !Retreats(s.Id) && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws)).SelectMany(s => _view.Ships.Where(f => f.Side != Side && f.Leaving).Select(f => (Pair: (s.Id, f.Id), Share: Gets(s, f) / Enough(f)))).Where(p => p.Share >= 1).OrderByDescending(p => _view.Ship(p.Pair.Item2).Class.Worth).ThenByDescending(p => p.Share).FirstOrDefault(); _stillGets = best.Share >= 1 ? best.Pair : null; // the dearest one that he can have, not the easiest
     }
     /// <summary>
     /// What this ship alone can still do to one that runs, before it has jumped: 1 = all of its shield and its hull, by the rules' own damage of its best side (<see cref="Rules.SpaceDamage.PerSecond"/>) in the seconds that it has it in reach. Counted, 28 December (records/let-them-go.txt).
@@ -28,11 +28,13 @@ public partial class SpaceCommand
     }
     static readonly Rules.GunArc[] Broadsides = [Rules.GunArc.Bow, Rules.GunArc.Port, Rules.GunArc.Starboard]; static float Enough(Rules.ShipView foe) => foe.Class.Small ? 2 : 1.2f; const float StillEnough = 0.67f; // from so much on it is said: small ones turn away and are missed more often; and it stays down to two thirds of that
 
-    int Runners => _log.Ships.Count(s => s.Hand != (Side == 0) && !_away.Contains(s.Id) && !StillWaits(s.Id) && _log.Deaths.All(d => d.Ship != s.Id));
+    int Runners => _log.Ships.Count(s => !s.Hand /* the log's blue side is always his */ && !_away.Contains(s.Id) && !StillWaits(s.Id) && _log.Deaths.All(d => d.Ship != s.Id));
     /// <summary>For the check: where it stands, and what stands under it.</summary>
     public Rect2 LetGoBox => _balance.Named("letgo")?.Box ?? default; public (int Ship, int Foe)? StillGets => CanLetGo ? _stillGets : null;
-    string LetGoWords => Runners == 1 ? "Let it go" : "Let them go"; public string StillSays => StillGets is { } it ? $"Your {Which(it.Ship)} can still destroy the {_log.Ships[it.Foe].Class}" : "";
-    float LetGoHigh => !CanLetGo ? 0 : FollowHigh + 6 + (StillGets == null ? 0 : High1);
+    public string LetGoWords => Runners == 1 ? "Let it go" : "Let them go"; public string StillSays => StillGets is { } it ? $"Your {Which(it.Ship)} can still destroy the {_log.Ships[it.Foe].Class}" : "";
+    /// <summary>A click on that line is like one on a line of news: the ship is chosen and the picture goes to the one it can have. The order he gives himself.</summary>
+    void ShowStill() { if (StillGets is not { } it) return; Choose([it.Ship]); Did("edge"); Sends(); _eye.Go(look: Known(it.Foe)); }
+    float LetGoHigh => _runsAll < 0 || Watching || Over || Opening ? 0 : FollowHigh + 6 + High1; // from the moment on in which they run: no ship's word lies there when it comes, and nothing below it moves when the second line does
     void LetThemGo() { if (!CanLetGo || Own().FirstOrDefault() is not { } any) return; _host.Give(Rules.SpaceOrder.LetGo(any.Id)); if (_host.Paused) TogglePause(); }
     /// <summary>He let them go, so they go: one after the other they jump, those in sight. On the card stood "2 Arks got away" and behind it one of them still hung in the picture (played, 28 December).</summary>
     void JumpsNow(Rules.ShipGotAway gone)
@@ -40,12 +42,13 @@ public partial class SpaceCommand
         if (_view.Result is not { LetGo: true } || _view.Ship(gone.Ship) == null || gone.Ship >= _log.Ships.Length) return; float now = gone.Tick * SpaceLog.Tenth, at = now + 0.6f + 0.25f * _goesNow++; if (!_log.Jumps.TryGetValue(gone.Ship, out float before) || before > at) _log.Jumps[gone.Ship] = at; if (_goesNow == 1) Listen(new Rules.ShipLeft(gone.Tick, gone.Ship));
     }
     int _goesNow;
-    /// <summary>It has just come, or it has moved because a line over it came or went: a click there was meant for what lay under it, and this one cannot be taken back.</summary>
-    bool JustThere => _real - _letGoAt < MeansStop && (HoldsStop ?? ByHand <= 0); float _letGoY = -1, _letGoAt = -9;
+    /// <summary>It has just come: a click there was meant for what lay under it, and this one cannot be taken back.</summary>
+    bool JustThere => _real - _letGoAt < MeansStop && (HoldsStop ?? ByHand <= 0); float _letGoAt = -1;
     /// <summary>Under the clock; returns how much room it took.</summary>
     float WriteLetGo(SpacePane p, float mid, float y)
     {
-        if (!CanLetGo) { _letGoY = -1; return 0; } if (_letGoY != y) (_letGoY, _letGoAt) = (y, _real); var box = new Rect2(mid - LetGoWide / 2, y + 2, LetGoWide, FollowHigh); bool on = box.HasPoint(Pointer); if (on) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, 0.25f)); p.Frame(box, on ? Ui.You : Look.Line); string key = TacticalLook.KeyLabel(Key.Y);
-        float wide = SpacePane.Wide(LetGoWords), all = wide + 10 + SpacePane.Wide(key), x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, LetGoWords, on ? Bright : Look.Text); p.Words(x + wide + 10, box.Position.Y + 2, key, Look.Muted); p.Spots.Add(new(box, "letgo", 0)); if (StillSays is { Length: > 0 } says) p.Words(mid, y + FollowHigh + 6, says, Look.Text, middle: true); return LetGoHigh;
+        if (!CanLetGo) { _letGoAt = -1; return LetGoHigh; } if (_letGoAt < 0) _letGoAt = _real; var box = new Rect2(mid - LetGoWide / 2, y + 2, LetGoWide, FollowHigh); bool on = box.HasPoint(Pointer); p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, on ? 0.30f : 0.14f)); p.Frame(box, on ? Ui.You : new Color(Ui.You, 0.7f)); string key = TacticalLook.KeyLabel(Key.Y); // the one thing to do in this moment: a frame of the quiet line was not seen (the critic)
+        float wide = SpacePane.Wide(LetGoWords), all = wide + 10 + SpacePane.Wide(key), x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, LetGoWords, Bright); p.Words(x + wide + 10, box.Position.Y + 2, key, on ? Look.Text : Look.Muted); p.Spots.Add(new(box, "letgo", 0));
+        if (StillSays is { Length: > 0 } says) { float half = SpacePane.Wide(says) / 2 + 6; var line = new Rect2(mid - half, y + FollowHigh + 5, 2 * half, High1); p.Words(mid, y + FollowHigh + 6, says, line.HasPoint(Pointer) ? Bright : Look.Text, middle: true); p.Spots.Add(new(line, "still", 0)); } return LetGoHigh;
     }
 }

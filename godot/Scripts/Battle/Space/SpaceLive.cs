@@ -71,7 +71,8 @@ public sealed partial class SpaceLog
             else if (was && ++_gone[i] <= Fades / Tick && !Deaths.Any(d => d.Ship == i) && !Lefts.Any(l => l.Ship == i)) l.Add(On(l[^1]) with { Seen = 0 });
             else l.Add(default);
         }
-        foreach (var f in view.Fighters) if (f.Motion is { } m) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), Back(m.VX / 1e5f, m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy | all)); _gone[f.Id] = 0; }
+        bool let = view.Result is { LetGo: true }; // he let them go: their squadrons are aboard and leave with them, they do not circle on behind the end card (the critic, 28 December)
+        foreach (var f in view.Fighters) if (f.Motion is { } m && !(let && !Units[f.Id].Hand)) { var l = Rows[f.Id]; l.Add(new(true, Place(m.Xmm, m.Ymm), Back(m.VX / 1e5f, m.VY / 1e5f), Turned(l.Count > 0 ? l[^1].Nose : 0, m), m.W / 1e5f, 1, 0, 0, f.Hull / 1000f, f.Shield / 1000f, f.SeenBy | all)); _gone[f.Id] = 0; }
         for (int i = Ships.Length; i < Rows.Length; i++)
         {
             var l = Rows[i]; if (l.Count == Rows[0].Count) { if (!Units[i].Hand && (l.Count < 2 || !l[^2].There)) { Berths.Add((view.Tick * Tick, i, AtHome(i, true) ? Berth.Launching : Berth.Flying)); _landing.Remove(i); } else if (!Units[i].Hand && view.Fighters.Any(f => f.Id == i && f.Docks) is var lands && lands != _landing.Contains(i)) { if (lands) _landing.Add(i); else _landing.Remove(i); Berths.Add((view.Tick * Tick, i, lands ? Berth.Docking : Berth.Flying)); } continue; }
