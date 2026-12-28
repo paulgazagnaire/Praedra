@@ -359,6 +359,8 @@ internal sealed class Search
     public bool ForFriend { get; init; }
     /// <summary>It has a flight already, and that one stays when nothing is found.</summary>
     public bool HasFlight => OnlyClear || ForFriend;
+    /// <summary>It has a good flight for a while yet: it flies that while it looks, and takes no makeshift one in the first second. rule: m7-space-battle §7.10 (order 216)</summary>
+    public bool FliesOn { get; set; }
     /// <summary>The big friends it does not fly inside.</summary>
     public IReadOnlyList<Mover> Friends => Through ? Array.Empty<Mover>() : Q.Friends;
     /// <summary>The ship that lies still and shuts off the way: it goes up to that one. -1: nobody. rule: m7-space-battle §7.5</summary>

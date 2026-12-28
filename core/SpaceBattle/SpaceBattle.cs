@@ -1133,7 +1133,8 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// The way of a ship under way to a place is laid out: every smaller friend that it leads through clears it at once, not when the ship arrives. One under way
-    /// itself lays its own way out anew, clear of this one; one that lies there goes aside, and back when the ship has passed. rule: m7-space-battle §7.10
+    /// itself lays its own way out anew, clear of this one, a big one on the way that it has as long as the other is more than 5 s off; one that lies there goes aside, and back when the ship has passed.
+    /// rule: m7-space-battle §7.10
     /// </summary>
     private void ClearTheWay(SpaceShip s)
     {
@@ -1141,7 +1142,14 @@ public sealed partial class SpaceBattle
         foreach (var f in _ships)
         {
             if (f.Id == s.Id || f.YieldsTo >= 0 || !Clears(f, s) || !Meets(s, s.Plan!, f)) continue;
-            if (HasWay(f)) { if (f.Plan!.Start < _done) MakePlan(f, PlanReason.Blocked); continue; } // one that it has laid out just now reckons with this one
+            if (HasWay(f))
+            {
+                if (f.Plan!.Start >= _done) continue; // it has laid it out just now and reckons with this one
+                bool far = BigFriends(s, f) && ToPlaces(s, f) && f.PlanFor == f.Order && MeetsIn(s, s.Plan!, f) > OnTicks;
+                MakePlan(f, PlanReason.Blocked);
+                if (far && f.Search != null) f.Search.FliesOn = true;
+                continue;
+            }
             if (f.Search != null) continue; // it is laying out its way: it reckons with this one
             if (f.Order == null)
             {
@@ -1152,12 +1160,14 @@ public sealed partial class SpaceBattle
         }
     }
 
-    /// <summary>The flight comes into the friend's clear space, where that one flies then or lies. One that is under way itself counts until it comes to rest.</summary>
-    private bool Meets(SpaceShip s, Plan p, SpaceShip f)
+    private bool Meets(SpaceShip s, Plan p, SpaceShip f) => MeetsIn(s, p, f) >= 0;
+
+    /// <summary>In how many ticks the flight comes into the friend's clear space, where that one flies then or lies; -1: never. One that is under way itself counts until it comes to rest.</summary>
+    private int MeetsIn(SpaceShip s, Plan p, SpaceShip f)
     {
         for (int k = Math.Max(0, Tick - p.Start); k < p.Frames.Length && (!HasWay(f) || p.Start + k < f.Plan!.Arrive); k += LookTicks)
-            if (Apart(p.Frames[k].M, f.Plan is { } g ? g.Frames[Math.Clamp(p.Start + k - g.Start, 0, g.Frames.Length - 1)].M : f.M) < Clear(s, f) + Planner.KeepOffMm) return true;
-        return false;
+            if (Apart(p.Frames[k].M, f.Plan is { } g ? g.Frames[Math.Clamp(p.Start + k - g.Start, 0, g.Frames.Length - 1)].M : f.M) < Clear(s, f) + Planner.KeepOffMm) return Math.Max(0, p.Start + k - _done);
+        return -1;
     }
 
     /// <summary>How near the rest of the flight comes to a place, and whether that is still ahead.</summary>
@@ -1747,7 +1757,8 @@ public sealed partial class SpaceBattle
             // rule: m7-space-battle §4.9, §7.9, §10.6
             // an attack that only looks where to fly next flies on as it does until it knows
             // one whose way leads into somebody later flies on until it knows, as long as there is time to turn; so does one with another enemy to attack. rule: m7-space-battle §10.12
-            if (s.Plan == null || s.Plan != s.Waits && w.Why != PlanReason.Target && !FliesOn(s, w, over) || RunsOut(s.Plan, WaitsOnTicks))
+            // and a big ship whose way a bigger friend will cross. rule: m7-space-battle §7.10 (order 216)
+            if (s.Plan == null || s.Plan != s.Waits && w.Why != PlanReason.Target && !FliesOn(s, w, over) && !(w.FliesOn && !over && HasWay(s) && _done - w.Since < OnTicks) || RunsOut(s.Plan, WaitsOnTicks))
             {
                 KeepWay(s, w);
                 if (s.Plan == null && s.B.Main && s.B.MainTicks < Data.Params.MinBurnTicks) s.Plan = _planner.Stop(w);
