@@ -11,6 +11,7 @@ uniform vec3 tone_dark = vec3(0.055);
 uniform vec3 tone_pale = vec3(0.17);
 uniform vec3 tone_dust = vec3(0.13);
 uniform vec3 at_night = vec3(1.0); // what the wide shadow of a planet leaves of a stone's own colour (SpaceMap.StonesAtNight)
+uniform vec3 sky_at_night = vec3(0.17, 0.20, 0.25); // and of the light from all round
 uniform float dusty = 0.35;
 uniform float edge_light = 0.7;
 uniform float bump = 1.0;
@@ -228,7 +229,7 @@ void fragment() {
 	v_sky += vec3(0.056, 0.202, 0.308) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * band * mix(0.35, 1.0, crack) * (1.0 - 0.8 * v_rest.x * smoothstep(0.0, 0.5, dot(wide_n, sun_dir)));
 #endif
 	if (dusky > 0.0) { // in the wide shadow of a planet the sky has less light too, else great pale stones shine in it as if they lay in the sun
-		float lit = planet_leaves(v_world); v_sky *= mix(vec3(0.17, 0.20, 0.25), vec3(1.0), lit); v_albedo *= mix(at_night, vec3(1.0), smoothstep(0.12, 0.62, lit)); // a stone turns dark where the ring under it does, and into the ring's own colour
+		float lit = planet_leaves(v_world); v_sky *= mix(sky_at_night, vec3(1.0), lit); v_albedo *= mix(at_night, vec3(1.0), smoothstep(0.12, 0.62, lit)); // a stone turns dark where the ring under it does, and into the ring's own colour
 #ifdef ICE
 		v_rest.w = 1.0 - (1.0 - v_rest.w) * mix(0.45, 1.0, lit);
 #endif
