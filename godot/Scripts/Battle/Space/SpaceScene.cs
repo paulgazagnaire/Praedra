@@ -317,7 +317,7 @@ public partial class SpaceScene : Node3D
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>
     void Suit(ShaderMaterial m, bool hand)
     {
-        float sky = 1.25f * (hand ? 2.1f : 0.62f); var sun = _place.Sun; Shaded(m); m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", (sun.Above + sun.Back * 0.5f) * sky); m.Put("gas_light", (sun.Below + sun.Back) * sky); m.Put("gas_y", GasY / SpaceLook.Unit);
+        float sky = 1.25f * (hand ? 2.1f : 0.62f); var sun = _place.Sun; Shaded(m); m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", (sun.Above + sun.Back * 0.5f) * sky); m.Put("gas_light", (sun.Below + sun.Back) * sky); m.Put("from_ring", hand ? 0.4f : 1.5f); m.Put("gas_y", GasY / SpaceLook.Unit);
         var air = (sun.Above + sun.Below) / 2; m.Put("fog_colour", air * (0.040f / (0.3f * air.X + 0.6f * air.Y + 0.1f * air.Z))); // far away a hull pales into the light of ITS place, everywhere as bright as in the first one: until now that was the green of The Shallows everywhere
     }
 
