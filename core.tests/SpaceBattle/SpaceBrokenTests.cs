@@ -59,7 +59,7 @@ public class SpaceBrokenTests
         Assert.Equal(new[] { SpaceOrderKind.Retreat, SpaceOrderKind.Retreat, SpaceOrderKind.Attack }, new[] { 2, 3, 4 }.Select(i => b.Ships[i].CurrentOrder!.Kind)); // and nobody thinks again
     }
 
-    // m7-space-battle T740: the last ship of each side alone, with shells that do next to nothing: the computer's one with half its hull goes home, four minutes after the duel began and not before; the one that has as much
+    // m7-space-battle T743: the last ship of each side alone, with shells that do next to nothing: the computer's one with half its hull goes home, four minutes after the duel began and not before; the one that has as much
     // left as the enemy fights on
     [Theory, InlineData(true), InlineData(false)]
     public void TheLoserOfTheLastDuelGoesHome(bool worn)
