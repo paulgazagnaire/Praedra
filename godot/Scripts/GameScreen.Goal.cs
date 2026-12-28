@@ -117,7 +117,7 @@ public partial class GameScreen
         foreach (int id in MyTerms)
         {
             string name = S.CharName(id);
-            string how = InMyPrison(id) ? $"In your prison{(Cm.Get(id)?.HeldAt is string at ? $" at {at}" : "")}. Keep them there."
+            string how = InMyPrison(id) ? $"In your prison{S.HeldWords(Cm.Get(id))}. Keep them there."
                 : KeyDead(id) ? "Dead: no longer needed."
                 : LastSeen(id) is { } ls ? $"Free. Last seen at {ls.System}, day {ls.Day}. Send an Abduction there{CapWords(id)}.{AssassinWords}"
                 : "Free, whereabouts unknown. Spy on enemy worlds: a successful Espionage mission shows the leaders there.";
@@ -176,8 +176,8 @@ public partial class GameScreen
         {
             var c = Cm.Get(id);
             bool caught = c is { Status: CharacterStatus.Captured };
-            string how = caught ? $"Prisoner{(c.HeldAt != null ? $" at {c.HeldAt}" : "")}. Send a Rescue mission." : c is { Status: CharacterStatus.Dead } ? "Dead: no longer counts." : $"Free, {S.WhereIsCharacter(c)}.";
-            Check(c3, caught, S.CharName(id), how, caught ? c.HeldAt : S.MapPlaceOf(c), danger: true);
+            string how = caught ? $"Prisoner{S.HeldWords(c)}. {S.RescueWords(c)}" : c is { Status: CharacterStatus.Dead } ? "Dead: no longer counts." : $"Free, {S.WhereIsCharacter(c)}.";
+            Check(c3, caught, S.CharName(id), how, caught ? Cm.LocationOf(c) : S.MapPlaceOf(c), danger: true);
         }
 
         ShowModal(_goalPanel);

@@ -28,7 +28,7 @@ public sealed partial class GameSession
     // sides there, so its report still reaches the player.
     void ReadEvents(StepOutcome o)
     {
-        var events = Fog.EventsFor(Player);
+        var events = Fog.EventsFor(Player); _dayFrom = _printed;
         // QA-86: a fleet that merges on arrival is told once, as "joined", not as a fleet arriving
         _joinedNow.Clear();
         for (int k = _printed; k < events.Count; k++) if (events[k] is FleetJoined fj) _joinedNow.Add(fj.Fleet);
@@ -50,6 +50,7 @@ public sealed partial class GameSession
     }
 
     readonly HashSet<int> _joinedNow = new();
+    int _dayFrom; // where the events of the day being read begin in the player's feed
 
     bool Mine(Side? s) => s == Player;
 
@@ -274,8 +275,12 @@ public sealed partial class GameSession
                     : c.Post == CharacterPost.None ? $"{CharName(c.Character)} boarded {FleetName(c.Fleet)} as a passenger."
                     : $"{CharName(c.Character)} joined {FleetName(c.Fleet)} as {PostWords(c.Post)}.", FleetSystem(c.Fleet), MsgKind.Info);
                 break;
+            case CharacterDetached c when c.Cause == CharacterCause.FleetDissolved && TakenAboard(c): break; // the capture's own line tells it
             case CharacterDetached c when Mine(c.Side) && c.Cause is not (CharacterCause.Injured or CharacterCause.Captured or CharacterCause.Killed):
                 yield return new Message(d, $"{CharName(c.Character)} left {FleetName(c.Fleet)}{At(c.System)}{CauseWords(c.Cause)}.", c.System, c.Cause == CharacterCause.Order ? MsgKind.Info : MsgKind.Warn);
+                break;
+            case CharacterDetached c when c.Cause == CharacterCause.FleetDissolved && Today.OfType<BattleEnded>().Any(b => b.Result.System == c.System): // QA-257: theirs, and nobody said a word (a fleet scrapped in peace is nobody's news)
+                yield return new Message(d, $"Enemy leader {CharName(c.Character)} was aboard a fleet destroyed{At(c.System)}, and got away.", c.System, MsgKind.Warn);
                 break;
             case PostVacated p when Mine(p.Side) && (p.Post == PostKind.SystemGeneral || p.Cause is not (CharacterCause.Order or CharacterCause.Injured or CharacterCause.Captured or CharacterCause.Killed)):
                 // a detach by order, an injury, a capture and a death have their own line; this tells the rest (a release, a merge, a lost system)
@@ -294,6 +299,10 @@ public sealed partial class GameSession
                 yield return new Message(d, Mine(c.Side) ? $"{CharName(c.Character)} arrived alone at {c.System} and was caught by an enemy fleet."
                     : c.Captor == Player ? $"Your fleet caught {CharName(c.Character)} of the {NameOf(c.Side)} arriving at {c.System}."
                     : $"{CharName(c.Character)} was caught by a fleet at {c.System}.", c.System, Mine(c.Side) ? MsgKind.Bad : MsgKind.Good);
+                break;
+            case CharacterCaptured c when c.Cause == CharacterCause.FleetLost: // rule: m5-characters-and-talent §Riding (Aboard a destroyed fleet)
+                yield return new Message(d, Mine(c.Side) ? $"{CharName(c.Character)} was aboard a fleet destroyed{At(c.System)}, and is now a prisoner of the {NameOf(c.Captor)}."
+                    : $"You captured {CharName(c.Character)} of the {NameOf(c.Side)}, aboard a fleet destroyed{At(c.System)}.", c.System, Mine(c.Side) ? MsgKind.Bad : MsgKind.Good);
                 break;
             case CharacterCaptured c:
                 yield return new Message(d, Mine(c.Side) ? $"{CharName(c.Character)} was captured by the {NameOf(c.Captor)}{At(c.System)}."
@@ -565,13 +574,35 @@ public sealed partial class GameSession
             Fate(Side.Collective, r.Collective, r.CollectiveSurvivors) + "\n" +
             Fate(Side.Hand, r.Hand, r.HandSurvivors);
         if (draft.Retreats.Count > 0) detail += "\n\n" + string.Join("\n", draft.Retreats) + ".";
+        string aboard = string.Join("\n", new[] { Side.Collective, Side.Hand }.Select(side => AboardWords(side, r.System)).Where(w => w != null));
+        if (aboard.Length > 0) detail += "\n\n" + aboard;
         if (_keptBy.TryGetValue(r.System, out var kept)) detail += "\n\n" + kept;
         string line = $"Battle at {r.System}: {(youWon ? "you won" : youLost ? "you lost" : verdict.TrimEnd('.').ToLowerInvariant())}. " +
                       $"Collective losses {r.CollectiveLosses}, Hand losses {r.HandLosses}. (click for the report)";
         var m = new Message(e.Day, line, r.System, MsgKind.Battle, $"Battle at {r.System}", detail) { Watch = _records.GetValueOrDefault(r.System) };
-        if (o.PauseReason != "destroyed" && !_seen.Contains(r.System)) { o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
+        if (o.PauseReason != "destroyed" && (!_seen.Contains(r.System) || aboard.Length > 0)) { // who was aboard is news, even to him who led the battle himself
+            o.Popup = m; o.PauseReason = "battle"; } // QA-98: a harvest the same day keeps the popup
         return m;
     }
+
+    /// <summary>
+    /// The leaders of a side who rode a fleet that was destroyed here, and what became of each; null when there were none (QA-257). Read from
+    /// all of that day's events: they are set free before the battle's own event and taken after it. rule: m5-characters-and-talent §Riding (Aboard a destroyed fleet)
+    /// </summary>
+    string AboardWords(Side side, string system)
+    {
+        var aboard = Today.OfType<CharacterDetached>().Where(c => c.Side == side && c.System == system && c.Cause == CharacterCause.FleetDissolved).ToLookup(TakenAboard, c => CharName(c.Character));
+        string Said(bool taken, string fate) => aboard[taken].ToList() is { Count: > 0 } n
+            ? $"{(n.Count == 1 ? n[0] : string.Join(", ", n.Take(n.Count - 1)) + " and " + n[^1])} {(n.Count == 1 ? "was" : "were")} aboard and {fate}." : null;
+        string held = Said(true, aboard[true].Count() > 1 ? "are now prisoners" : "is now a prisoner"), free = Said(false, $"got away, free at {system}");
+        return held == null && free == null ? null : $"{You(side)}: {string.Join(" ", new[] { held, free }.Where(w => w != null))}";
+    }
+
+    /// <summary>What the player's side knows of the day being read. By place in the feed, not by date: some events of the evening carry the day before (a research level, slot 6.9; squadrons that leave a captured world).</summary>
+    IEnumerable<GameEvent> Today => Fog.EventsFor(Player).Skip(_dayFrom);
+
+    /// <summary>Was this leader, set free by his fleet's end, taken by the winner the same day?</summary>
+    bool TakenAboard(CharacterDetached c) => Today.OfType<CharacterCaptured>().Any(x => x.Character == c.Character && x.Cause == CharacterCause.FleetLost);
 
     /// <summary>The log line for a capture, as the player reads it (the playtest matches hidden captures against it, m5-fog-and-hq §N8).</summary>
     public string CaptureText(SystemCaptured c)
