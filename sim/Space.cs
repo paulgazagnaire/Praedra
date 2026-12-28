@@ -170,8 +170,8 @@ internal static partial class SpaceCmd
         {
             var w = one.Split(':', ';');
             if (w.Length != 3 || !int.TryParse(w[0], out int ship) || !long.TryParse(w[1], out long x) || !long.TryParse(w[2], out long y)) throw new ArgumentException($"--place '{one}': it is <ship>:<x>;<y> in metres.");
-            if (scene.NearestPlace(ship, x * 1000, y * 1000, data) is not { } at) throw new ArgumentException($"--place '{one}': ship {ship} is not the defender's, or there is no room. --attacker says who comes.");
-            if (tell && at != (x * 1000, y * 1000)) Console.WriteLine($"Ship {ship} may not stand at {x}, {y} ({scene.Why(ship, x * 1000, y * 1000, data)}): it stands at {at.X / 1000}, {at.Y / 1000}.");
+            if (scene.NearestPlace(ship, x * 1000, y * 1000, data, scene.Third?.Heading) is not { } at) throw new ArgumentException($"--place '{one}': ship {ship} is not the defender's, or there is no room. --attacker says who comes.");
+            if (tell && at != (x * 1000, y * 1000)) Console.WriteLine($"Ship {ship} may not stand at {x}, {y} ({scene.Why(ship, x * 1000, y * 1000, data, scene.Third?.Heading)}): it stands at {at.X / 1000}, {at.Y / 1000}.");
             scene = scene.Put(ship, at.X, at.Y, scene.Third!.Value.Heading, data);
         }
         return scene;

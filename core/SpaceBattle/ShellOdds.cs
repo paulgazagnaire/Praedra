@@ -20,7 +20,7 @@ public readonly record struct ShotLine(long GapMm, int Off, long AcrossMmS)
 
 /// <summary>
 /// A shell that flies straight on has no chance to hit: it strikes what lies on its way. Whoever has to reckon ahead (a turret that chooses, an admiral, the sand table) needs one all the same, and works it out from the same
-/// dials as the shot itself: the gunner's error in the angle and in the speed of the target, the spot he picks on the hull, and how much of the hull shows across the line. No draw in it.
+/// dials as the shot itself: the gunner's error in the angle and in the speed of the target, the spot he picks on the hull, and how much of the hull, as it is drawn, shows across the line. No draw in it.
 /// rule: m7-space-battle §12.16
 /// </summary>
 public static class ShellOdds
@@ -31,14 +31,18 @@ public static class ShellOdds
     private const int Parts = 5; // so many spots on the hull and so many errors in the speed are looked at, evenly spread
     private const long RadPerMilliDegree = 17_453; // thousand millionths of a radian
 
+    /// <summary>How much of what a gunner may err holds for this target: as much as is drawn of its length. rule: m7-space-battle §12.15 (order 217)</summary>
+    internal static (long Seen, long Of) Drawn(SpaceParams p, SpaceClass target) => p.ErrorByDrawnSize ? (target.BoxLengthMm, target.LengthMm) : (1, 1);
+
     /// <summary>How many of a thousand shells strike the hull they were meant for.</summary>
     public static int Milli(SpaceParams p, GunKind gun, SpaceClass target, in ShotLine line)
     {
         long sin = Math.Abs(SpaceMath.Sin(line.Off)), cos = Math.Abs(SpaceMath.Cos(line.Off));
-        long half = (SpaceMath.Scale(target.LengthMm, sin) + SpaceMath.Scale(target.WidthMm, cos)) / 2, spots = SpaceMath.Scale(target.LengthMm * (long)SpaceBattle.AimsWithin / 1000, sin);
-        long far = Math.Max(0, line.GapMm) + (SpaceMath.Scale(target.LengthMm, cos) + SpaceMath.Scale(target.WidthMm, sin)) / 2;
-        long angle = Math.Max(1, far * (gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees) / 1000 * RadPerMilliDegree / 1_000_000);
-        long lead = (gun == GunKind.Pulse ? line.AcrossMmS * p.PulseSwingTicks / 10 : p.ShellSpeedMps > 0 ? line.AcrossMmS * (far / p.ShellSpeedMps) / 1000 : 0) * p.LeadErrorPercent / 100;
+        long half = (SpaceMath.Scale(target.BoxLengthMm, sin) + SpaceMath.Scale(target.BoxWidthMm, cos)) / 2, spots = SpaceMath.Scale(target.BoxLengthMm * (long)SpaceBattle.AimsWithin / 1000, sin);
+        long far = Math.Max(0, line.GapMm) + (SpaceMath.Scale(target.LengthMm, cos) + SpaceMath.Scale(target.WidthMm, sin)) / 2; // to its middle: distances between hulls are reckoned with the hull of the class (§6.1), only what is struck is the drawn one
+        var (seen, of) = Drawn(p, target);
+        long angle = Math.Max(1, far * (gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees) / 1000 * RadPerMilliDegree / 1_000_000 * seen / of);
+        long lead = (gun == GunKind.Pulse ? line.AcrossMmS * p.PulseSwingTicks / 10 : p.ShellSpeedMps > 0 ? line.AcrossMmS * (far / p.ShellSpeedMps) / 1000 : 0) * p.LeadErrorPercent / 100 * seen / of;
         long sum = 0;
         for (int i = 0; i < Parts; i++)
             for (int j = 0; j < Parts; j++)

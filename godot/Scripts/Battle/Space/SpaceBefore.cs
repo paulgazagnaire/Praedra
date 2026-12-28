@@ -28,7 +28,7 @@ public partial class SpaceBefore : Control
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
         (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Kept = 0, Admirals = _own.Known(_leaders) }; Kept1();
-        SpaceShipSize.AsKept(); Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
+        Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
     static readonly string[] Order = ["shallows", "rings", "dustring", "ice", "icering", "belt", "moon", "plume", "veil", "storm", "night", "graveyard", "yard", "harvested", "charter"];
@@ -46,7 +46,7 @@ public partial class SpaceBefore : Control
     SpaceChoice Of(Rules.SpaceFight f)
     {
         var fleets = f.On(_now.Grade).Fleets; string place = f.Ground; if (fleets.IsEmpty) { var scene = Rules.SpaceScene.Load(_design, f.Ground); fleets = [scene.Fleet(0, _data), scene.Fleet(1, _data)]; place = SpaceMap.First; }
-        return new SpaceChoice { Fight = f.Id, Place = _grounds.ContainsKey(place) ? place : SpaceMap.First, Side = f.Side, Watch = _now.Watch, Comes = f.Attacker < 0 ? SpaceChoice.Role.Both : f.Attacker == f.Side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Grade = _now.Grade, Fleets = fleets };
+        return new SpaceChoice { Fight = f.Id, Place = _grounds.ContainsKey(place) ? place : SpaceMap.First, Side = f.Side, Watch = _now.Watch, Comes = f.Attacker < 0 ? SpaceChoice.Role.Both : f.Attacker == f.Side ? SpaceChoice.Role.Attack : SpaceChoice.Role.Defend, Given = (place, f.Side), Grade = _now.Grade, Fleets = fleets };
     }
 
     /// <summary>The classes on this page that are too long to get about in this place.</summary>
@@ -56,7 +56,7 @@ public partial class SpaceBefore : Control
     bool Raid => _now.Fight != SpaceChoice.Own && _fights.Any(f => f.Id == _now.Fight && f.Fleets.IsEmpty);
 
     void Place(int step) { int i = Array.FindIndex(_places, p => p.Id == _now.Place); Go(_places[(i + step + _places.Length) % _places.Length].Id); }
-    void Go(string place) { if (place != _now.Place) Change(_now with { Place = place, Over = Any(place) }); }
+    void Go(string place) { if (place != _now.Place) Change(_now with { Place = place, Over = Any(place), Given = _now.Given is var (_, side) ? ("", side) : null }); }
 
     /// <summary>The systems one can fight at in each place (data/design/system-battle-place.csv), by name.</summary>
     readonly Dictionary<string, string[]> _systems = new(StringComparer.Ordinal); readonly PlanetLiveSet _planets = new(); ImmutableSortedDictionary<string, Rules.SystemPlace> _views;
@@ -82,11 +82,11 @@ public partial class SpaceBefore : Control
     public string[] Homes => _systems[_now.Place];
     /// <summary>Any of the systems that have this place.</summary>
     string Any(string place) => _systems[place] is { Length: > 0 } all ? all[_dice.Next(all.Length)] : "";
-    /// <summary>The next system of this place by name; before the first one stands the place's own world. A fight of the list stays that fight, for it this is only the picture; the player's own battle finds the place as it is turned at that system.</summary>
+    /// <summary>The next system of this place by name; before the first one stands the place's own world. A fight of the list stays that fight, for it, and for what he makes of it at its place, this is only the picture; the player's own battle finds the place as it is turned at that system.</summary>
     void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
     void Home(string system) { if (_now.Kept != 0) { Change(_now with { Over = system }); return; } _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
     (SpaceChoice Was, SpaceChoice Now) _turned; /// <summary>He took the other side of a fight that has more to it than the ships that start: a task, some who come later, one who comes on Hard only. All that is the first side's, so this is a battle without it, and the page says so. A click back brings the fight itself back, whichever it was.</summary>
-    internal bool Plain => Turned && !_now.Watch && _fights.First(f => f.Id == _turned.Was.Fight) is var f && (f.Task != "" || f.Later.Any(l => !l.IsEmpty) || _now.Grade == Rules.AdmiralGrade.Hard && !f.HardAlso.IsEmpty); bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over } == _now; public const string PlainSays = "From this side it is a plain battle.";
+    internal bool Plain => Turned && !_now.Watch && _fights.First(f => f.Id == _turned.Was.Fight) is var f && (f.Task != "" || f.Later.Any(l => !l.IsEmpty) || _now.Grade == Rules.AdmiralGrade.Hard && !f.HardAlso.IsEmpty); bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over, Said = _now.Said } == _now; public const string PlainSays = "From this side it is a plain battle.";
     /// <summary>A fight of the file with the ships of its grade: whoever comes on Hard only stands there as soon as Hard is chosen, and is gone again with it. A battle of his own keeps the ships that stand there. rule: m7-space-battle §31.1</summary>
     /// <param name="like">With the ships of this grade instead: who takes the other side of a fight does not get the ship that was to make it harder for him.</param>
     SpaceChoice Graded(SpaceChoice c, Rules.AdmiralGrade? like = null) => Listed(c with { Grade = like ?? c.Grade }) is { Fleets.IsEmpty: false } f ? c with { Fleets = f.Fleets } : c;
@@ -94,8 +94,8 @@ public partial class SpaceBefore : Control
     Rules.SpaceFight Listed(SpaceChoice c) => _fights.FirstOrDefault(f => f.Id == c.Fight)?.On(c.Grade);
     /// <summary>Those of this side that are not there at the start: they wait in the Deep and come for the ones that are lost. rule: m7-space-battle §32</summary>
     internal ImmutableArray<Rules.FleetShip> Later(int side) => Listed(_now)?.Later[side] ?? [];
-    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now with { Side = side, Watch = false }); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal) with { Side = side, Watch = false }); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
-    void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role }); }
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now.From(side)); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal).From(side)); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role, Said = true }); }
     void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = Graded(_now with { Grade = grade }); _own = _own with { Grade = grade }; Keep(); }
 
     void Fleet(int side, IEnumerable<Rules.FleetShip> ships) => Change(_now with { Fleets = _now.Fleets.SetItem(side, new Rules.SpaceFleet(ships.ToImmutableArray())) });
@@ -112,7 +112,7 @@ public partial class SpaceBefore : Control
     void Surprise()
     {
         var free = _places.Select(p => p.Id).Where(p => p != _now.Place && !_last.Contains(p)).ToArray(); if (free.Length == 0) free = _places.Select(p => p.Id).Where(p => p != _now.Place).DefaultIfEmpty(_now.Place).ToArray();
-        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; string where = free[_dice.Next(free.Length)]; Change(_now with { Place = where, Over = Any(where), Comes = (SpaceChoice.Role)_dice.Next(2), Fleets = fleets, Admirals = ByChance() }); _surprise = true; _alone = false; QueueRedraw();
+        var mine = SpaceChoice.Drawn(_now.Side, _dice, _data); var theirs = SpaceChoice.Fair(mine, 1 - _now.Side, (ulong)_dice.NextInt64(1, 1L << 40), _data, 3); var fleets = _now.Side == 0 ? ImmutableArray.Create(mine, theirs) : [theirs, mine]; string where = free[_dice.Next(free.Length)]; Change(_now with { Place = where, Over = Any(where), Comes = (SpaceChoice.Role)_dice.Next(2), Given = null, Said = false, Fleets = fleets, Admirals = ByChance() }); _surprise = true; _alone = false; QueueRedraw();
     }
 
     void Start()

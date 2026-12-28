@@ -47,6 +47,8 @@ public sealed record AdmiralDials
     public int OneByOneS { get; init; }
     /// <summary>When the Collective attacks, all its big ships arrive in one moment, the toughest first. rule: m7-space-battle §30.3 (All at once)</summary>
     public bool AllAtOnce { get; init; } = true;
+    /// <summary>With one plan it comes, or waits, straight ahead or to one side, as is drawn. rule: m7-space-battle §30.3 (From one side)</summary>
+    public bool FromOneSide { get; init; } = true;
     /// <summary>So many seconds after that one all others are there: whoever lies still and has everybody fire at the first one in sight then fires at the one that can take it.</summary>
     public int BehindS { get; init; } = 20;
     /// <summary>It knows the charge: straight in, everybody at once, no line. rule: m7-space-battle §30.13</summary>

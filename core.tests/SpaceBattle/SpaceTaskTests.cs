@@ -8,7 +8,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 namespace Praedra.Core.Tests.SpaceBattle;
 
 /// <summary>A fight with a task ends with its task: the convoy gets through, or it does not. rule: m7-space-battle §31.7</summary>
-public class SpaceTaskTests
+public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly string Data = Path.Combine(TestData.RepoRoot, "data"), Design = Path.Combine(Data, "design");
     private static readonly SpaceData Real = SpaceData.Load(Data, SpaceParams.Load(Design));
@@ -158,6 +158,33 @@ public class SpaceTaskTests
             if (seen > 40) Assert.All(big.Where(s => !s.Gone), s => Assert.True(s.CurrentOrder is { Kind: SpaceOrderKind.Attack, Target: Homeward }, $"{b.Tick / 10} s: the {s.Class.Name} has {s.CurrentOrder}"));
         }
         Assert.True(b.Tick > 600);
+    }
+
+    // m7-space-battle T694: the Homeward is what the Hand came for. While the Subpoena holds it here its admiral leaves it far behind its guards instead of bringing it along to the guns: between 45 and 90 s a big ship of the Hand is
+    // hardly ever within 4 km of it, and it is still there. Before, it flew one kilometre beside the Ark: 78 of 100 of that time within 4 km, and in three of these six starts it was gone after 90 s
+    [Fact]
+    public void WhatTheyCameForStaysOutOfReach()
+    {
+        var fight = SpaceFight.Load(Design, "no-way-out"); int near = 0, all = 0, there = 0;
+        Parallel.For(1, 7, n =>
+        {
+            var b = SB.Create(fight.Scene(Design, Real, (ulong)n), Real, (ulong)n, false, true);
+            var heads = new[] { SpaceFight.Enemy(b.Scene, 0, AdmiralGrade.Normal, (ulong)n), SpaceFight.Enemy(b.Scene, 1, AdmiralGrade.Normal, (ulong)n) };
+            var kept = b.Ships[b.Scene.Task!.Ships.Single()];
+            Assert.Equal(1, kept.Side);
+            while (b.Tick < 900 && !kept.Gone)
+            {
+                for (int side = 0; side < 2; side++) foreach (var o in heads[side].Think(b.View(side))) b.Submit(o);
+                b.Step();
+                if (b.Tick <= 450) continue;
+                Interlocked.Increment(ref all);
+                if (b.Ships.Any(s => s.Side == 0 && !s.Gone && !s.Class.Small && SpaceMath.Length(s.M.Xmm - kept.M.Xmm, s.M.Ymm - kept.M.Ymm) < 4_000_000)) Interlocked.Increment(ref near);
+            }
+            if (!kept.Gone) Interlocked.Increment(ref there);
+        });
+        output.WriteLine($"within 4 km {near * 100 / all} of 100 of the time, still there in {there} of 6");
+        Assert.InRange(near * 100 / all, 0, 25);
+        Assert.Equal(6, there);
     }
 
     // m7-space-battle T604: whatever plan it draws, whoever has to stop them never draws the one that lets the enemy come, and all its big ships are sent to where the enemy is, more than 8 km on; without the

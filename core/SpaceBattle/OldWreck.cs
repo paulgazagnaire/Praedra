@@ -122,7 +122,7 @@ public sealed partial record SpaceScene
     {
         if (g.Wrecks.IsEmpty) return g;
         foreach (var w in g.Wrecks) if (!Big(data[w.Class])) throw new ArgumentException($"A {w.Class} is too small to leave a wreck.");
-        var ways = new Ways(g, fleets.SelectMany(f => f.Ships).Max(s => data[s.Class].RockRoomMm) + WaySpareM * 1000);
+        var ways = new Ways(g, fleets.SelectMany(f => f.Ships).Max(s => data[s.Class].StartRoomMm) + WaySpareM * 1000);
         var there = ImmutableArray.CreateBuilder<OldWreck>();
         var taken = new List<Circle>();
         foreach (var w in g.Wrecks)

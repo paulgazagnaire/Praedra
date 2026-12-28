@@ -11,6 +11,8 @@ public class SpacePlacingTests
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Data = SpaceSpecials.With();
     private static readonly SpaceFleet Hand = SpaceFleet.Of("Mandate", "Writ", "Writ"), Collective = SpaceFleet.Of("Rake", "Wasp", "Wasp");
+    /// <summary>As it was before order 216, when a ship put down kept a full circle free round it. What holds now: SpaceBerthTests T730.</summary>
+    private static readonly SpaceData Circles = SpaceSpecials.With(p => p with { BoxPercent = 100, BerthGapM = -1 });
     private static SpaceScene On(SpaceGround g, int attacker, bool handFirst = true) => SpaceScene.Of(g, handFirst ? Hand : Collective, handFirst ? Collective : Hand, attacker, 0, Data);
     private static IEnumerable<int> Of(SpaceScene s, int side) => Enumerable.Range(0, s.Ships.Length).Where(i => Data[s.Ships[i].Class].Side == side);
 
@@ -46,6 +48,7 @@ public class SpacePlacingTests
     [Fact]
     public void WhereAShipMayStand()
     {
+        var Data = Circles;
         var s = On(SpaceGround.Load(Design, "shallows"), 1);
         var third = s.Third!.Value;
         int ship = Of(s, 0).First(), friend = Of(s, 0).Last(), foe = Of(s, 1).First();
@@ -83,6 +86,7 @@ public class SpacePlacingTests
     [Fact]
     public void NeverOnTheOtherSide()
     {
+        var Data = Circles;
         var s = On(SpaceGround.Load(Design, "shallows"), 1);
         int big = Of(s, 0).First(), small = Of(s, 0).Last();
         Assert.Equal("Mandate", s.Ships[big].Class);

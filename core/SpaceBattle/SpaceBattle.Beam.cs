@@ -27,7 +27,7 @@ public sealed partial class SpaceShip
     public int CaughtBy { get; internal set; } = -1;
     internal bool Caught => CaughtBy >= 0;
     /// <summary>It cannot fly where it wants: its engines are out, or a beam holds it.</summary>
-    internal bool Adrift => EnginesOut || Caught;
+    internal bool Adrift => EnginesOut || Caught || Berth != null;
     internal SpaceClass? Helm;               // its class with the ranges that the manner of its attack asks for; null = its own
     internal SpaceClass Flies => Helm ?? Class;
 }

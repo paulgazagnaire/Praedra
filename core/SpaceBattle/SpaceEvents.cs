@@ -77,6 +77,11 @@ public sealed record TurnLanded(int Tick, int N, int Target, ShellEnd End, int H
     public ImmutableArray<ShellStrike> Strikes { get; init; } = ImmutableArray<ShellStrike>.Empty;
 }
 public sealed record ShieldChanged(int Tick, int Ship, bool Up) : SpaceEvent(Tick);
+/// <summary>
+/// One turn of CIWS at the pair of torpedoes N (the number of its <see cref="TurnFired"/>), which was at (X, Y) then. Down: it is gone and lands nowhere. A side that does not see who fired gets Ship -1, no mount, and
+/// the place of the pair as the place it was fired from. rule: m7-space-battle §14.19
+/// </summary>
+public sealed record TorpedoesShotAt(int Tick, int N, int Ship, string Mount, long FromX, long FromY, long X, long Y, bool Down) : SpaceEvent(Tick);
 /// <summary>By is the ship that did it, the last one that hurt it in this tick; -1 for a side that does not see that one. rule: m7-space-battle §12.8, §12.10</summary>
 public sealed record SystemHit(int Tick, int Ship, SpaceSystem What, int Hits, int By) : SpaceEvent(Tick);
 public sealed record SightChanged(int Tick, int Side, int Ship, bool Seen) : SpaceEvent(Tick);
