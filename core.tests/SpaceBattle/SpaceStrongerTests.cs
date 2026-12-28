@@ -63,13 +63,14 @@ public class SpaceStrongerTests
 
     // m7-space-battle T607, T608: where the big ships are sent in the first look, six starts of each side: straight at them (T607) the line forms at an eighth of the way and the first scout more than 2.5 km ahead of it. Then the
     // Hand's rolls on, 40 s in to between a sixth and a third of the way and with less than 1.5 km between its first ship and its last, and the Collective's goes all the way at 46 s; to the side (T608) all of them stand together 3.2 to 4.8 km
-    // beside the way, none of them more than 2.4 km from their middle: nobody goes round alone
-    [Theory, InlineData(0, AdmiralPlan.Press), InlineData(1, AdmiralPlan.Press), InlineData(0, AdmiralPlan.Flank), InlineData(1, AdmiralPlan.Flank)]
-    public void TheLineStandsBeforeTheyAreThere(int side, AdmiralPlan plan)
+    // beside the way, none of them more than 2.4 km from their middle: nobody goes round alone. The game's enemy comes from one side with T607 too (order 218): then the middle of its line is on the straight way as before, or 1.2 to 3.3 km beside
+    // it, and everything else is asked of it as well, but the Collective's line, which stops there, may stand up to 45% of the way in where nearer to home it would have to turn sharply; its scouts go no further ahead for that
+    [Theory, InlineData(0, AdmiralPlan.Press, false), InlineData(1, AdmiralPlan.Press, false), InlineData(0, AdmiralPlan.Press, true), InlineData(1, AdmiralPlan.Press, true), InlineData(0, AdmiralPlan.Flank, true), InlineData(1, AdmiralPlan.Flank, true)]
+    public void TheLineStandsBeforeTheyAreThere(int side, AdmiralPlan plan, bool oneSide)
     {
         for (ulong n = 1; n <= 6; n++)
         {
-            var (b, until) = With(side, plan, n);
+            var (b, until) = With(side, plan, n, oneSide: oneSide);
             (long X, long Y) Middle(int of) { var all = b.Ships.Where(s => s.Side == of).ToList(); return (all.Sum(s => s.M.Xmm) / all.Count, all.Sum(s => s.M.Ymm) / all.Count); }
             var (from, to) = (Middle(side), Middle(1 - side));
             long way = SpaceMath.Length(to.X - from.X, to.Y - from.Y), ux = (to.X - from.X) / 1000, uy = (to.Y - from.Y) / 1000, u = SpaceMath.Length(ux, uy);
@@ -79,21 +80,22 @@ public class SpaceStrongerTests
             var big = b.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
             long Line() => big.Sum(s => Place(s).Along) / big.Count;
             long line = Line(), aside = big.Sum(s => Place(s).Aside) / big.Count;
-            Assert.InRange(line, way * 6 / 100, way * 16 / 100); // a place that is taken: the next free one, behind it first
-            Assert.True(b.Ships.Where(s => s.Side == side && s.Class.Small && s.CurrentOrder is { Kind: SpaceOrderKind.Move }).Max(s => Place(s).Along) > line + 2_500_000, $"start {n}: no scout ahead");
+            Assert.InRange(line, way * 6 / 100, way * (oneSide && side == 1 && plan == AdmiralPlan.Press ? 45 : 16) / 100); // a place that is taken: the next free one, behind it first
+            Assert.True(b.Ships.Where(s => s.Side == side && s.Class.Small && s.CurrentOrder is { Kind: SpaceOrderKind.Move }).Max(s => Place(s).Along) > Math.Min(line, way * 16 / 100) + 2_500_000, $"start {n}: no scout ahead");
             if (plan == AdmiralPlan.Flank)
             {
                 Assert.InRange(Math.Abs(aside), 3_200_000, 4_800_000);
                 Assert.All(big, s => Assert.InRange(Math.Abs(Place(s).Aside - aside), 0, 2_400_000)); // each of them, not only their middle
                 continue;
             }
-            Assert.InRange(aside, -600_000, 600_000);
+            if (oneSide && Math.Abs(aside) > 600_000) Assert.InRange(Math.Abs(aside), 1_200_000, 3_300_000);
+            else Assert.InRange(aside, -600_000, 600_000);
             until(side == 0 ? 400 : 460);
             Assert.All(big, s => Assert.Equal(SpaceOrderKind.Move, s.CurrentOrder?.Kind));
             if (side == 1) { Assert.All(big, s => Assert.True(Place(s).Along > way * 80 / 100, $"start {n}: the {s.Class.Name} still stands")); continue; }
             Assert.InRange(Line(), way * 16 / 100, way * 34 / 100);
             var now = big.Select(s => At((s.M.Xmm, s.M.Ymm)).Along).ToList();
-            Assert.InRange(now.Max() - now.Min(), 0, 1_500_000);
+            Assert.InRange(now.Max() - now.Min(), 0, oneSide && Math.Abs(aside) > 600_000 ? 800_000 * (big.Count - 1) : 1_500_000); // on a slant the one at the end of the line is behind: never by more than the line is wide
         }
     }
 
@@ -235,32 +237,35 @@ public class SpaceStrongerTests
 
     // m7-space-battle T691 (§30.3, All at once): with a slow Hauler among two Rakes nobody of the attacking Collective stands at the line or stops on the way: six starts, the player lies still. From the first second until the fight one
     // of its big ships is told its top speed, nobody flies faster than told, and from 20 s on nobody stands for 10 s. With Rakes and a Grudge alone, which are there within 15 s of one another, it stands at the line until 45 s as before;
-    // and the Hand, whoever is not the attacker and a beginner get no pace
-    [Fact]
-    public void NobodyStopsOnTheWayIn()
+    // and the Hand, whoever is not the attacker and a beginner get no pace. The game's enemy comes from one side as well (order 218): there each of them has a corner on its way, so one of them is told four fifths of its top speed at least,
+    // and nobody stands there for 20 s, which is as long as any way may stand in a fight (order 129); and whoever is told to fly slower on the way has 5 s to do it
+    [Theory, InlineData(false), InlineData(true)]
+    public void NobodyStopsOnTheWayIn(bool oneSide)
     {
         for (ulong n = 1; n <= 6; n++)
         {
-            var (b, until) = With(1, AdmiralPlan.Press, n, 1);
+            var (b, until) = With(1, AdmiralPlan.Press, n, 1, oneSide: oneSide);
             var big = b.Ships.Where(s => s.Side == 1 && !s.Class.Small).ToList();
             until(10);
             Assert.All(big, s => Assert.InRange(s.CurrentOrder!.Pace, s.Class.TopSpeed * 30 / 100_000, s.Class.TopSpeed / 1000));
-            Assert.Contains(big, s => s.CurrentOrder!.Pace == s.Class.TopSpeed / 1000);
-            var stood = big.ToDictionary(s => s.Id, _ => 0);
+            Assert.Contains(big, s => s.CurrentOrder!.Pace >= s.Class.TopSpeed / 1000 * (oneSide ? 80 : 100) / 100);
+            var stood = big.ToDictionary(s => s.Id, _ => 0); var told = big.ToDictionary(s => s.Id, s => (Pace: s.CurrentOrder!.Pace, At: 0));
             for (int t = 200; t < 700; t += 10)
             {
                 until(t);
                 foreach (var s in big) if (s.CurrentOrder is { Kind: SpaceOrderKind.Move, Pace: > 0 } o)
                 {
                     stood[s.Id] = s.M.Speed * 10 < s.Class.TopSpeed ? stood[s.Id] + 1 : 0;
-                    Assert.True(stood[s.Id] < 10, $"start {n}: the {s.Class.Name} has stood for 10 s at {t / 10} s");
+                    Assert.True(stood[s.Id] < (oneSide ? 20 : 10), $"start {n}: the {s.Class.Name} has stood for {stood[s.Id]} s at {t / 10} s");
+                    if (o.Pace != told[s.Id].Pace) told[s.Id] = (o.Pace, t);
+                    if (oneSide && t - told[s.Id].At < 50) continue; // it has just been told to fly slower
                     Assert.True(s.M.Speed <= o.Pace * 1_050L, $"start {n}, {t / 10} s: the {s.Class.Name} flies {s.M.Speed / 100_000} m/s, told {o.Pace / 100}");
                 }
             }
         }
         foreach (var (side, attacker, collective) in new[] { (0, 0, Slow), (1, 0, Slow), (1, -1, Slow), (1, 1, "Rake*2+Grudge+Wasp*3") })
         {
-            var (b, until) = With(side, AdmiralPlan.Press, 1, attacker, collective);
+            var (b, until) = With(side, AdmiralPlan.Press, 1, attacker, collective, oneSide);
             for (int t = 10; t <= 470; t += 20) { until(t); Assert.All(b.Ships.Where(s => s.Side == side), s => Assert.Equal(0, s.CurrentOrder?.Pace ?? 0)); }
         }
         Assert.False(Real.Admirals[(int)AdmiralGrade.Easy].AllAtOnce);
@@ -342,10 +347,10 @@ public class SpaceStrongerTests
 
     private const string Slow = "Rake*2+Grudge+Hauler+Wasp*3";
 
-    private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1, string collective = Slow)
+    private static (SB Battle, Action<int> Until) With(int side, AdmiralPlan plan, ulong n, int attacker = -1, string collective = Slow, bool oneSide = true)
     {
         var b = SB.Create(Meet("shallows", "Decree+Decree II+Statute+Warrant*2+Writ*2", collective, n) with { Attacker = attacker }, Real, n, false, false);
-        var head = new ComputerAdmiral(side, Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)plan + 1 }, n);
+        var head = new ComputerAdmiral(side, Real.Admirals[(int)AdmiralGrade.Normal] with { OnlyPlan = (int)plan + 1, FromOneSide = oneSide }, n);
         return (b, tick => { while (b.Tick < tick) { b.Step(); foreach (var o in head.Think(b.View(side))) b.Submit(o); } });
     }
 
