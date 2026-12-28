@@ -1686,16 +1686,22 @@ internal sealed partial class Planner
         return false;
     }
 
-    /// <summary>For so many ticks in a row, at most, it hardly moves on this flight, its beginning and its end as well. rule: m7-space-battle §10.7</summary>
-    private int Rests(SpaceClass c, IReadOnlyList<Frame> frames)
+    /// <summary>For so many ticks in a row, at most, it is slower than this share of its top speed on this flight, its beginning and its end as well. rule: m7-space-battle §10.7</summary>
+    private static int Rests(SpaceClass c, IReadOnlyList<Frame> frames, int least)
     {
         int longest = 0;
-        for (int k = 0, still = 0; k < frames.Count; k++) longest = Math.Max(longest, still = frames[k].M.Speed * UnderWayPercent < c.TopSpeed ? still + 1 : 0);
+        for (int k = 0, still = 0; k < frames.Count; k++) longest = Math.Max(longest, still = frames[k].M.Speed * 100 < c.TopSpeed * (long)least ? still + 1 : 0);
         return longest;
     }
 
-    /// <summary>Whether a small ship under fire would lie still on this flight. rule: m7-space-battle §10.7</summary>
-    public bool StandsUnderFire(PlanRequest q, IReadOnlyList<Frame> frames) => q.UnderFire && NeverStands(q.Class) && Rests(q.Class, frames) > _p.SmallStandTicks;
+    /// <summary>Whether a small ship under fire would lie still on this flight to this place. rule: m7-space-battle §10.7</summary>
+    public bool StandsUnderFire(PlanRequest q, in Post post, IReadOnlyList<Frame> frames) => q.UnderFire && NeverStands(q.Class) && Rests(q.Class, frames, LeastPercent(post, true)) > _p.SmallStandTicks;
+
+    /// <summary>
+    /// Percent of its top speed: a small ship that is slower than this lies still. Behind an armoured enemy that shoots at it that is as much as where nobody guards the stern (§10.10): creeping along
+    /// there at an eighth of its speed it was shot to pieces as if it lay still (T745). rule: m7-space-battle §10.7
+    /// </summary>
+    public int LeastPercent(in Post post, bool underFire) => _p.RealShells && underFire && post.Kind == PostKind.Astern ? SternRestPercent : UnderWayPercent;
 
     private static long AlongKeel(in Motion m) => SpaceMath.Scale(m.VX, SpaceMath.Sin(m.H)) + SpaceMath.Scale(m.VY, SpaceMath.Cos(m.H));
 
@@ -1964,15 +1970,16 @@ internal sealed partial class Planner
         }
         var place = s.Attack.Post.At(friend, threat, k);
         long off = Math.Min(MostOffM, SpaceMath.Length(m.Xmm - place.X, m.Ymm - place.Y) / 1000);
-        // a small ship behind an armoured one never lies still, and is not slow either unless somebody guards that stern, where it waits for its chance: the time that it rests is no flight
-        long slow = top * (_p.RealShells && post.Kind == PostKind.Astern && !Guarded(q, friend, post) ? SternRestPercent : RestPercent) / 100;
+        // a small ship behind an armoured one never lies still, and is not slow either unless somebody guards that stern, where it waits for its chance as long as nobody shoots at it: the time that it rests is no flight
+        long slow = top * (_p.RealShells && post.Kind == PostKind.Astern && (q.UnderFire && NeverStands(q.Class) || !Guarded(q, friend, post)) ? SternRestPercent : RestPercent) / 100;
         int rests = hounds ? _frames.Count(f => f.M.Speed < slow) : 0;
         // a small ship in a fight that would come to a stand on this flight looks on, and flies it only when there is nothing else: a guard as well as a hunter, and before the first shell strikes it,
         // for then the stand is laid out already. rule: m7-space-battle §10.7
         // That it sets off from rest is no fault of the flight as long as nobody strikes it. rule: m7-space-battle §10.7
         int gone = q.UnderFire ? 0 : _frames.FindIndex(f => f.M.Speed * UnderWayPercent >= q.Class.TopSpeed);
-        bool stands = (s.Attack.Fights || q.UnderFire) && NeverStands(q.Class) && Rests(q.Class, gone <= 0 ? _frames : _frames.GetRange(gone, _frames.Count - gone)) > _p.SmallStandTicks;
-        if (stands) rests = Math.Min(k, rests + 2 * Rests(q.Class, _frames));
+        int least = LeastPercent(post, q.UnderFire);
+        bool stands = (s.Attack.Fights || q.UnderFire) && NeverStands(q.Class) && Rests(q.Class, gone <= 0 ? _frames : _frames.GetRange(gone, _frames.Count - gone), least) > _p.SmallStandTicks;
+        if (stands) rests = Math.Min(k, rests + 2 * Rests(q.Class, _frames, least));
         return (Keep(s, k - rests, all, all, _frames.FindLastIndex(f => f.T.Main != 0), MostOffM - (int)off, rests) || k == all && rests <= RestTicks) && !stands;
     }
 

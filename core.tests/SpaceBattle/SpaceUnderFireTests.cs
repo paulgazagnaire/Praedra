@@ -60,4 +60,42 @@ public class SpaceUnderFireTests(ITestOutputHelper output)
         output.WriteLine(said);
         Assert.True(slow <= 90 * battles && fire >= 1500 * battles && flees * 1000 <= attacks * 55, said);
     }
+
+    // m7-space-battle T745 (§10.7): Five Wasps, twelve starts, the simple leader against the simple enemy. What the player sees: a small ship with whole engines that attacks, has been struck in the last five
+    // seconds and lies on nearly the same spot, less than a quarter of ten seconds' flight from where it was ten seconds ago. All small ships together for at most 85 s a battle (57 with the rule,
+    // 120 without: then it crept along behind the stern at an eighth of its speed)
+    [Fact]
+    public void NobodyCreepsAlongInTheFire()
+    {
+        const int battles = 12, back = 100;
+        var fight = SpaceFight.All(Design).First(f => f.Id == "five-wasps");
+        long spot = 0;
+        Parallel.For(0, battles, i =>
+        {
+            ulong start = 301 + (ulong)i;
+            var scene = fight.Scene(Design, Real, start);
+            var b = SB.Create(scene, Real, start, false, true);
+            ISpaceCommander mine = new SimpleEnemy(fight.Side);
+            var foe = SpaceFight.Enemy(scene, 1 - fight.Side, AdmiralGrade.Normal, start);
+            var hit = new Dictionary<int, int>();
+            var way = b.Ships.Select(_ => new List<(long X, long Y)>()).ToArray();
+            while (b.Result == null && b.Tick < 6000)
+            {
+                b.Step();
+                foreach (var e in b.DrainEvents().OfType<TurnLanded>().Where(e => e is { Hits: > 0, Target: >= 0 })) hit[e.Target] = b.Tick;
+                foreach (var s in b.Ships.Where(s => s.Class.Small && !s.Gone))
+                {
+                    way[s.Id].Add((s.Motion.Xmm, s.Motion.Ymm));
+                    if (way[s.Id].Count <= back || s.Adrift || s.EnginesOut || s.EngineHits > 0 || s.Caught || s.CurrentOrder is not { Kind: SpaceOrderKind.Attack } || b.Tick - hit.GetValueOrDefault(s.Id, -1000) > 50) continue;
+                    var (x, y) = way[s.Id][^(back + 1)];
+                    if (SpaceMath.Length(s.Motion.Xmm - x, s.Motion.Ymm - y) * 1000 * 4 < (long)s.Class.TopSpeed * back) Interlocked.Increment(ref spot);
+                }
+                foreach (var o in mine.Think(b.View(fight.Side))) b.Submit(o);
+                foreach (var o in foe.Think(b.View(1 - fight.Side))) b.Submit(o);
+            }
+        });
+        string said = $"on nearly the same spot under fire for {spot / 10.0 / battles:F1} s a battle";
+        output.WriteLine(said);
+        Assert.True(spot <= 850 * battles, said);
+    }
 }

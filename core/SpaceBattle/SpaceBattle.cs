@@ -260,6 +260,7 @@ public sealed partial class SpaceBattle
     private const int PressedTicks = 150;  // an attacker that a rock beside it holds back waits only so long until it turns on the spot. rule: m7-space-battle §10.6
     private const int ForShield = -2;           // what a small ship waits for that waits out of reach. rule: m7-space-battle §19.6
     private const int EscortOnTicks = 150;      // an escort's flight is laid out on when no more than this is left of it
+    private const int EscortOnPercent = 50;     // nor before this much of it is left: a flight shorter than that was thrown away every second it was flown. rule: m7-space-battle §10.7, T745
     private const int WaitOffShare = 4;          // from far away one that waits need not know its place to the metre: a quarter of the way there. rule: m7-space-battle §10.12
     private const long EscortOffMm = 500_000;   // or when its place is this far from where it was expected. rule: m7-space-battle §8 (Escort)
     private const int ThreatTicks = 250, ThreatNearerPercent = 70; // an escort looks to another enemy after so long at the earliest, and when it is this much nearer. rule: m7-space-battle §8 (Escort)
@@ -1487,7 +1488,7 @@ public sealed partial class SpaceBattle
     private void KeepPost(SpaceShip s, SpaceShip f, Post post, Mover? threat)
     {
         if (post.Kind != PostKind.Guard && s.Search == null && StandsUnderFire(s)) { MakePlan(s, PlanReason.Target); return; }
-        if (s.Plan == null || s.Plan == s.Waits || s.Plan.Arrive - Tick < EscortOnTicks) { MakePlan(s, PlanReason.Target); return; }
+        if (s.Plan == null || s.Plan == s.Waits || s.Plan.Arrive - Tick < LaidOutOn(s.Plan)) { MakePlan(s, PlanReason.Target); return; }
         var place = post.At(AsSeenBy(s, f), threat, 0);
         var was = s.Attack.Expected == null ? place : s.Attack.Post.At(s.Attack.Expected, s.Attack.Threat, _done - s.Attack.ExpectedFrom);
         // from far away one that waits need not know its place to the metre: a way that is laid out from end to end is not thrown away for that
@@ -1495,13 +1496,21 @@ public sealed partial class SpaceBattle
         if (SpaceMath.Length(place.X - was.X, place.Y - was.Y) > off || post.Kind == PostKind.Closing && HoldsOnTooLong(s, f)) MakePlan(s, PlanReason.Target);
     }
 
+    /// <summary>
+    /// So many ticks before its end the next flight beside another ship is laid out. A flight that is hardly longer than that is flown half through first: a small ship that gets out of the fire takes such short ones,
+    /// and began a new one every second. rule: m7-space-battle §10.7
+    /// </summary>
+    private int LaidOutOn(Plan p) => Data.Params.RealShells ? Math.Min(EscortOnTicks, p.Frames.Length * EscortOnPercent / 100) : EscortOnTicks;
+
     /// <summary>It has been struck in the last few seconds: a small ship does not lie still then. rule: m7-space-battle §10.7</summary>
     private bool IsUnderFire(SpaceShip s) => Tick - s.LastHit <= UnderFireTicks;
     private const int UnderFireTicks = 50; // rule: m7-space-battle §10.7 (order 174)
 
     /// <summary>A small ship that is being struck, hardly moves and will not for a while. rule: m7-space-battle §10.7</summary>
-    private bool StandsUnderFire(SpaceShip s) => _planner.NeverStands(s.Class) && IsUnderFire(s) && s.M.Speed * 10 < s.Class.TopSpeed
-        && (s.Plan is not { } p || p.Frames[Math.Min(Math.Max(0, Tick - p.Start) + Data.Params.SmallStandTicks, p.Frames.Length - 1)].M.Speed * 10 < s.Class.TopSpeed);
+    private bool StandsUnderFire(SpaceShip s) => _planner.NeverStands(s.Class) && IsUnderFire(s) && Slow(s, s.M)
+        && (s.Plan is not { } p || Slow(s, p.Frames[Math.Min(Math.Max(0, Tick - p.Start) + Data.Params.SmallStandTicks, p.Frames.Length - 1)].M));
+
+    private bool Slow(SpaceShip s, in Motion m) => m.Speed * 100 < s.Class.TopSpeed * (long)_planner.LeastPercent(s.Order is { Kind: SpaceOrderKind.Attack } ? s.Attack.Post : default, true);
 
     /// <summary>The place that an escort takes to be its own right now; null for any other ship, and while it has not made up its mind. rule: m7-space-battle §8 (Escort)</summary>
     public (long X, long Y)? EscortPlace(int ship) => _ships[ship] is { Gone: false, Order.Kind: SpaceOrderKind.Escort, Attack: { Expected: { } friend } a } ? a.Post.At(friend, a.Threat, _done - a.ExpectedFrom) : null;

@@ -82,7 +82,7 @@ internal sealed class AttackFlights
     {
         foreach (var w in ways) yield return w;
         if (s.OnlyClear || !s.Q.UnderFire || !_planner.NeverStands(s.Q.Class) || s.Attack.Post.Kind is PostKind.Guard or PostKind.Astern or PostKind.Waiting) yield break;
-        if (s.Best == null ? s.Kept && !s.Q.Stands : !_planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)) yield break;
+        if (s.Best == null ? s.Kept && !s.Q.Stands : !_planner.StandsUnderFire(s.Q, s.Attack.Post, s.Best.Plan.Frames)) yield break;
         foreach (var w in _planner.Nimble(s)) yield return w;
         s.TheyBrake = false;
     }
@@ -110,7 +110,7 @@ internal sealed class AttackFlights
         foreach (var w in _planner.Escort(s)) yield return w;
         if (s.Best == null && s.Kept && s.Q.Stands && s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting) s.Kept = false; // under fire a slow way is not kept for being nearly as good. rule: m7-space-battle §10.7
         if (s.Best == null && s.Kept) yield break; // there is one, but not worth a turn-about: no worse one instead. rule: m7-space-battle §10.12
-        if (s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting && !s.OnlyClear && (s.Best == null ? s.Q.UnderFire && _planner.NeverStands(s.Q.Class) : _planner.StandsUnderFire(s.Q, s.Best.Plan.Frames)))
+        if (s.Attack.Post.Kind is PostKind.Astern or PostKind.Waiting && !s.OnlyClear && (s.Best == null ? s.Q.UnderFire && _planner.NeverStands(s.Q.Class) : _planner.StandsUnderFire(s.Q, s.Attack.Post, s.Best.Plan.Frames)))
         {
             // nothing at its place but to lie still in the fire: a lively flight, until there is room again. rule: m7-space-battle §10.7 (order 174)
             foreach (var w in _planner.Nimble(s)) yield return w;
