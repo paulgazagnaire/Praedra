@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// "Let them go" (order 220): when all that is left of theirs runs, one key or one click under the clock ends the battle there and then, with the ships he has left. It stands there as long as it is so: no stop, no window. Under it, if there is one, which of his ships can still destroy one of them: that is what he gives up with the key. rule: m7-space-battle §19.11
+// "Let them go" (order of 28 December, 18:27): when all that is left of theirs runs, one key or one click under the clock ends the battle there and then, with the ships he has left. It stands there as long as it is so: no stop, no window. Under it, if there is one, which of his ships can still destroy one of them: that is what he gives up with the key. rule: m7-space-battle §19.11
 public partial class SpaceCommand
 {
     float _runsAll = -1, _lookedAt = -1; (int Ship, int Foe)? _stillGets; const float LetGoWide = 132, StaysSo = 2; // seconds that they all run before it stands there, so that it does not flash

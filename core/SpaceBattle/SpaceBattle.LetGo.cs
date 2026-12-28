@@ -1,6 +1,6 @@
 namespace Praedra.Core.SpaceBattle;
 
-// "Let them go": who has won need not watch the others fly to the edge for a minute. rule: m7-space-battle §19.11 (order 220)
+// "Let them go": who has won need not watch the others fly to the edge for a minute. rule: m7-space-battle §19.11 (order of 28 December, 18:27)
 public sealed partial class SpaceBattle
 {
     /// <summary>The side that has given the word in this tick, or -1.</summary>

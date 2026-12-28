@@ -5,7 +5,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// "Let them go" (order 220): --space-trial letgo [setup=no-cover] [seed=1] [after=60] [click=1]; real=1: the game by the clock, for hands. So many seconds after the first sight all of theirs run but the biggest: neither the words nor the key. Fifteen seconds later that one runs too: now they stand under the clock, whole and over nothing else, with the ship that can still destroy one of them when there is one, and one key (or one click) ends the battle.
+// "Let them go" (order of 28 December, 18:27): --space-trial letgo [setup=no-cover] [seed=1] [after=60] [click=1]; real=1: the game by the clock, for hands. So many seconds after the first sight all of theirs run but the biggest: neither the words nor the key. Fifteen seconds later that one runs too: now they stand under the clock, whole and over nothing else, with the ship that can still destroy one of them when there is one, and one key (or one click) ends the battle.
 public partial class SpaceFilm
 {
     /// <summary>The enemy of the rules, whose ships run at that second, and the biggest of them later.</summary>
