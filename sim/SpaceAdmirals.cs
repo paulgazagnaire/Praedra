@@ -30,6 +30,9 @@ internal static partial class SpaceCmd
         if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
         if (who.StartsWith("relief", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var rest) return new Relieves(side, Lead(who[(rest + 1)..], side, seed, data)!, rest == 6 ? 0 : int.Parse(who[6..rest]));
         if (who.StartsWith("again+", StringComparison.Ordinal)) return new Again(side, Lead(who[6..], side, seed, data)!);
+        if (who.StartsWith("tip+", StringComparison.Ordinal)) return new Tip(side, Lead(who[4..], side, seed, data)!);
+        if (who.StartsWith("stern", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var behind) return new Stern(side, Lead(who[(behind + 1)..], side, seed, data)!, behind == 5 ? 1 : int.Parse(who[5..behind]));
+        if (who.StartsWith("past+", StringComparison.Ordinal)) return new Past(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("inside+", StringComparison.Ordinal)) return new Inside(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("aim+", StringComparison.Ordinal)) return new Aims(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("guards+", StringComparison.Ordinal)) return new Guards(side, Lead(who[7..], side, seed, data)!);
@@ -391,6 +394,69 @@ internal static partial class SpaceCmd
             if (_sent || big.Count == 0 || v.Ships.FirstOrDefault(s => s.Side == side && s.Class.Small) is not { } scout) return [];
             _sent = true;
             return [SpaceOrder.Move(scout.Id, (-big.Sum(s => s.Motion.Xmm) / big.Count, -big.Sum(s => s.Motion.Ymm) / big.Count))];
+        }
+    }
+
+    /// <summary>
+    /// Leads as the other one does until the ship that must not get away is in sight; from then on everybody goes for that one, past the guards that shoot at them. Out of sight, or with its engines dead (then it cannot leave), he leads as
+    /// before, but the small ships keep the order they have while it is only out of sight. Counted for Out of the Dust. rule: m7-space-battle §31.7, §12.10, §19.3
+    /// </summary>
+    private sealed class Past(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Tick % 10 != 0 || v.Scene.Task is not { } task || task.Side == side) return orders;
+            int at = task.Ships.Min(); var own = v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(s => s.Id).ToList(); var prey = v.Ships.FirstOrDefault(s => s.Id == at);
+            if (prey == null) return _seen ? orders.Where(o => !own.Exists(s => s.Id == o.Ship && s.Class.Small)).ToList() : orders;
+            _seen = true; if (prey.Systems[(int)SpaceSystem.Engines] >= Flight.EnginesOut) return orders;
+            return own.Where(s => s.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != at).Select(s => SpaceOrder.Attack(s.Id, at)).ToList();
+        }
+
+        private bool _seen;
+    }
+
+    /// <summary>One click for everybody at the ship that must not get away, as the screen gives it, as soon as that ship is seen, and again whenever it comes back into sight. rule: m7-space-battle §19.6</summary>
+    private sealed class Tip(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private bool _saw;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Helpless == side || v.Scene.Task is not { } task) return then.Think(v);
+            int at = task.Ships.Min(); bool sees = v.Ships.Any(s => s.Id == at);
+            if (v.Tick % 10 != 0) return _saw ? [] : then.Think(v);
+            if (!sees) return _saw && v.Ships.Any(s => s.Side == side && s.Order != null) ? [] : then.Think(v);
+            var own = v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(s => s.Id).ToList();
+            bool told = own.TrueForAll(s => s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == at || s.Order is { Kind: SpaceOrderKind.Escort } c && c.Until == at);
+            _saw = true; return told ? [] : SpaceBattle.AttackTogether(v, own.Select(s => s.Id), at);
+        }
+    }
+
+    /// <summary>
+    /// The one idea of Out of the Dust: the big ships go for the ship that must not get away, the small ones take places 2.3 km behind it and attack its engines once its shield is under 20%, for with dead engines it cannot leave. With its
+    /// engines dead he leads as the other one does; also as long as it is out of sight, and then at the other one's pace. `stern8+simple`: orders only every 8 s, as a hand gives them that looks elsewhere in between. rule: m7-space-battle §12.10, §19.3, §31.7
+    /// </summary>
+    private sealed class Stern(int side, ISpaceCommander then, int every) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side || v.Tick % 10 != 0 || v.Scene.Task is not { } task || task.Side == side) return orders;
+            int at = task.Ships.Min(); var prey = v.Ships.FirstOrDefault(s => s.Id == at); var own = v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(s => s.Id).ToList();
+            if (prey == null || prey.Systems[(int)SpaceSystem.Engines] >= Flight.EnginesOut) return orders;
+            if (v.Tick % (every * 10) != 0) return [];
+            var big = own.Where(s => !s.Class.Small).ToList(); var small = own.Where(s => s.Class.Small).ToList(); var list = new List<SpaceOrder>();
+            foreach (var s in big) if (s.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != at) list.Add(SpaceOrder.Attack(s.Id, at));
+            bool down = prey.Shield * 100 < prey.Class.ShieldMilli * 20; int k = 0;
+            foreach (var s in small)
+            {
+                int turn = k++ is var j && j % 2 == 0 ? j / 2 : -(j + 1) / 2; int h = SpaceMath.Wrap((long)prey.Motion.H + SpaceMath.HalfTurn + turn * 18 * SpaceMath.Degree); long far = 2_300_000;
+                (long X, long Y) p = (prey.Motion.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(h)), prey.Motion.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(h)));
+                if (down) { if (s.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != at) list.Add(SpaceOrder.Attack(s.Id, at)); }
+                else if (s.Order is not { Kind: SpaceOrderKind.Move } m || SpaceMath.Length(m.Points[^1].X - p.X, m.Points[^1].Y - p.Y) > 800_000) list.Add(SpaceOrder.Move(s.Id, p));
+            }
+            return list;
         }
     }
 
@@ -1098,7 +1164,7 @@ internal static partial class SpaceCmd
             led.Select(l => l is IPlansAloud p ? p.Story : "").ToArray(), refused, b.Ships.Select(s => (s.Class.Name, (s.Tally.ShieldDone + s.Tally.HullDone) / 1000, (s.Tally.ShieldTaken + s.Tally.HullTaken) / 1000, s.Fate == ShipFate.Destroyed ? s.Tally.GoneAt / 10 : -1)).ToArray(),
             Both(q => b.Fighters.Count(f => f.Side == q && f.Fate == ShipFate.Destroyed)), Both(q => b.Fighters.Count(f => f.Side == q)), Both(q => b.Ships.Count(x => x.Side == q && x.Fate == ShipFate.Destroyed)), after,
             new[] { 0, 1 }.Select(q => string.Join("/", b.Ships.Where(x => x.Side == q && !x.Class.Small).Select(x => shot[x.Id] < 0 ? "-" : $"{shot[x.Id] / 10}"))).ToArray(),
-            scene.Task is not { } task ? "" : task.Kind == SpaceTaskKind.Hold ? $"; stood there {held / 10} s" : $"; task: {string.Join(" ", task.Ships.Select(i => $"{b.Ships[i].Class.Name} {(b.Ships[i].Fate == ShipFate.Destroyed ? $"lost at {b.Ships[i].Tally.GoneAt / 10}" : "alive")}"))}",
+            scene.Task is not { } task ? "" : task.Kind == SpaceTaskKind.Hold ? $"; stood there {held / 10} s" : $"; task: {string.Join(" ", task.Ships.Select(i => $"{b.Ships[i].Class.Name} {(b.Ships[i].Fate == ShipFate.Destroyed ? $"lost at {b.Ships[i].Tally.GoneAt / 10}" : $"alive, shield {b.Ships[i].Shield * 100 / Math.Max(1, b.Ships[i].Class.ShieldMilli)} hull {b.Ships[i].Hull * 100 / b.Ships[i].Class.HullMilli}")} engines {b.Ships[i].EngineHits}"))}",
             goes.Select(g => new Leaver(b.Ships[g.Key].Side, b.Ships[g.Key].Fate == ShipFate.Left, b.Ships[g.Key].Fate == ShipFate.Destroyed, g.Value.Held, g.Value.Stopped)).ToList(), shot.Where(x => x >= 0).DefaultIfEmpty(-1).Min());
     }
 }
