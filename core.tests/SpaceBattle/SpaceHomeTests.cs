@@ -30,7 +30,7 @@ public class SpaceHomeTests
         return null;
     }
 
-    // m7-space-battle T658: an enemy with CIWS 3 km off on every side of a ship under way, the squadron out on that same side: it comes in from the other side, never through the flames astern
+    // m7-space-battle T658: an enemy with CIWS 3 km off on every side of a ship under way, the squadron out on that same side: it comes in from the other side, never through the flames astern, beside the hull as it is drawn (order 217)
     [Theory]
     [InlineData("Decree", 0), InlineData("Decree", 45), InlineData("Decree", 90), InlineData("Decree", 180), InlineData("Decree", 225), InlineData("Decree", 270), InlineData("Mandate", 0), InlineData("Mandate", 135), InlineData("Mandate", 300), InlineData("Edict", 0), InlineData("Edict", 90)]
     public void TheyLandAwayFromTheEnemy(string carrier, int at)
@@ -44,7 +44,7 @@ public class SpaceHomeTests
         {
             if (stretch++ == 0) Assert.InRange(Math.Abs(Off(Bearing(s, b.Ships[1].M), Bearing(s, f))), 90, 180);
             double h = s.H / (double)SpaceMath.Degree * Math.PI / 180, dx = f.Xmm - s.Xmm, dy = f.Ymm - s.Ymm, along = dx * Math.Sin(h) + dy * Math.Cos(h), beside = dx * Math.Cos(h) - dy * Math.Sin(h);
-            if (along < -half) Assert.True(Math.Abs(beside) > b.Ships[0].Class.WidthMm / 2 * 0.8, $"{beside / 1e6:0.00} km beside the way, {(-half - along) / 1e6:0.00} km behind the stern");
+            if (along < -half) Assert.True(Math.Abs(beside) > b.Ships[0].Class.BoxWidthMm / 2 * 0.8, $"{beside / 1e6:0.00} km beside the way, {(-half - along) / 1e6:0.00} km behind the stern");
         });
         Assert.NotNull(landed);
         Assert.InRange(landed.Value, 20, 400);

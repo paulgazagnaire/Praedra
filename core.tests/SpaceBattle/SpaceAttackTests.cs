@@ -53,15 +53,25 @@ public class SpaceAttackTests
     [Fact]
     public void TheMandatePressesOnWithItsBowOnTheTarget()
     {
-        var all = Enumerable.Range(0, 20).AsParallel().Select(n => PressesOn(n * 5 * M)).ToList();
+        var old = SpaceFights.OldHulls(Sheet); // these twenty starts say 90 to 98 by chance (T744): they keep the hulls they were chosen with
+        var all = Enumerable.Range(0, 20).AsParallel().Select(n => PressesOn(n * 5 * M, old)).ToList();
+        int beside = all.Sum(x => x.Beside), after = all.Sum(x => x.After);
+        Assert.True(after * 100 >= 95 * beside, $"{after} of {beside} ticks");
+    }
+
+    // m7-space-battle T744: the same mark for the hulls of today, from eight times as many starts
+    [Fact]
+    public void TheMandatePressesOnWithTheHullsOfToday()
+    {
+        var all = Enumerable.Range(0, 160).AsParallel().Select(n => PressesOn(n * 5 * M, Sheet)).ToList();
         int beside = all.Sum(x => x.Beside), after = all.Sum(x => x.After);
         Assert.True(after * 100 >= 95 * beside, $"{after} of {beside} ticks");
     }
 
     /// <summary>The ticks with the target more than 45 degrees off the bow, and those of them in which the bow swings after it at nine tenths of its fastest at least.</summary>
-    private static (int Beside, int After) PressesOn(long shift)
+    private static (int Beside, int After) PressesOn(long shift, SpaceData data)
     {
-        var b = SB.Create(First with { Ships = First.Ships.Select((s, i) => s with { X = s.X + (i < 2 ? shift : -shift) }).ToImmutableArray() }, Sheet, 1);
+        var b = SB.Create(First with { Ships = First.Ships.Select((s, i) => s with { X = s.X + (i < 2 ? shift : -shift) }).ToImmutableArray() }, data, 1);
         foreach (var (s, t) in new[] { (0, 2), (1, 3), (2, 0), (3, 1) }) b.Submit(SpaceOrder.Attack(s, t));
         SpaceShip hand = b.Ships[0], enemy = b.Ships[2];
         while (Away(hand.Motion, enemy.Motion) >= hand.Class.GoodRangeMm) { b.Step(); Assert.True(b.Tick < 2000); } // the Rake keeps off as far as its long guns reach (§10.11): 91 to 158 s, before 69 to 102

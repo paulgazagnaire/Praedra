@@ -19,7 +19,7 @@ public sealed class SpaceShip
     public Transform3D? Stands; public float Comes, Goes = 1; /// <summary>It is on its way through the ring of light, out of the battle or into it.</summary>
     public bool Leaves;
     /// <summary>How long it is drawn: metres.</summary>
-    public float Long => Kind.Length * (Flight?.Scale ?? 1);
+    public float Long => Kind.Length * (Flight?.Scale ?? SpaceShipSize.Share);
     public Vector3 Forward => -Node.Basis.Z.Normalized();
     public Vector3 World(Vector3 local) => Node.Transform * local;
     /// <summary>Pose at a moment: it slides forward and back again at no more than its speed, so that everything in the scene moves and nothing leaves it.</summary>
@@ -27,7 +27,7 @@ public sealed class SpaceShip
     {
         if (Flight != null) { Node.Visible = Flight.There(t); Node.Transform = Flight.Pose(t); return; }
         var b = Basis.FromEuler(new Vector3(0, Mathf.DegToRad(Yaw - 90 + sway * 6 * Mathf.Sin(t * 0.11f + Phase)), 0)) * new Basis(Vector3.Back, Mathf.DegToRad(-Bank - sway * 4 * Mathf.Sin(t * 0.17f + Phase * 2)));
-        Node.Transform = new Transform3D(b, Home - b.Z * (sway * 600 * Mathf.Sin(t * 0.13f + Phase)));
+        Node.Transform = new Transform3D(b.Scaled(Vector3.One * SpaceShipSize.Share), Home - b.Z * (sway * 600 * Mathf.Sin(t * 0.13f + Phase)));
     }
 }
 
@@ -277,7 +277,7 @@ public partial class SpaceScene : Node3D
         _clouds.Set(Off((!dots, "NO_DOTS"), (!fire, "NO_FIRE_LIGHT")));
         foreach (var q in _all) { bool war = q.Flight != null; q.Hull.Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (war, "WAR"))); if (war) q.Lit.Shader = SpaceLook.Shader("space_lit", "WAR"); }
         foreach (var w in _wreckage) for (int h = 0; h < 2; h++) { w.Hull[h].Shader = SpaceLook.Shader("space_hull", Off((!shade, "NO_SHADE"), (true, "WAR"), (true, "WRECK"))); w.Lit[h].Shader = SpaceLook.Shader("space_lit", "WRECK"); }
-        DressOld(shade); foreach (var ship in _all) { Suit(ship.Hull, ship.Kind.Hand); if (ship.Flight != null && !ship.Kind.Hand && ship.Kind.Name is not ("Rake" or "Wasp")) Faint(ship.Hull, 0.6f); /* the two Paul approved stay as they are */ } foreach (var w in _wreckage) foreach (var h in w.Hull) { Suit(h, w.S.Kind.Hand); Faint(h, 1); h.Put("wreck_sky", w.S.Kind.Hand ? 1.35f : 4.6f); /* a living ship of the Collective is dark on purpose (Suit); its wreck, turned out of the sun, was a hole in the picture. Cold, both sides are the same grey */ } foreach (var m in Grounded) Dress(m); _seen.Dresser = Dress;
+        DressOld(shade); foreach (var ship in _all) { Suit(ship.Hull, ship.Kind); if (ship.Flight != null && !ship.Kind.Hand && ship.Kind.Name is not ("Rake" or "Wasp")) Faint(ship.Hull, 0.6f); /* the two Paul approved stay as they are */ } foreach (var w in _wreckage) foreach (var h in w.Hull) { Suit(h, w.S.Kind); Faint(h, 1); h.Put("wreck_sky", w.S.Kind.Hand ? 1.35f : 4.6f); /* a living ship of the Collective is dark on purpose (Suit); its wreck, turned out of the sun, was a hole in the picture. Cold, both sides are the same grey */ } foreach (var m in Grounded) Dress(m); _seen.Dresser = Dress;
         // the veils lie far below: there are some even where there is no gas sheet
         var veils = _place.Gas is { } g ? g.VeilColour ?? g.Middle : Vector3.Zero; _view.Tell(_back.Mats); _view.Mat.Put("veil", new Vector4(veils.X, veils.Y, veils.Z, _place.Gas?.Veils ?? 0)); foreach (var m in _back.Mats) { m.Put("sun_dir", _place.Sun.Way); m.Put("sun_colour", _place.Sun.Colour * _place.Sun.Strength); }
         bool told = n >= 4 && (fire || gas); if (!told) { Field.Begin(); Field.End(); } // no ships, no fire: the gas is told once that nothing happens over it
@@ -306,7 +306,7 @@ public partial class SpaceScene : Node3D
         const float U = SpaceLook.Unit; SpaceLook.Common(m, _place.Sun, _place.Gas); Shaded(m); _view.Tell([m]); m.Put("field_map", Field.GetTexture()); m.Put("field_span", Field.Span / U); m.Put("field_edge", (_place.Crowd || _log != null || !_place.Target ? Radius : 60000) / U);
         m.Put("cloud_at", _cloudAt); m.Put("cloud_n", Parts.Step >= 6 ? _clouds.Mats.Count : 0); m.Put("gas_banks", _banks); m.Put("gas_open", _open); m.Put("gas_shoals", _place.Gas?.Shoals ?? 0); m.Put("gas_surf", _place.Gas?.Surf ?? 0); m.Put("gas_sunk", _place.Gas?.Sunk ?? Vector3.One); m.Put("bank_map", _bankMap); m.Put("bank_span", _bankSpan);
     }
-    void Shaded(ShaderMaterial m) { m.Put("shade_map", _shade.Light); m.Put("shade_top", _shade.Top); if (_shade.Clouds != null) m.Put("shade_clouds", _shade.Clouds); m.Put("shade_span", Field.Span / SpaceLook.Unit); m.Put("shade_high", SpaceBake.TopHigh); bool dusky = _place.Map.Dusk(_place.Sky) != null; m.Put("dusky", dusky ? 1f : 0f); m.Put("dark_steps", dusky ? 2f : 1f); }
+    void Shaded(ShaderMaterial m) { m.Put("shade_map", _shade.Light); m.Put("shade_top", _shade.Top); if (_shade.Clouds != null) m.Put("shade_clouds", _shade.Clouds); m.Put("shade_span", Field.Span / SpaceLook.Unit); m.Put("shade_high", SpaceBake.TopHigh); bool dusky = _place.Map.Dusk(_place.Sky) != null; m.Put("dusky", dusky ? 1f : 0f); m.Put("dark_steps", dusky ? 2f : 1f); m.Put("at_night", _place.Map.StonesAtNight); }
     /// <summary>A weak light on the side of a hull that the sun does not reach, most of it along its edges: the place's moon, everywhere else the glow of the place itself. Without it a living ship of the Collective that turned its side to the player was as black as a wreck.</summary>
     void Faint(ShaderMaterial m, float part)
     {
@@ -315,9 +315,10 @@ public partial class SpaceScene : Node3D
     }
 
     /// <summary>A hull takes the sun of the place, and the weak light from sky and gas as much as its side does in the target pictures.</summary>
-    void Suit(ShaderMaterial m, bool hand)
+    void Suit(ShaderMaterial m, SpaceShips.Kind kind)
     {
-        float sky = 1.25f * (hand ? 2.1f : 0.62f); var sun = _place.Sun; Shaded(m); m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", (sun.Above + sun.Back * 0.5f) * sky); m.Put("gas_light", (sun.Below + sun.Back) * sky); m.Put("from_ring", hand ? 0.4f : 1.5f); m.Put("gas_y", GasY / SpaceLook.Unit);
+        bool hand = kind.Hand; float small = SpaceForm.Soft(560, 300, kind.Length); // in a planet's shadow a small hull has few lamps and few pixels: it needs more of the ring's light than a big one to be found at once
+        float sky = 1.25f * (hand ? 2.1f : 0.62f); var sun = _place.Sun; Shaded(m); m.Put("sun_dir", sun.Way); m.Put("sun_colour", sun.Colour * sun.Strength); m.Put("sky_light", (sun.Above + sun.Back * 0.5f) * sky); m.Put("gas_light", (sun.Below + sun.Back) * sky); m.Put("from_ring", hand ? 0.4f + 0.9f * small : 1.5f + 0.9f * small); m.Put("gas_y", GasY / SpaceLook.Unit);
         var air = (sun.Above + sun.Below) / 2; m.Put("fog_colour", air * (0.040f / (0.3f * air.X + 0.6f * air.Y + 0.1f * air.Z))); // far away a hull pales into the light of ITS place, everywhere as bright as in the first one: until now that was the green of The Shallows everywhere
     }
 
