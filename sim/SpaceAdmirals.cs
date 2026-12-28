@@ -72,6 +72,7 @@ internal static partial class SpaceCmd
             "taptwice" => new OnceHead(side, AttackManner.Close, big: true, meanwhile: new OnceHead(side, AttackManner.Close)),
             "mark" => new MarkHead(side),
             "flee" => new FleeHead(side),
+            "there" => new AllThere(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
