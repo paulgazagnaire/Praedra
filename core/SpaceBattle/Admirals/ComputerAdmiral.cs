@@ -47,6 +47,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     public ComputerAdmiral(int side, AdmiralDials dials, ulong number) : this(side, AdmiralGrade.Hard, number) => _d = dials;
 
+    /// <summary>Its numbers: those of its grade, or the ones it was made with.</summary>
+    internal AdmiralDials Dials(SpaceData data) => _d ??= data.Admirals[(int)_grade];
+
     public AdmiralPlan Plan { get; private set; }
     public string Story => string.Join(", ", _story);
 
@@ -56,7 +59,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     public IReadOnlyList<SpaceOrder> Think(SpaceView v)
     {
         _orders.Clear();
-        _d ??= v.Data.Admirals[(int)_grade];
+        Dials(v.Data);
         if (v.Broken == _side && _p.View != null && !Done()) // rule: m7-space-battle §30.6 (board order 154)
         {
             if (v.Tick % LookTicks == 1) LastOnes(v);

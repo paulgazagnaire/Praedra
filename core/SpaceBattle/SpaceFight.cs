@@ -62,9 +62,20 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
     }
 
     /// <summary>
-    /// Who leads the enemy: the computer admiral wherever two fleets meet on a place; the first scenes, which were tried out against the simple one, keep it, and the raid its own. rule: m7-space-battle §31.1
+    /// Who leads the enemy: the computer admiral wherever two fleets meet on a place; the first scenes, which were tried out against the simple one, keep it, and the raid its own. The computer admiral
+    /// goes home when it is beaten. rule: m7-space-battle §31.1, §30.14
     /// </summary>
-    public static ISpaceCommander Enemy(SpaceScene scene, int side, AdmiralGrade grade, ulong number) =>
+    public static ISpaceCommander Enemy(SpaceScene scene, int side, AdmiralGrade grade, ulong number) => GoesHome(scene, side, number, Head(scene, side, grade, number));
+
+    /// <summary>
+    /// The same head, and it goes home when it is beaten; but where the battle is about something, a ship or a place, it stays: it can still win that, or has to guard it. In a chase the hunted and the hunter have rules of their
+    /// own (m7-pursuit). rule: m7-space-battle §30.14 (board order 213)
+    /// </summary>
+    public static ISpaceCommander GoesHome(SpaceScene scene, int side, ulong number, ISpaceCommander head) =>
+        head is ComputerAdmiral own && scene.Task == null && scene.HotSide < 0 ? new Withdrawal(side, number, own) : head;
+
+    /// <summary>Who leads and never goes home by itself: for the campaign, which has its own rule for that. rule: m7-campaign-battles §Who runs</summary>
+    internal static ISpaceCommander Head(SpaceScene scene, int side, AdmiralGrade grade, ulong number) =>
         scene.Ground != null ? new ComputerAdmiral(side, grade, number) : side == 1 ? RaidEnemy.Leads(scene) : new SimpleEnemy(side);
 
     public static ImmutableArray<SpaceFight> All(string designDir)

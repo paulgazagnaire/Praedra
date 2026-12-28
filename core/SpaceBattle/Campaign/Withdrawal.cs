@@ -1,11 +1,13 @@
+using Praedra.Core.Clock;
+
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// Leads a side of a battle of the campaign that no player leads, and knows when it has lost: it runs with everything, at once when it came far too weak, else from the first hit on a hull on as
-/// soon as it is worth too little beside the enemies it knows of. Its squadrons, or without any its fastest armed ship, go at the nearest enemy until the others are through half of what they need at
-/// the edge, and leave then too: whoever hunts them sees them go, and has somebody in his way. Whoever cannot leave fights on. Who runs once never comes back. Admiral, 2026-12-26. rule: m7-campaign-battles §Who runs
+/// soon as it is worth too little beside the enemies it knows of. A battle beside the campaign has it too, with a number of its own (<see cref="SpaceFight.Enemy"/>). Its squadrons, or without any its fastest armed ship, go at the nearest enemy until the others are through half of what they need at
+/// the edge, and leave then too: whoever hunts them sees them go, and has somebody in his way. Whoever cannot leave fights on. Who runs once never comes back. Admiral, 2026-12-26. rule: m7-campaign-battles §Who runs, m7-space-battle §30.14
 /// </summary>
-public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommander fights) : ISpaceCommander
+public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommander fights) : ISpaceCommander, IPlansAloud
 {
     private const int ThinkTicks = 10; // rule: m7-space-battle §18
     private const int HomeSpare = 50;  // ticks a squadron has left over when it is back in time. DEFAULT
@@ -22,10 +24,30 @@ public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommande
     /// <summary>Its squadrons cover the others.</summary>
     public bool WingsGuard { get; private set; }
 
+    /// <summary>
+    /// A battle beside the campaign: beaten it goes home, and at which share of what it knows of the enemy, that is drawn for each battle anew, the Collective sooner than the Hand. An enemy out of sight counts as it was
+    /// seen last. rule: m7-space-battle §30.14 (board order 213)
+    /// </summary>
+    public Withdrawal(int side, ulong number, ComputerAdmiral fights) : this(side, false, 0, fights) { _own = fights; _number = number; }
+    private readonly ComputerAdmiral? _own; private readonly ulong _number; private int? _share; private int _wentAt;
+    private readonly SortedDictionary<int, long> _last = new(); // of each enemy: what was left of it when it was seen last
+
+    /// <summary>Who leads until then, and when it went.</summary>
+    public string Story => (fights is IPlansAloud p ? p.Story : "") + (Runs ? $", {_wentAt / 10} GoesHome" : "");
+
+    /// <summary>It goes home when what is left of it is worth less than this share of the enemies it knows of, of 100.</summary>
+    internal int Share(SpaceData data)
+    {
+        if (_own?.Dials(data) is not { } d) return losing;
+        int most = side == 0 ? d.HandHomePercent : d.CollectiveHomePercent;
+        return _share ??= most == 0 ? 0 : new GameRng(_number ^ ((ulong)side + 1) * HomeSalt).NextInt(Math.Max(1, most - d.HomeSpread), most);
+    }
+    private const ulong HomeSalt = 0xD1B54A32D192ED03; // a die of its own: no other draw of this battle moves
+
     public IReadOnlyList<SpaceOrder> Think(SpaceView v)
     {
         if (!_begun) { _begun = true; Runs = atOnce && v.Tick <= ThinkTicks; } // who takes over a battle that goes on already judges it as it is now
-        bool now = v.Tick % ThinkTicks == 1; if (!Runs && now) Runs = Lost(v);
+        bool now = v.Tick % ThinkTicks == 1; if (!Runs && now && Lost(v)) { Runs = true; _wentAt = v.Tick; }
         if (!Runs) return fights.Think(v);
         var goes = v.Ships.Where(s => s.Side == side && s.CannotLeave == null).ToList(); var orders = new List<SpaceOrder>();
         if (now && goes.Count > 0)
@@ -53,16 +75,32 @@ public sealed class Withdrawal(int side, bool atOnce, int losing, ISpaceCommande
     private bool Lost(SpaceView v)
     {
         _hit |= v.Ships.Any(s => s.Hull < (s.Side == side && v.Scene.Ships[s.Id].HullMilli is >= 0 and var began ? began : s.Class.HullMilli));
-        long own = v.Ships.Where(s => s.Side == side).Sum(Worth) + v.Reserve.Sum(i => v.Data[v.Scene.Ships[i].Class].Worth * 100L), theirs = v.Ships.Where(s => s.Side != side).Sum(Worth) + v.Marks.Sum(m => m.Class.Worth * 100L);
-        return _hit && own * 100 < theirs * losing;
+        long own = v.Ships.Where(s => s.Side == side).Sum(Worth) + v.Reserve.Sum(i => v.Data[v.Scene.Ships[i].Class].Worth * 100L), theirs = v.Ships.Where(s => s.Side != side).Sum(Worth) + v.Marks.Sum(m => _last.GetValueOrDefault(m.Id, m.Class.Worth * 100L));
+        if (_own != null) { foreach (var s in v.Ships) if (s.Side != side) _last[s.Id] = Worth(s); if (!Bled(v)) return false; }
+        return _hit && own * 100 < theirs * Share(v.Data);
         static long Worth(ShipView s) => s.Class.Worth * 100L * s.Hull / s.Class.HullMilli;
     }
+
+    /// <summary>
+    /// It has lost a big ship, or any ship when it brought no big one: before that it does not go home, or the player would have won a battle in which nothing was destroyed. A ship that left by itself is not lost.
+    /// rule: m7-space-battle §30.14
+    /// </summary>
+    private bool Bled(SpaceView v)
+    {
+        if (_bled) return true;
+        bool anyBig = v.Scene.Ships.Select((s, i) => (s, i)).Any(x => SideOf(x.i) == side && !v.Data[x.s.Class].Small);
+        foreach (var (id, at) in _mine) if (v.Ship(id) == null && !v.Reserve.Contains(id) && (at < 0 || at > v.Tick + ThinkTicks)) _bled |= !anyBig || !v.Data[v.Scene.Ships[id].Class].Small;
+        _mine.Clear(); foreach (var s in v.Ships) if (s.Side == side) _mine[s.Id] = s.LeavesAt;
+        return _bled;
+        int SideOf(int i) => v.Data[v.Scene.Ships[i].Class].Side;
+    }
+    private bool _bled; private readonly SortedDictionary<int, int> _mine = new(); // its own ships a second ago, and when each would be gone
 
     private void Choose(SpaceView v, List<ShipView> goes)
     {
         WingsGuard = v.Fighters.Any(f => f.Side == side && goes.Any(s => s.Id == f.Carrier));
-        // without them the fastest ship with guns that hurt a shield, the cheaper one of two; it covers somebody or it goes too
-        if (!WingsGuard && goes.Count > 1) Guard = goes.Where(Armed).OrderByDescending(s => Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines])).ThenBy(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault()?.Id ?? -1;
+        // without them the fastest ship with guns that hurt a shield, the cheaper one of two; it covers somebody or it goes too. One that is on its way home already does not turn round for it
+        if (!WingsGuard && goes.Count > 1 && goes.Where(Armed).OrderByDescending(s => Flight.TopSpeed(s.Class, s.Systems[(int)SpaceSystem.Engines])).ThenBy(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault() is { } first && first.Order?.Kind != SpaceOrderKind.Retreat) Guard = first.Id;
     }
 
     /// <summary>
