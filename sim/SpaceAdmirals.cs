@@ -776,6 +776,7 @@ internal static partial class SpaceCmd
             int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
             var f = fights[i / players.Length].On(grade); ulong n = seed + (ulong)k;
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
+            if (foe != null) foe = SpaceFight.GoesHome(scene, 1 - f.Side, n + 1_000_003, foe);
             if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
             all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player is Inside inside ? inside.Then : player is Scouts scouts ? scouts.Then : player) is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
