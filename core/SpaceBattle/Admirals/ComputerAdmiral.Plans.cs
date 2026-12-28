@@ -294,6 +294,7 @@ public sealed partial class ComputerAdmiral
         if (_off) Hurts(); // who lies in wait has not given up because nobody has been hurt for two minutes: in Night Shift a whole fleet went home while the others lay still
         _hunters.Clear(); Feel();
         Slip();
+        if (_off) Escort();
         if (!_off && _aside != 0 && (v.Tick % StepTicks == 1 || v.Tick <= 1)) LieAside();
         if (_stage != Stage.Fight || v.Tick - _seenAt <= LostTicks) return true;
         Change(AdmiralPlan.Press);
@@ -317,7 +318,7 @@ public sealed partial class ComputerAdmiral
     {
         if (!_off) return _orders.ToArray();
         _slant ??= Attacks ? Slant() : 0;
-        var told = (_charge ??= new SimpleEnemy(_side)).Think(v).Where(o => _orders.TrueForAll(x => x.Ship != o.Ship) && v.Ship(o.Ship)?.Order?.Kind != SpaceOrderKind.Retreat);
+        var told = (_charge ??= new SimpleEnemy(_side)).Think(v).Where(o => _orders.TrueForAll(x => x.Ship != o.Ship) && !_escorts.Contains(o.Ship) && v.Ship(o.Ship)?.Order?.Kind != SpaceOrderKind.Retreat);
         return _orders.Concat(told.Select(Slanted)).ToArray();
 
         SpaceOrder Slanted(SpaceOrder o) // only its first way, and only while there is nobody to shoot at
