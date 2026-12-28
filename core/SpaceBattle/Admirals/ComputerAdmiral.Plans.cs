@@ -291,7 +291,7 @@ public sealed partial class ComputerAdmiral
         long left = _p.Own.Sum(s => (long)s.Hull + s.Shield); _full = Math.Max(_full, left);
         _off |= Attacks || Prey || left * 100 < _full * WornPercent || _p.Seen.Exists(f => !f.Class.Small && _p.Big.Exists(s => Picture.Far(s.Motion, f.M) < s.Class.LongReachMm));
         if (_off && _stage != Stage.Fight && Contact()) { _stage = Stage.Fight; _foughtAt = v.Tick; } // a scout that comes and goes lures nobody out
-        Hurts();
+        if (_off) Hurts(); // who lies in wait has not given up because nobody has been hurt for two minutes: in Night Shift a whole fleet went home while the others lay still
         Slip();
         if (!_off && _aside != 0 && (v.Tick % StepTicks == 1 || v.Tick <= 1)) LieAside();
         if (_stage != Stage.Fight || v.Tick - _seenAt <= LostTicks) return true;
