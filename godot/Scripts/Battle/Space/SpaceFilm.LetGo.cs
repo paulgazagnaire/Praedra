@@ -5,7 +5,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// "Let them go" (order 219): --space-trial letgo [setup=no-cover] [seed=1] [after=60] [click=1]. So many seconds after the first sight all of theirs run but the biggest: neither the words nor the key. Fifteen seconds later that one runs too: now they stand under the clock, whole and over nothing else, with the ship that can still destroy one of them when there is one, and one key (or one click) ends the battle.
+// "Let them go" (order 219): --space-trial letgo [setup=no-cover] [seed=1] [after=60] [click=1]; real=1: the game by the clock, for hands. So many seconds after the first sight all of theirs run but the biggest: neither the words nor the key. Fifteen seconds later that one runs too: now they stand under the clock, whole and over nothing else, with the ship that can still destroy one of them when there is one, and one key (or one click) ends the battle.
 public partial class SpaceFilm
 {
     /// <summary>The enemy of the rules, whose ships run at that second, and the biggest of them later.</summary>
@@ -21,7 +21,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> LetsGo()
     {
-        string setup = Opt("setup", "no-cover"); int me = F("own", 0) > 0 ? 1 : 0; var foe = new Runs(1 - me, F("after", 60), 15); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = true, ByHand = Dt, Led = true, Against = foe, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; me = _c.Side; if (_c.Paused) Hit(Key.Space); yield return 0; Draws(false); int early = 0; float next = 0; bool stood = false;
+        string setup = Opt("setup", "no-cover"); int me = F("own", 0) > 0 ? 1 : 0; var foe = new Runs(1 - me, F("after", 60), 15); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = true, ByHand = Real ? 0 : Dt, Led = F("led", 1) > 0, Against = foe, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; me = _c.Side; if (Real) { Draws(true); while (true) yield return 0; } if (_c.Paused) Hit(Key.Space); yield return 0; Draws(false); int early = 0; float next = 0; bool stood = false;
         while (View.Result == null && !_c.CanLetGo && _c.Clock < F("for", 900)) { if (_c.Paused) Hit(Key.Space); else if (_c.Clock > next && !View.MayLetGo) { next = _c.Clock + 10; Hit(Key.Y); if (foe.Stage == 1) early++; } if (foe.Stage < 2) stood |= _c.CanLetGo; yield return 0; }
         Check("not while one of them stays, and the key does nothing", !stood && early > 0, $"{early} times"); if (View.Result != null || !_c.CanLetGo) { Check("they run", false, $"{setup}: {View.Result} at {_c.Clock:0} s"); yield break; }
         int runs = Foes().Count(); float at = _c.Clock; Draws(true); for (int i = 0; i < 8 / Dt && View.Result == null && _c.CanLetGo && _c.StillGets == null; i++) { if (_c.Paused) Hit(Key.Space); yield return 0; }
