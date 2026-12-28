@@ -52,7 +52,7 @@ public class SpaceBoxesTests
         Assert.True(struck > 400 && passed > 100, $"{struck} struck, {passed} passed");
     }
 
-    // m7-space-battle T735 (§6.1, order 217): every gun aims at the ship one sees. A ship of any class lies still with its side to a gunner who makes no mistake: each shell of his heavy and pulse guns crosses the drawn hull within three
+    // m7-space-battle T738 (§6.1, order 217): every gun aims at the ship one sees. A ship of any class lies still with its side to a gunner who makes no mistake: each shell of his heavy and pulse guns crosses the drawn hull within three
     // tenths of its length from the middle, and strikes it
     [Fact]
     public void EveryGunAimsAtTheShipThatIsDrawn()
@@ -71,7 +71,7 @@ public class SpaceBoxesTests
         foreach (int side in new[] { 0, 1 }) foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse }) Assert.True(guns.GetValueOrDefault((side, gun)) > 50, $"{side} {gun}: {string.Join(" ", guns)}");
     }
 
-    // m7-space-battle T735: a rock hides the whole ship that is drawn, and not the ends of the hull of 100: nobody fires, for there is nothing to be seen; with the rock out of the way he does
+    // m7-space-battle T738: a rock hides the whole ship that is drawn, and not the ends of the hull of 100: nobody fires, for there is nothing to be seen; with the rock out of the way he does
     [Fact]
     public void NobodyFiresAtAnEndThatIsNotDrawn()
     {
