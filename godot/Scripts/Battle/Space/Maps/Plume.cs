@@ -55,7 +55,7 @@ public sealed class Plume : SkyPlace
     SpaceBody[] _solid; public override IEnumerable<SpaceBody> Bodies() => _solid ??= [.. Stones()];
     static IEnumerable<SpaceBody> Stones()
     {
-        var forms = new SpaceForm[7]; Parallel.For(0, 7, i => forms[i] = i switch { 0 => Splinter(311, 48, new(0.40f, 0.34f, 1.20f)), 1 => Splinter(327, 48, new(0.65f, 0.36f, 1.34f)), 2 => Splinter(345, 48, new(0.43f, 0.72f, 1.30f)), 3 => Splinter(41, 60, new(1.07f, 0.39f, 1.24f)), 4 => Splinter(47, 60, new(0.77f, 0.40f, 1.10f)), 5 => Splinter(53, 60, new(1.13f, 0.43f, 1.08f)), _ => Splinter(67, 60, new(1.08f, 0.55f, 1.34f), true) });
+        var forms = new SpaceForm[7]; Parallel.For(0, 7, i => forms[i] = i switch { 0 => Splinter(311, 48, new(0.47f, 0.42f, 1.20f)), 1 => Splinter(327, 48, new(0.65f, 0.36f, 1.34f)), 2 => Splinter(345, 48, new(0.50f, 0.78f, 1.22f)), 3 => Splinter(41, 60, new(1.07f, 0.39f, 1.24f)), 4 => Splinter(47, 60, new(0.77f, 0.40f, 1.10f)), 5 => Splinter(53, 60, new(1.13f, 0.43f, 1.08f)), _ => Splinter(67, 60, new(1.08f, 0.55f, 1.34f), true) });
         int k = 0; foreach (var s in Thrown) { k++; yield return new SpaceBody(forms[s.Form], s.Form == 6 ? BodyStuff.Crust : BodyStuff.Metal, new Vector3(s.X, -20, s.Z), s.Size, new Vector3(0.45f * MathF.Sin(k * 1.7f + 1), k * 2.4f, 0.50f * MathF.Cos(k * 2.3f))) { Kind = s.Size > 240 ? "medium" : "small", Look = s.Form == 6 ? Hot : Glass }; }
     }
     /// <summary>A piece of black glass: glass breaks in smooth hollow shells with fine ripples that run out from the blow, and where two of them meet stands a sharp edge.</summary>

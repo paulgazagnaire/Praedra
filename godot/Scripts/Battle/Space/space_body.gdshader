@@ -215,7 +215,8 @@ void fragment() {
 #else
 		const float line = 0.13, shows = 0.07;
 #endif
-		v_sky += open * (mirrored * (exp(-band * band) * mix(0.16, 1.0, under_sun * under_sun) * (0.06 + 0.94 * aslant * aslant) + shows * aslant * aslant * smoothstep(-0.1, 0.5, wide_n.y)) + sky_light * 0.05 * max(back.y, 0.0)) + mirrored * line * v_kind.g * v_kind.g * (0.25 + 0.75 * clamp(dot(wide_n, sun_dir) + 0.4, 0.0, 1.0)); // and a thin line of light on every edge
+		float veils = 0.5 + 0.5 * sin(back.x * 11.0 + 2.6 * sin(back.z * 6.0) + v_world.x * 0.13); // thin ash far above: a level face mirrors that, and is no dull lid
+		v_sky += open * (mirrored * (exp(-band * band) * mix(0.16, 1.0, under_sun * under_sun) * (0.06 + 0.94 * aslant * aslant) + shows * aslant * aslant * smoothstep(-0.1, 0.5, wide_n.y)) + (sky_light * 0.05 + mirrored * 0.05 * veils * veils * veils) * max(back.y, 0.0)) + mirrored * line * v_kind.g * v_kind.g * (0.25 + 0.75 * clamp(dot(wide_n, sun_dir) + 0.4, 0.0, 1.0)); // and a thin line of light on every edge
 	}
 #endif
 #ifdef SCAR
