@@ -60,19 +60,19 @@ public class SpaceOneSideTests(ITestOutputHelper output)
         Assert.Empty(spun);
     }
 
-    // m7-space-battle T707: a hundred numbers of each fight on Normal: it knows three ways to come, or to wait, at least, and takes none of them more often than 60 times. A way is a plan and a side. Before the rule eleven of the sixteen
-    // fights had one way that it took 96 times of 100 and more
-    [Fact]
-    public void NoFightKnowsOneWayOnly()
+    // m7-space-battle T707: a hundred numbers of each fight on Normal and on Hard: it knows three ways to come, or to wait, at least, and takes none of them more often than 60 times. A way is a plan and a side. Before the rule eleven of the sixteen
+    // fights had one way on Normal that it took 96 times of 100 and more; on Hard it lay at home on the straight way 75 to 82 times in three
+    [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    public void NoFightKnowsOneWayOnly(AdmiralGrade grade)
     {
         var wrong = new List<string>(); int fights = 0;
-        foreach (var fight in SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty))
+        foreach (var fight in SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).Select(f => f.On(grade)))
         {
             var ways = new SortedDictionary<string, int>(StringComparer.Ordinal); fights++;
             for (ulong n = 1; n <= 100; n++)
             {
                 var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
-                var foe = (ComputerAdmiral)SpaceFight.Enemy(scene, side, AdmiralGrade.Normal, n);
+                var foe = (ComputerAdmiral)SpaceFight.Enemy(scene, side, grade, n);
                 b.Step(); foe.Think(b.View(side));
                 string way = foe.Way.ToString(); ways[way] = ways.GetValueOrDefault(way) + 1;
             }
