@@ -46,6 +46,8 @@ public sealed record BodyLook
     public Vector3 Inside { get; init; } = new(0.10f, 0.42f, 0.44f);
     /// <summary>Ice that has burst: flat plates, hard edges, straight cracks. Without it: snow that the wind has combed.</summary>
     public bool Burst { get; init; }
+    /// <summary>Black glass: smooth, no grain; what one sees of it is the light along the edge of the world that it mirrors, in this colour. Black: it is no glass.</summary>
+    public Vector3 Mirrored { get; init; }
     /// <summary>Layers (crust): how many metres apart; 0: none.</summary>
     public float Layers { get; init; }
 

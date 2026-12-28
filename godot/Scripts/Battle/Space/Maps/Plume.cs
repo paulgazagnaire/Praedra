@@ -41,8 +41,8 @@ public sealed class Plume : SkyPlace
     ];
 
     // ---------------------------------------------------------------- the glass: black splinters and slabs, most of them where the wind has carried them
-    static readonly BodyLook Glass = BodyLook.Of(BodyStuff.Metal) with { Dark = new(0.0022f, 0.0022f, 0.0034f), Pale = new(0.0050f, 0.0050f, 0.0074f), Dust = new(0.014f, 0.0125f, 0.012f), Dusty = 0.05f, Edge = 2.6f, Shine = 1.0f, Bump = 0.14f };
-    static readonly BodyLook Hot = BodyLook.Of(BodyStuff.Crust) with { Dark = Glass.Dark, Pale = Glass.Pale, Dust = Glass.Dust, Dusty = 0.05f, Edge = 2.6f, Shine = 1.0f, Bump = 0.14f, Glow = new Vector3(1.5f, 0.105f, 0.045f) };
+    static readonly BodyLook Glass = BodyLook.Of(BodyStuff.Metal) with { Dark = new(0.0022f, 0.0022f, 0.0034f), Pale = new(0.0050f, 0.0050f, 0.0074f), Dust = new(0.014f, 0.0125f, 0.012f), Dusty = 0.05f, Edge = 2.6f, Shine = 1.0f, Bump = 0, Mirrored = new(0.62f, 0.52f, 0.47f) };
+    static readonly BodyLook Hot = BodyLook.Of(BodyStuff.Crust) with { Dark = Glass.Dark, Pale = Glass.Pale, Dust = Glass.Dust, Dusty = 0.05f, Edge = 2.6f, Shine = 1.0f, Bump = 0, Mirrored = Glass.Mirrored, Glow = new Vector3(1.5f, 0.105f, 0.045f) };
     /// <summary>x, z, size (half its length), form: 0 to 2 splinters, 3 to 5 slabs, 6 a slab whose underside still glows.</summary>
     static readonly (float X, float Z, float Size, int Form)[] Thrown =
     [
@@ -58,14 +58,18 @@ public sealed class Plume : SkyPlace
         var forms = new SpaceForm[7]; Parallel.For(0, 7, i => forms[i] = i switch { 0 => Splinter(311, 40, new(0.42f, 0.36f, 1.25f)), 1 => Splinter(327, 40, new(0.55f, 0.30f, 1.15f)), 2 => Splinter(345, 40, new(0.36f, 0.62f, 1.10f)), 3 => Splinter(41, 40, new(0.95f, 0.34f, 1.10f)), 4 => Splinter(47, 40, new(0.80f, 0.42f, 1.15f)), 5 => Splinter(53, 40, new(1.00f, 0.38f, 0.95f)), _ => Splinter(59, 40, new(0.90f, 0.46f, 1.12f), true) });
         int k = 0; foreach (var s in Thrown) { k++; yield return new SpaceBody(forms[s.Form], s.Form == 6 ? BodyStuff.Crust : BodyStuff.Metal, new Vector3(s.X, -20, s.Z), s.Size, new Vector3(0.45f * MathF.Sin(k * 1.7f + 1), k * 2.4f, 0.50f * MathF.Cos(k * 2.3f))) { Kind = s.Size > 240 ? "medium" : "small", Look = s.Form == 6 ? Hot : Glass }; }
     }
-    /// <summary>A piece of black glass: glass breaks in smooth hollow shells with fine ripples round the blow, and where two of them meet stands a sharp edge.</summary>
+    /// <summary>A piece of black glass: glass breaks in smooth hollow shells with fine ripples that run out from the blow, and where two of them meet stands a sharp edge.</summary>
     static SpaceForm Splinter(int seed, float fine, Vector3 stretch, bool hot = false)
     {
-        var r = SpaceLook.Rng(seed * 5 + 2); var blows = Enumerable.Range(0, 13).Select(_ => { float up = 2 * (float)r() - 1, a = Mathf.Tau * (float)r(), f = MathF.Sqrt(1 - up * up), wide = 0.9f + 2.2f * (float)r(); return (N: new Vector3(f * MathF.Cos(a), up, f * MathF.Sin(a)), At: 0.50f + 0.34f * (float)r(), Wide: wide); }).ToArray();
+        var r = SpaceLook.Rng(seed * 5 + 2); var where = SpaceLook.Rng(seed * 5 + 3); var blows = Enumerable.Range(0, 13).Select(_ => { float up = 2 * (float)r() - 1, a = Mathf.Tau * (float)r(), f = MathF.Sqrt(1 - up * up), wide = 0.9f + 2.2f * (float)r(); return Blow(new(f * MathF.Cos(a), up, f * MathF.Sin(a)), 0.50f + 0.34f * (float)r(), wide); }).ToArray();
+        var flakes = Enumerable.Range(0, 60).Select(i => { float up = Math.Clamp(1 - (2 * i + 1) / 60f + 0.3f * ((float)r() - 0.5f), -1, 1), a = 2.39996f * i + 0.7f * (float)r(), f = MathF.Sqrt(1 - up * up), big = (float)r(); return Blow(new(f * MathF.Cos(a), up, f * MathF.Sin(a)), 0.955f - 0.07f * big, 0.22f + 1.5f * big * big); }).ToArray(); // nothing round is left: smaller flakes have come off all over it, none deeper than an eighth
+        // the ripples run out from where the blow fell, at the edge of the hollow it left and not in its middle
+        (Vector3 Round, float Wide, Vector3 Struck) Blow(Vector3 n, float at, float wide) { var aside = n.Cross(MathF.Abs(n.Y) < 0.8f ? Vector3.Up : Vector3.Right).Normalized().Rotated(n, Mathf.Tau * (float)where()); return (n * (at + wide), wide, n * at + aside * MathF.Sqrt(Math.Max(0, 1 - at * at)) * 0.9f); }
         float F(Vector3 q)
         {
             var p = q / stretch; float d = p.Length() - 1; if (d > 0.6f) return d * 0.4f;
-            foreach (var (n, at, wide) in blows) { float to = (p - n * (at + wide)).Length(), hit = (p - n * at).Length(); d = Math.Max(d, wide - to + 0.004f * MathF.Sin(hit * 24) * MathF.Exp(-hit * 1.6f)); }
+            foreach (var (round, wide, struck) in blows) { float hit = (p - struck).Length(); d = Math.Max(d, wide - (p - round).Length() + 0.005f * MathF.Sin(hit * 26) * MathF.Exp(-hit * 1.3f)); }
+            foreach (var (round, wide, struck) in flakes) { float hit = (p - struck).Length(); if (hit < 1) d = Math.Max(d, wide - (p - round).Length() + 0.004f * MathF.Sin(hit * 38) * MathF.Exp(-hit * 2.2f)); }
             return d * 0.4f;
         }
         (float, float) Own(Vector3 p, Vector3 n) => (0.9f, SpaceForm.Soft(0.10f, -0.45f, n.Y) * SpaceForm.Soft(0.10f, 0, MathF.Abs(SpaceForm.Wave(p * 2.6f, seed))) * SpaceForm.Soft(-0.2f, 0.3f, SpaceForm.Wave(p * 1.4f, seed + 1))); // the last fire in it, from below, in a few cracks
