@@ -24,6 +24,7 @@ internal static partial class SpaceCmd
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("slip_", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var off) { var n = who[5..off].Split('_').Select(long.Parse).ToArray(); return new Slips(side, Lead(who[(off + 1)..], side, seed, data), n[0], n[1], (int)n[2]); }
+        if (who.StartsWith("put_", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var stands) return new Slips(side, Lead(who[(stands + 1)..], side, seed, data), long.MinValue, 0, int.Parse(who[4..stands].Split('_')[2]));
         if (who.StartsWith("lie_", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var told) { var n = who[4..told].Split('_').Select(long.Parse).ToArray(); return new Lies(side, Lead(who[(told + 1)..], side, seed, data)!, (n[0], n[1]), (int)n[2], (n[3], n[4]), (int)n[5], n.Length > 6 ? (int)n[6] : 0); }
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
@@ -251,6 +252,15 @@ internal static partial class SpaceCmd
         }
     }
 
+    /// <summary>"put_X_Y_T+who": before the clock starts he puts the ships of the task down at that place (metres), as a player who was there first may. rule: m7-space-battle §26</summary>
+    private static SpaceScene Placed(string who, SpaceScene scene, int side, SpaceData data)
+    {
+        if (!who.StartsWith("put_", StringComparison.Ordinal) || scene.Task is not { } task || task.Side != side) return scene;
+        var n = who[4..who.IndexOf('+')].Split('_').Select(long.Parse).ToArray();
+        foreach (int i in task.Ships) scene = scene.NearestPlace(i, n[0] * 1000, n[1] * 1000, data) is var (x, y) ? scene.Put(i, x, y, scene.Ships[i].Heading, data) : throw new ArgumentException($"No room at {n[0]}, {n[1]}: {scene.WhyNot(i, n[0] * 1000, n[1] * 1000, data).Why}.");
+        return scene;
+    }
+
     /// <summary>The lie: the ships of the task set out at once for a place of their own (metres), away from everybody else, and leave from there after so many seconds; the others are led as ever. rule: m7-space-battle §31.2</summary>
     private sealed class Slips(int side, ISpaceCommander? ships, long x, long y, int after) : ISpaceCommander
     {
@@ -261,7 +271,7 @@ internal static partial class SpaceCmd
             var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
             var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => dear.All(s => s.Id != o.Ship && (o.Target != s.Id || o.Kind != SpaceOrderKind.Escort))).ToList();
             if (!_sent) Console.Error.WriteLine($"start t{v.Tick} " + string.Join(" ", v.Ships.Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}")));
-            if (!_sent) { _sent = true; foreach (var s in dear) orders.Add(SpaceOrder.Move(s.Id, (x * 1000, y * 1000))); }
+            if (!_sent) { _sent = true; if (x != long.MinValue) foreach (var s in dear) orders.Add(SpaceOrder.Move(s.Id, (x * 1000, y * 1000))); }
             if (Watch && v.Tick % 300 == 1 && v.Tick < 1600) Console.Error.WriteLine($"at {v.Tick / 10} s bond {string.Join(" ", dear.Select(s => $"{s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} mine {string.Join(" ", v.Ships.Where(s => s.Side == side && !dear.Contains(s)).Select(s => $"{s.Class.Name[..3]} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} foes {string.Join(" ", v.Ships.Where(s => s.Side != side).Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} marks {string.Join(" ", v.Marks.Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))}");
             if (!_goes && v.Tick >= after * 10) { _goes = true; foreach (var s in dear) orders.Add(SpaceOrder.Retreat(s.Id)); }
             return orders;
@@ -859,10 +869,10 @@ internal static partial class SpaceCmd
         {
             int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
             var f = fights[i / players.Length].On(grade); ulong n = seed + (ulong)k;
-            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
+            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = Placed(players[i % players.Length], f.Scene(design, data, n), f.Side, data);
             if (foe != null) foe = SpaceFight.GoesHome(scene, 1 - f.Side, n + 1_000_003, foe);
             if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
-            all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player is Inside inside ? inside.Then : player is Scouts scouts ? scouts.Then : player) is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
+            all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player is Inside inside ? inside.Then : player is Scouts scouts ? scouts.Then : player) is OnceHead or ClickHead or Escorting or Slips or Lies or Herds ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
             Console.Error.WriteLine($"{f.Id} {players[i % players.Length]} {k} {(one.Winner == f.Side ? "won" : "lost")} {one.Why} {one.Ticks / 10} s, lost {one.CostLost[f.Side]} v {one.CostLost[1 - f.Side]}; {one.Plans[1 - f.Side]}; squadrons {one.WingsLost[f.Side]} of {one.Wings[f.Side]} v {one.WingsLost[1 - f.Side]} of {one.Wings[1 - f.Side]}; ghosts {string.Join(" ", one.Ghosts)}; ships {one.ShipsLost[f.Side]} v {one.ShipsLost[1 - f.Side]}; big ones lost {string.Join(' ', one.Ships.Where(q => q.Gone >= 0 && !data[q.Class].Small).Select(q => $"{q.Class.Replace(' ', '_')}:{q.Gone}"))}; first shots {one.FirstShots[f.Side]}{one.Task}; first shell {one.First / 10}");
         });
