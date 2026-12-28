@@ -26,7 +26,7 @@ public partial class SpaceCommand
     (long X, long Y) PointedMm => SpaceLog.Mm(Ground(_mouse) + _gripOff);
     void Hang()
     {
-        var (x, y) = PointedMm; _putAt = _view.Scene.NearestPlace(_puts, x, y, _view.Data); if (_putAt != null) { _putNot = ""; return; } var (why, friend) = _view.Scene.WhyNot(_puts, x, y, _view.Data);
+        var (x, y) = PointedMm; _putAt = _view.Scene.NearestPlace(_puts, x, y, _view.Data, Heading1(_puts)); if (_putAt != null) { _putNot = ""; return; } var (why, friend) = _view.Scene.WhyNot(_puts, x, y, _view.Data, Heading1(_puts));
         _putNot = why switch { Rules.NoPlace.OffTheField => "Outside the field", Rules.NoPlace.InTheRock => "In the rock", Rules.NoPlace.InItsDock => "It lies in its dock", Rules.NoPlace.NotYours => "Beyond your line", Rules.NoPlace.TooNear when friend >= 0 => $"Too close to the {_log.Ships[friend].Class}", _ => "No room here" };
     }
     static Vector3 Place(long x, long y) => SpaceLog.Place(x, y);
@@ -37,7 +37,7 @@ public partial class SpaceCommand
     /// <summary>The button comes up: there it stands, and the battle begins from there.</summary>
     void PutDown()
     {
-        if (_puts < 0) return; Hang(); int ship = _puts, heading = Heading1(ship); var at = _putAt; Back1(ship); if (!CanPlace || at is not { } p) return; var scene = _view.Scene; if (scene.Why(ship, p.X, p.Y, _view.Data) != Rules.NoPlace.None) return;
+        if (_puts < 0) return; Hang(); int ship = _puts, heading = Heading1(ship); var at = _putAt; Back1(ship); if (!CanPlace || at is not { } p) return; var scene = _view.Scene; if (scene.Why(ship, p.X, p.Y, _view.Data, heading) != Rules.NoPlace.None) return;
         Stands(ship, p, heading); _hasPut = true; _host.Put(scene.Put(ship, p.X, p.Y, heading, _view.Data)); Choose([ship]); Did("place");
     }
     /// <summary>The wheel, or the keys that turn the view, turn the ship on the pointer.</summary>

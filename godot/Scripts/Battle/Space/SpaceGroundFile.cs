@@ -85,6 +85,33 @@ public static class SpaceGroundFile
         foreach (int left in told.Keys.Order()) yield return (string.Create(C, $"body {left} of the file, which is not drawn"), 0, 0, 1);
     }
 
+    /// <summary>
+    /// What the player sees of a rock beyond its circles, for ships that lie right beside it (order 216): the circles are laid within up to 110 m, and below the ships a rock may be wider than at their height. Every body is cut at the height of the ships and every 25 m up to
+    /// <paramref name="deep"/> m below and above; over all of that together circles are laid within 40 m. count: only say how far it goes. Rows for data/design/space-rims.csv.
+    /// </summary>
+    public static (List<string> Rows, string Said) Rims(string id, string design, Rules.SpaceData rules, SpaceScreen screen, int deep, bool count)
+    {
+        var scene = Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, id), Rules.SpaceFleet.Of("Mandate", "Writ"), Rules.SpaceFleet.Of("Rake", "Wasp"), -1, 1, rules); var place = SpacePlace.Of(SpaceLog.Start(scene, rules, Rules.SpaceBattle.Create(scene, rules, 1).View(0), screen));
+        var rounds = scene.Rocks.SelectMany(r => r.Circles.Select(c => (r.Id, At: new Vector2(c.X / 1000f, -c.Y / 1000f), R: c.R / 1000f))).ToArray(); var rows = new List<string>(); var far = new SortedDictionary<int, float>(); if (rounds.Length == 0) return (rows, $"{id}: no rocks");
+        foreach (var (v, ix, hollow) in place.Bodies.Select(b => (V: b.Form.V.Select(q => b.Place * q).ToArray(), b.Form.Ix, b.Hollow)).Concat(SpaceTurnCheck.Drawn(place).Skip(place.Bodies.Count()).Select(b => (b.V, b.Ix, false))))
+        {
+            var level = Cuts(v, ix); if (level.Count == 0) continue; Vector2 low = level[0].A, high = low; foreach (var (a, b) in level) { low = low.Min(a).Min(b); high = high.Max(a).Max(b); } if (Math.Max(high.X - low.X, high.Y - low.Y) < 40) continue; // not in the rules
+            var levels = new List<(bool[] Free, int W, int H, Vector2 Low, float Cell)>(); int rock = rounds.MinBy(c => (c.At - (low + high) / 2).Length() - c.R).Id;
+            for (int y = -deep; y <= deep; y += 25)
+            {
+                var cuts = Cuts(v.Select(q => q with { Y = q.Y - y }).ToArray(), ix); if (cuts.Count == 0) continue; var g = Solid(cuts, hollow); levels.Add((g.Free, g.W, g.H, g.Low, g.Cell)); float most = 0; low = low.Min(g.Low); high = high.Max(g.Low + new Vector2(g.W, g.H) * g.Cell);
+                for (int i = 0; i < g.W * g.H; i++) if (!g.Free[i]) { var p = g.Low + new Vector2(i % g.W + 0.5f, i / g.W + 0.5f) * g.Cell; most = Math.Max(most, rounds.Min(c => p.DistanceTo(c.At) - c.R)); }
+                far[y] = Math.Max(far.GetValueOrDefault(y), most);
+            }
+            if (count) continue;
+            // all heights in one picture from above, and circles over that
+            float cell = Math.Max(Math.Max(high.X - low.X, high.Y - low.Y) / 200, 3); low -= Vector2.One * cell * 2; int w = (int)((high.X - low.X) / cell) + 4, h = (int)((high.Y - low.Y) / cell) + 4; var free = new bool[w * h];
+            for (int i = 0; i < w * h; i++) { var p = low + new Vector2(i % w + 0.5f, i / w + 0.5f) * cell; free[i] = levels.All(g => { var q = (p - g.Low) / g.Cell; int x = (int)MathF.Floor(q.X), y = (int)MathF.Floor(q.Y); return x < 0 || y < 0 || x >= g.W || y >= g.H || g.Free[y * g.W + x]; }); }
+            foreach (var (x, z, r) in Lay(free, w, h, low, cell, 40)) rows.Add(string.Create(C, $"{id},{rock},{x:0},{-z:0},{r:0}"));
+        }
+        return (rows, string.Create(C, $"{id}: {rounds.Length} circles, {rows.Count} of their own for the rim; drawn beyond the circles by height: {string.Join(", ", far.Select(f => $"{f.Key}: {f.Value:0}"))}"));
+    }
+
     /// <summary>The lines in which a thing cuts the height of the ships.</summary>
     public static List<(Vector2 A, Vector2 B)> Cuts(Vector3[] v, int[] ix)
     {
@@ -125,8 +152,11 @@ public static class SpaceGroundFile
     /// <summary>Lays circles over a cut: everything solid lies in a circle or within the tolerance of one, and no circle reaches farther than half of it into free space.</summary>
     static (List<(float X, float Z, float R)> Rounds, float Wide, float Within) Fit(Vector3[] v, int[] ix, bool hollow = false)
     {
-        var cuts = Cuts(v, ix); if (cuts.Count == 0) return ([], 0, 0); var (free, w, h, low, cell, wide, within) = Solid(cuts, hollow);
-        var inside = Enumerable.Range(0, w * h).Where(i => !free[i]).ToList(); if (inside.Count == 0) return ([], 0, within); var shore = Enumerable.Range(0, w * h).Where(i => free[i] && (i % w > 0 && !free[i - 1] || i % w < w - 1 && !free[i + 1] || i >= w && !free[i - w] || i < w * (h - 1) && !free[i + w])).Select(i => new Vector2(i % w, i / w)).ToArray();
+        var cuts = Cuts(v, ix); if (cuts.Count == 0) return ([], 0, 0); var (free, w, h, low, cell, wide, within) = Solid(cuts, hollow); var rounds = Lay(free, w, h, low, cell, within); return (rounds, rounds.Count == 0 ? 0 : wide, within);
+    }
+    static List<(float X, float Z, float R)> Lay(bool[] free, int w, int h, Vector2 low, float cell, float within)
+    {
+        var inside = Enumerable.Range(0, w * h).Where(i => !free[i]).ToList(); if (inside.Count == 0) return []; var shore = Enumerable.Range(0, w * h).Where(i => free[i] && (i % w > 0 && !free[i - 1] || i % w < w - 1 && !free[i + 1] || i >= w && !free[i - w] || i < w * (h - 1) && !free[i + w])).Select(i => new Vector2(i % w, i / w)).ToArray();
         var deep = new float[w * h]; System.Threading.Tasks.Parallel.ForEach(inside, i => { var p = new Vector2(i % w, i / w); float best = 1e9f; foreach (var s in shore) best = Math.Min(best, p.DistanceSquaredTo(s)); deep[i] = MathF.Sqrt(best) * cell; });
         // from one end of its length to the other: the outermost place that still lies open, and of all circles that cover it the one that covers most. Half as many as with the deepest place first.
         var rounds = new List<(float, float, float)>(); var tries = inside.Where(i => i % w % 2 == 0 && i / w % 2 == 0).ToArray(); double mx = inside.Average(i => i % w), my = inside.Average(i => i / w), xx = 0, xy = 0, yy = 0; foreach (int i in inside) { double x = i % w - mx, y = i / w - my; xx += x * x; xy += x * y; yy += y * y; }
@@ -142,6 +172,6 @@ public static class SpaceGroundFile
             lists[way] = took;
         });
         foreach (int k in lists.OrderBy(l => l.Count).First()) rounds.Add((low.X + (k % w + 0.5f) * cell, low.Y + (k / w + 0.5f) * cell, deep[k] + within * 0.45f));
-        return (rounds, wide, within);
+        return rounds;
     }
 }

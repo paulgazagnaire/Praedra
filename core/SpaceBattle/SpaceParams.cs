@@ -59,11 +59,18 @@ public sealed record SpaceParams
     /// space, all round. Paul, 2026-12-25. rule: m7-space-battle §6.1
     /// </summary>
     public int HullGapM { get; init; } = 40;
+    /// <summary>The box of a hull, in hundredths of its true length and width: as big as the ship is drawn. Paul, 2026-12-27: "It may have kept it's 100 size." rule: m7-space-battle §6.1 (order 216)</summary>
+    public int BoxPercent { get; init; } = 65;
+    /// <summary>
+    /// So much air between the hull of a ship and a rock where a person puts it or sends it: it lies alongside, nearer than it could turn, and moves in and out straight on its jets. -1 = never nearer than
+    /// it can turn, and at the start with the clear space round every friend. Paul, 2026-12-27. rule: m7-space-battle §6.2, §26.2 (order 216)
+    /// </summary>
+    public int BerthGapM { get; init; } = 40;
     /// <summary>Friends pass over and under one another: under way they keep only this far apart, or as far as their hulls side by side when that is less. -1 = the clear space. rule: m7-space-battle §6.1</summary>
     public int PassM { get; init; } = 300;
     /// <summary>How far apart the middles of two ships stay while one of them is under way, however they lie. rule: m7-space-battle §6.1</summary>
     internal long PassMm(SpaceClass a, SpaceClass b) => a.Side != b.Side || PassM < 0 ? ClearMm(a, b)
-        : Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.WidthMm + b.WidthMm) / 2 + HullGapM * 1000L);
+        : Math.Min(PassM * 1000L, HullGapM < 0 ? ClearMm(a, b) : (a.BoxWidthMm + b.BoxWidthMm) / 2 + HullGapM * 1000L);
     /// <summary>Room to a rock beyond half the ship's length. DEFAULT. rule: m7-space-battle §6.2</summary>
     public int RockMarginM { get; init; } = 50;
     /// <summary>A big ship passes over a stone that is shorter than so many hundredths of its own length, as it passes a friend; it does not lie down over it. 0 = round every rock. rule: m7-space-battle §6.2</summary>

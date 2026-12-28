@@ -115,10 +115,10 @@ internal sealed partial class Planner
     private static List<Circle> RoundHull(Search s, SpaceClass c, in Motion at)
     {
         var rooms = new List<Circle>(s.Rooms);
-        long wide = (c.WidthMm + s.Q.Class.WidthMm) / 2 + BesideMm / 2;
+        long wide = (c.BoxWidthMm + s.Q.Class.BoxWidthMm) / 2 + BesideMm / 2;
         for (int part = -1; part <= 1; part++)
         {
-            var round = new Circle(at.Xmm + SpaceMath.Scale(part * c.LengthMm / 3, SpaceMath.Sin(at.H)), at.Ymm + SpaceMath.Scale(part * c.LengthMm / 3, SpaceMath.Cos(at.H)), wide);
+            var round = new Circle(at.Xmm + SpaceMath.Scale(part * c.BoxLengthMm / 3, SpaceMath.Sin(at.H)), at.Ymm + SpaceMath.Scale(part * c.BoxLengthMm / 3, SpaceMath.Cos(at.H)), wide);
             if (SpaceMath.Length(round.X - s.Q.From.Xmm, round.Y - s.Q.From.Ymm) > wide) rooms.Add(round);
         }
         return rooms;
@@ -608,7 +608,7 @@ internal sealed partial class Planner
         return new Route(keep.Select(i => r.X[i]).ToArray(), keep.Select(i => r.Y[i]).ToArray(), keep.Select(i => r.Hard[i]).ToArray());
     }
 
-    private static long Easy(long r) => r * EasyPercent / 100 + EasyMm;
+    internal static long Easy(long r) => r * EasyPercent / 100 + EasyMm;
 
     /// <summary>The rooms with some more room, but never more than there is at the start and at the goal.</summary>
     private static List<Circle> Easy(List<Circle> rooms, long x, long y, List<(long X, long Y)> goal, int share = 100) =>
@@ -1032,7 +1032,7 @@ internal sealed partial class Planner
         return best;
     }
 
-    private const long ComesFromMm = 200_000; // over so short a way a ship does not turn its nose: it slides there
+    internal const long ComesFromMm = 200_000; // over so short a way a ship does not turn its nose: it slides there
     private const long LineSpareMm = 100;     // so far outside the shut room a place is looked for, for the rounding
 
     private static bool Free(long x, long y, List<Circle> rooms, long field)
