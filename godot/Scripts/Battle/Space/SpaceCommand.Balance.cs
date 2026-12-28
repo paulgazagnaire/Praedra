@@ -25,7 +25,7 @@ public partial class SpaceCommand
     string[] UnderClock()
     {
         bool stands = _host.Paused && !Over; if (!stands) _stopFor = ""; _waitsFor = !stands ? "" : _stopFor + (_begun ? AsksRest ? "" /* it stands at the button */ : "Space goes on" : CanPlace ? "Place your ships. Space starts" : "Space starts");
-        return [.. (_takesSays = AsksHome() is { Length: > 0 } home ? home : RetreatTakes() is { Length: > 0 } takes ? takes : PlaceHelps() is { Length: > 0 } helps ? helps : BombHelps()) == "" ? (string[])[_waitsFor] : [_stopFor.Trim(), _takesSays, _waitsFor[_stopFor.Length..]], KeepsUs(), .. KeepsThem().Split('\n')];
+        return [.. (_takesSays = AsksHome() is { Length: > 0 } home ? home : RetreatTakes() is { Length: > 0 } takes ? takes : PlaceHelps() is { Length: > 0 } helps ? helps : BombHelps()) == "" ? (BreakerSaid = !stands ? "" : BreakerSays()) == "" ? (string[])[_waitsFor] : [_stopFor + BreakerSaid, _waitsFor[_stopFor.Length..]] : [_stopFor.Trim(), _takesSays, _waitsFor[_stopFor.Length..]], KeepsUs(), .. KeepsThem().Split('\n')];
     }
     /// <summary>How far down those lines will reach, before they are written: a picture is chosen in the moment in which the battle stops, and the words come after it. No Way Out: the Homeward for which it had stopped lay with its name under these very words (the critic of 27 December).</summary>
     float ClockFoot() => 46 + High1 * UnderClock().Count(l => l != "") + (HotSays != "" || TaskSays != "" ? High1 : 0) + (CanFollow ? FollowHigh + 6 : 0) + LetGoHigh;

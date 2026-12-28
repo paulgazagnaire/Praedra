@@ -127,7 +127,7 @@ public partial class SpaceCommand
             case MouseButton.Left when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" or "follow" or "letgo" or "still" } top: if (top.Name == "help") ToggleControls(); else if (top.Name == "letgo") { if (!JustThere) LetThemGo(); } else if (top.Name == "still") ShowStill(); else if (top.Name == "follow") FollowAgain(); else TogglePause(); return;
             case MouseButton.Left or MouseButton.Right when b.Pressed && JustLeft(b.Position): return;
             case MouseButton.Left when b.Pressed && _wire.At(b.Position) is { Name: "fire" }: Wake(); return;
-            case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: Did("edge"); Sends(); _eye.Go(look: Known(far)); return; // a ship outside the picture, or a line of news
+            case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: Did("edge"); Sends(); _eye.Go(look: Leads(far)); return; // a ship outside the picture, or a line of news
             case MouseButton.Left when b.Pressed: if (_wreck < 0) _eye.Rest(); _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); _gripOff = _grip == Grip.Ship ? _s.Ships[_gripShip].Flight.Place(_clock) with { Y = 0 } - Ground(b.Position) : _grip == Grip.End && End(_gripShip) is { } end ? end.At - Ground(b.Position) : default; return; // it does not jump to the pointer
             case MouseButton.Left when _left: _left = false; Let(b); _grip = Grip.None; return;
             case MouseButton.Right when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" or "follow" or "letgo" or "still" }: return; // no place on the field is meant: it sent his Mandate there, out from behind the button
