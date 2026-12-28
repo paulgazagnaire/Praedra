@@ -10,7 +10,6 @@ public sealed partial class ComputerAdmiral
     private const int StrongPercent = 150, StillStrongPercent = 120; // of what it knows of the enemy: with so much it goes straight in. rule: m7-space-battle §30.4 (board order 130)
     private const long EdgeSpareMm = 300_000;     // and so far from the edge of the field
     private const long DoneMm = 500_000;          // a ship this near to its place may get another order
-    private const int AsideTicks = 400;           // so long at the most a big ship is on its way to a place beside the fight, for some places it never reaches. DEFAULT
     private const int BearsPercent = 25;          // with so much of its shield a big ship steps aside only to where its guns still reach the enemy that all are at
     private const int SayPercent = 40;            // a side with so much less left than the other takes another plan
 
@@ -53,7 +52,7 @@ public sealed partial class ComputerAdmiral
         else if (Strong() || OneTarget)
         {
             if (_p.Foe(_at) is not { } at || !at.Seen && tick - at.SeenAt > LostTicks || at.Class.Small && _p.Foes.Exists(f => f.Seen && !f.Class.Small)) _at = -1; // a small one is only for as long as no big one is there
-            if (!_strong && _at >= 0 && tick - _choseAt >= KeepTicks && _p.Foes.Exists(f => f.Seen && !f.Class.Small && !_judged.Contains(f.Id))) return Choose(); // a big one that was not there when they chose: look again, but once when several come in one after the other
+            if (!_strong && _at >= 0 && tick - _choseAt >= KeepTicks && _p.Foes.Exists(f => f.Seen && !f.Class.Small && !_judged.Contains(f.Id))) return Choose(); // a big one that was not there when they chose: look again, but not twice in ten seconds when they come in one after the other
             if (_at < 0 && _p.Foes.Exists(f => f.Seen)) return Choose();
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
         }
@@ -88,10 +87,9 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private bool OneTarget => _d.OneTarget && !Beginner && _p.Big.Count > 1;
 
-    /// <summary>It is on its way to a place beside the fight that the table chose for it. It is called back when it is there and not half way, for big ships that are told something new all the time only turn; but after `AsideTicks` at the latest. rule: m7-space-battle §30.4 (All at one)</summary>
-    private bool StepsAside(ShipView s) => !_strong && !Dry && s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) > DoneMm && (Beside(s) ? _p.Tick - _besideAt[s.Id].Since < AsideTicks : Bound(s));
-    private bool Beside(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } o && _besideAt.TryGetValue(s.Id, out var to) && (to.X, to.Y) == o.Points[^1];
-    private readonly SortedDictionary<int, (long X, long Y, int Since)> _besideAt = new(); // by big ship: where the table sent it last, and when. Its way into the line, from before the fight, is no stepping aside
+    /// <summary>It is on its way to a place beside the fight that the table chose for it. It is called back when it is there and not half way, for big ships that are told something new all the time only turn. Two limits on how long it may stay there were counted and dropped: 61.5 and 62.5 of 100 against 65 without. rule: m7-space-battle §30.4 (All at one)</summary>
+    private bool StepsAside(ShipView s) => !_strong && !Dry && s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) > DoneMm && (Bound(s) || _besideAt.TryGetValue(s.Id, out var to) && to == o.Points[^1]);
+    private readonly SortedDictionary<int, (long X, long Y)> _besideAt = new(); // by big ship: where the table sent it last. Its way into the line, from before the fight, is no stepping aside: from there it is called at once
 
     /// <summary>The one enemy that is the best for all big ships together.</summary>
     private IEnumerable<bool> Choose()
@@ -247,7 +245,7 @@ public sealed partial class ComputerAdmiral
         long now = _table!.Play(jobs, _d.AheadS), best = idle ? long.MinValue : now + (ship.Order == null || Lies(ship) ? 0 : Margin);
         SpaceOrder? pick = null;
         if (vain) _vain[id] = _p.Tick;
-        bool noRest = NoRest(ship) || OneTarget && Beside(ship); // from a place beside the fight it goes back to the fight, not on to the next place: one was away for 201 s like that
+        bool noRest = NoRest(ship);
         yield return true;
         if (Hurt(ship))
         {
@@ -272,7 +270,7 @@ public sealed partial class ComputerAdmiral
         }
         if (_p.Mine(id) is not { } s || Bound(s)) yield break;
         if (pick == null || pick.Kind == SpaceOrderKind.Attack && _p.Foe(pick.Target) is not { Seen: true } || pick.Kind == SpaceOrderKind.Escort && _p.Mine(pick.Target) == null) yield break;
-        if (pick.Kind == SpaceOrderKind.Move) _besideAt[id] = (pick.Points[^1].X, pick.Points[^1].Y, _p.Tick);
+        if (pick.Kind == SpaceOrderKind.Move) _besideAt[id] = pick.Points[^1];
         Give(pick);
     }
 
