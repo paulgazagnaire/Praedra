@@ -36,7 +36,7 @@ public static class ShellOdds
     {
         long sin = Math.Abs(SpaceMath.Sin(line.Off)), cos = Math.Abs(SpaceMath.Cos(line.Off));
         long half = (SpaceMath.Scale(target.BoxLengthMm, sin) + SpaceMath.Scale(target.BoxWidthMm, cos)) / 2, spots = SpaceMath.Scale(target.BoxLengthMm * (long)SpaceBattle.AimsWithin / 1000, sin);
-        long far = Math.Max(0, line.GapMm) + (SpaceMath.Scale(target.BoxLengthMm, cos) + SpaceMath.Scale(target.BoxWidthMm, sin)) / 2;
+        long far = Math.Max(0, line.GapMm) + (SpaceMath.Scale(target.LengthMm, cos) + SpaceMath.Scale(target.WidthMm, sin)) / 2; // to its middle: distances between hulls are reckoned with the hull of the class (§6.1), only what is struck is the drawn one
         long angle = Math.Max(1, far * (gun == GunKind.Pulse ? p.PulseAimErrorMilliDegrees : p.AimErrorMilliDegrees) / 1000 * RadPerMilliDegree / 1_000_000);
         long lead = (gun == GunKind.Pulse ? line.AcrossMmS * p.PulseSwingTicks / 10 : p.ShellSpeedMps > 0 ? line.AcrossMmS * (far / p.ShellSpeedMps) / 1000 : 0) * p.LeadErrorPercent / 100;
         long sum = 0;

@@ -273,7 +273,7 @@ public class SpaceShellsTests
         Assert.True(holds ? rock == 0 : rock > 0, $"{rock} turns in the rock");
     }
 
-    // m7-space-battle T615b: a gunner who aims a little wrong does not fire at the rock beside his aim either: he aims again. A Rake lies still just past the edge of a rock, and the turrets aim as badly as they usually do
+    // m7-space-battle T615b: a gunner who aims a little wrong does not fire at the rock beside his aim either: he aims again. A Rake lies still just past the edge of a rock as the turrets see it (they stand where they are drawn, order 217), and the turrets aim as badly as they usually do
     [Theory]
     [InlineData(false)] [InlineData(true)]
     public void NoTurretFiresAtTheWallBesideItsAim(bool holds)
@@ -283,7 +283,7 @@ public class SpaceShellsTests
         int fired = 0, rock = 0;
         for (ulong start = 1; start <= 4; start++)
         {
-            var b = Fight(data, start, scene, At("Mandate", 0, 0, 0), At("Rake", 620, 2700, 0));
+            var b = Fight(data, start, scene, At("Mandate", 0, 0, 0), At("Rake", 570, 2700, 0));
             var at = b.Ships.Select(s => s.M).ToArray();
             var turns = new HashSet<int>();
             for (int k = 0; k < 600; k++)
