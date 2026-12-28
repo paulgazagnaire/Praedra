@@ -14,14 +14,14 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
     private static SpaceScene Even(ulong n) => SpaceScene.Of(SpaceGround.Load(Design, n % 2 == 0 ? "shallows" : "night"), SpaceFleet.Parse("Decree+Decree II+Statute+Warrant*2+Writ"), SpaceFleet.Parse("Rake*2+Grudge+Hauler+Wasp*3"), -1, n, Real);
 
     /// <summary>What the big ships of the computer do in the fight, once a second: how often two or more of them attack, how often all of those the same one, how often one flies to a place, and how often one that came back from there went for the enemy that the others were at.</summary>
-    private static (int Two, int Same, int Aside, int Back, int BackToSame, int Fire, int AllFire) Watch(AdmiralGrade grade, bool one)
+    private static (int Two, int Same, int Aside, int Back, int BackToSame, int Fire, int AllFire, int LongestAside) Watch(AdmiralGrade grade, bool one)
     {
-        int two = 0, same = 0, aside = 0, back = 0, backToSame = 0, fire = 0, allFire = 0;
+        int two = 0, same = 0, aside = 0, back = 0, backToSame = 0, fire = 0, allFire = 0, longest = 0; object door = new();
         Parallel.For(1, 5, k =>
         {
             ulong n = (ulong)(k + 1) / 2; int seat = k % 2;
             var b = SB.Create(Even(n), Real, n, false, true); var head = new ComputerAdmiral(seat, Real.Admirals[(int)grade] with { OneTarget = one }, n); var plain = new SimpleEnemy(1 - seat);
-            bool met = false; var was = new SortedDictionary<int, bool>(); var shots = new List<TurnFired>();
+            bool met = false; var was = new SortedDictionary<int, bool>(); var shots = new List<TurnFired>(); var since = new SortedDictionary<int, int>();
             while (b.Result == null && b.Tick < 2400)
             {
                 b.Step();
@@ -42,17 +42,18 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
                 foreach (var s in big)
                 {
                     bool moves = s.CurrentOrder is { Kind: SpaceOrderKind.Move };
-                    if (moves) Interlocked.Increment(ref aside);
+                    if (moves) { Interlocked.Increment(ref aside); since.TryAdd(s.Id, b.Tick); lock (door) longest = Math.Max(longest, (b.Tick - since[s.Id]) / 10); } else since.Remove(s.Id);
                     if (was.GetValueOrDefault(s.Id) && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } o && at.Exists(a => a.Id != s.Id)) { Interlocked.Increment(ref back); if (at.Exists(a => a.Id != s.Id && a.Target == o.Target)) Interlocked.Increment(ref backToSame); }
                     was[s.Id] = moves;
                 }
             }
         });
-        return (two, same, aside, back, backToSame, fire, allFire);
+        return (two, same, aside, back, backToSame, fire, allFire, longest);
     }
 
-    // m7-space-battle T780: the even fleets of T306, two starts, both seats, four minutes, against the simple leader: whenever two or more of its big ships attack, they attack the same enemy, at least 95 of 100 times; without the rule
-    // it was less than 70. They still step aside, and whoever did goes back to the enemy that the others are at
+    // m7-space-battle T780: the even fleets of T306, two starts, both seats, four minutes, against the simple leader: whenever two or more of its big ships attack and none of them leaves, they attack the same enemy, at least 95 of 100
+    // times; without the rule it was less than 70. They still step aside, none for longer than a minute without a break, and whoever did goes back to the enemy that the others are at. It asks about orders: what the guns hit is printed
+    // (all that fire at one enemy: 54 of 100 without the rule, 59 to 62 with it over 96 battles, four battles are too few to ask for that)
     [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
     public void AllAtOneAndEachMayStepAside(AdmiralGrade grade)
     {
@@ -61,6 +62,7 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
         Assert.True(with.Two > 100 && without.Two > 100);
         Assert.True(with.Same * 100 >= with.Two * 95, $"{with}"); Assert.True(without.Same * 100 < without.Two * 70, $"{without}");
         Assert.True(with.Aside * 4 > without.Aside, $"{with.Aside} of {without.Aside}");
+        Assert.True(with.LongestAside <= 60, $"{with.LongestAside} s aside"); // one was away for 201 s, from place to place
         Assert.True(with.Back >= 5 && with.BackToSame * 100 >= with.Back * 90, $"{with}");
     }
 
@@ -69,7 +71,7 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
     [Fact]
     public void WhoCoversAFriendIsNotCalledBack()
     {
-        int covers = 0, calledBack = 0;
+        int covers = 0, elsewhere = 0, calledBack = 0;
         Parallel.For(0, 12, k =>
         {
             ulong n = 1 + (ulong)k / 2; int seat = k % 2;
@@ -83,11 +85,15 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
                 foreach (var (friend, c) in by.ToList()) if (b.Ships[c.Leaver].Gone || b.Ships[c.At].Gone || !view.Ships.Any(s => s.Id == c.At) || b.Ships[friend].CurrentOrder is not { Kind: SpaceOrderKind.Attack }) by.Remove(friend);
                 foreach (var o in orders) if (by.TryGetValue(o.Ship, out var c) && o.Kind == SpaceOrderKind.Attack && o.Target != c.At) { Interlocked.Increment(ref calledBack); by.Remove(o.Ship); }
                 for (int i = 0; i + 1 < orders.Count; i++)
-                    if (orders[i].Kind == SpaceOrderKind.Retreat && !b.Ships[orders[i].Ship].Class.Small && orders[i + 1] is { Kind: SpaceOrderKind.Attack } turned && !b.Ships[turned.Ship].Class.Small) { by[turned.Ship] = (orders[i].Ship, turned.Target); Interlocked.Increment(ref covers); }
+                    if (orders[i].Kind == SpaceOrderKind.Retreat && !b.Ships[orders[i].Ship].Class.Small && orders[i + 1] is { Kind: SpaceOrderKind.Attack } turned && !b.Ships[turned.Ship].Class.Small) 
+                    {
+                        by[turned.Ship] = (orders[i].Ship, turned.Target); Interlocked.Increment(ref covers);
+                        if (b.Ships.Any(s => s.Side == seat && !s.Gone && !s.Class.Small && s.Id != turned.Ship && s.CurrentOrder is { Kind: SpaceOrderKind.Attack } a && a.Target != turned.Target)) Interlocked.Increment(ref elsewhere);
+                    }
                 foreach (var o in orders) b.Submit(o);
             }
         });
-        output.WriteLine($"{covers} friends turned, {calledBack} called back");
-        Assert.True(covers >= 3, $"{covers}"); Assert.Equal(0, calledBack);
+        output.WriteLine($"{covers} friends turned, {elsewhere} of them to another enemy than the others are at, {calledBack} called back");
+        Assert.True(covers >= 3 && elsewhere >= 1, $"{covers}, {elsewhere}"); Assert.Equal(0, calledBack);
     }
 }
