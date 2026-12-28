@@ -147,17 +147,19 @@ public sealed partial class ComputerAdmiral
         {
             // the first corner of this side where none of them turns sharply or is there long before the others; else the first without a sharp turn; else the first with one that is not too sharp; else the other side
             (long Aside, int At)? second = null, third = null;
-            foreach (int m in SidesM.Where(m => !Defends || m <= WaitsAsideM))
-                foreach (int at in TurnsAt)
-                {
-                    _turnsAt = at; long aside = to * m * 1000L;
-                    if (!Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(TurnsInAt(aside), aside + (2 * i - line.Count + 1) * BesideMm / 2)))) continue;
-                    if (Defends) return aside; // it stays there
-                    var corners = Corners(line, aside);
-                    int swing = corners.Max(c => Swing(c.Ship, c.At, c.On));
-                    if (swing <= SwingMost && (Forms || Spread(corners, true) <= Math.Max(SplitTicks, Spread(corners, false)))) return aside;
-                    if (swing <= SwingMost) second ??= (aside, at); else if (swing <= SwingAtWorst) third ??= (aside, at);
-                }
+            var asides = SidesM.Where(m => !Defends || m <= WaitsAsideM).Select(m => to * m * 1000L).ToList();
+            var corners = asides.SelectMany(aside => TurnsAt.Select(at => (Aside: aside, At: at)));
+            if (Forms) corners = asides.Select(aside => (Aside: aside, At: 0)).Concat(corners); // whoever forms up does it where it always does, if there is room and no sharp turn; the Hand's line does not stop there, it rolls on
+            foreach (var (aside, at) in corners)
+            {
+                _turnsAt = at;
+                if (!Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(TurnsInAt(aside), aside + (2 * i - line.Count + 1) * BesideMm / 2)))) continue;
+                if (Defends) return aside; // it stays there
+                var turns = Corners(line, aside);
+                int swing = turns.Max(c => Swing(c.Ship, c.At, c.On));
+                if (Hand && at == 0 && swing <= SwingAtWorst || swing <= SwingMost && (Forms || Spread(turns, true) <= Math.Max(SplitTicks, Spread(turns, false)))) return aside;
+                if (swing <= SwingMost) second ??= (aside, at); else if (swing <= SwingAtWorst) third ??= (aside, at);
+            }
             if ((second ?? third) is { } found) { _turnsAt = found.At; return found.Aside; }
         }
         return 0;
@@ -386,7 +388,7 @@ public sealed partial class ComputerAdmiral
         if (AllAtOnce && _pace.Count == 0) Paces();
         long aside = to < _way && _aside != 0 ? _aside * (_way - to) / Math.Max(1, _way - StandsAt) : 0; // a line that rolls on comes in on a slant
         Line(line, to, aside, _p.Tick - _gotAt > StuckTicks, Towards(to, aside));
-        if (_p.Big.Count > 0) Screen(to < _way ? to : back); // while it stands or rolls the scouts are ahead of its place at once, not of its slowest ship
+        if (_p.Big.Count > 0) Screen(to < _way ? to - StandsAt + FormsAt : back); // while it stands or rolls the scouts are ahead of its place at once, not of its slowest ship; and no further ahead when that place lies further on, beside the way: there they saw one little ship, and it took itself for the stronger one
         if (Goal == null && back > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
     }
 
