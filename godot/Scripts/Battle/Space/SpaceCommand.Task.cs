@@ -81,7 +81,7 @@ public sealed partial class SpaceCommand
     bool Burnt => Duty.Ships.All(Lost);
     (string Text, Color Ink) RaidSays()
     {
-        int left = Raiders; bool enough = left >= Duty.Home; string count = $"{left}% of {(OnGuard || Watching ? "them" : "your fleet")} left, {Duty.Home}% must get home";
+        if (AsksBurnt) return ("", Bright); /* the question above says it */ int left = Raiders; bool enough = left >= Duty.Home; string count = $"{left}% of {(OnGuard || Watching ? "them" : "your fleet")} left, {Duty.Home}% must get home";
         if (!enough) return OnGuard || Watching ? ("They have lost too many: the raid has failed", OnGuard ? Ui.You : Bright) : ("Too few of you are left to go home: now only beating them all wins", Orange);
         if (!Burnt) return Watching ? ("", Bright) : OnGuard ? ($"Keep {Them} alive", Bright) : (left < 100 ? $"Burn {Them}: {count}" : $"Burn {Them}", Bright); return OnGuard || Watching ? ($"{Listed(Duty.Ships)} {(One ? "is" : "are")} lost: {count}", Orange) : ($"{(One ? "It burns" : "They burn")}. Get out: {count}", Amber);
     }

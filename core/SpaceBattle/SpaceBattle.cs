@@ -544,6 +544,7 @@ public sealed partial class SpaceBattle
     private void FightOn(SpaceShip s)
     {
         if (Free(s) && s.Guarded is int bearing && NextFriend(s) is { } next) { Take(s, SpaceOrder.Escort(s.Id, next.Id, bearing), true); return; }
+        if (HasDoneIt(s)) { if (Free(s) && s.Class.Small && NextFriend(s) is { } big) Take(s, SpaceOrder.Escort(s.Id, big.Id, PlaceBeside(s, big)), true); return; }
         int now = s.OwnWill && s.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
         if (!Free(s) && now < 0 && !(s.Returned && s.OwnWill)) return;
         if (now >= 0 && !Seen(s.Side, _ships[now])) return; // the attack itself looks for one that is lost
@@ -569,7 +570,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private bool Turns(SpaceShip s)
     {
-        if (Data.Params.TurnsTicks == 0 || Better(s, out bool ghost) is not { } to || Tick < (ghost ? s.GhostAt : s.BiggerAt)) return false;
+        if (Data.Params.TurnsTicks == 0 || HasDoneIt(s) || Better(s, out bool ghost) is not { } to || Tick < (ghost ? s.GhostAt : s.BiggerAt)) return false;
         if (ghost) s.GhostAt = Tick + Data.Params.TurnsTicks; else s.BiggerAt = Tick + Data.Params.TurnsTicks;
         Take(s, AsBefore(s, to.Id), true, leaves: s.Order!.Target);
         return true;
@@ -668,6 +669,13 @@ public sealed partial class SpaceBattle
 
     /// <summary>It is led by a person, and that one is what his side came to destroy. The computer has its own head for that. rule: m7-space-battle §9 (order 158), §31.7, §31.8</summary>
     private bool CameFor(SpaceShip s, SpaceShip x) => s.Side == Scene.Person && Scene.Task is { } task && task.Side != s.Side && task.Ships.Contains(x.Id);
+
+    /// <summary>
+    /// A raid that a person leads has destroyed what it came for, and enough of it is left to go home: from now on nobody of it looks for another enemy by itself. It stays and shoots at whoever is in reach,
+    /// a small ship goes back beside its big friend, and what comes next is for the person to say. With too few left only beating them all wins, and it fights on. rule: m7-space-battle §9 (order 223), §31.8
+    /// </summary>
+    private bool HasDoneIt(SpaceShip s) => s.Side == Scene.Person && Scene.Task is { Kind: SpaceTaskKind.Raid } task && task.Side != s.Side
+        && task.Ships.All(i => _ships[i].Fate == ShipFate.Destroyed) && task.RaidersLeft(_ships) >= task.Home;
 
     /// <summary>What it came for, when that is in sight and it can hurt it now; of several the nearest. rule: m7-space-battle §9 (order 158)</summary>
     private SpaceShip? Cause(SpaceShip s) => Nearest(s, x => CameFor(s, x) && CanHurt(s, x));
