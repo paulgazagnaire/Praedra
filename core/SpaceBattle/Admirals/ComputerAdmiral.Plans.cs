@@ -670,6 +670,8 @@ public sealed partial class ComputerAdmiral
         }
     }
 
+    private readonly SortedSet<int> _found = new(); // small ships that were shot at where they looked round a corner: nobody sends them there a second time
+
     private void Beside(ShipView s, ShipView friend)
     {
         if (Picture.Drifts(s) || Looks(s) || s.Id == friend.Id || s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == friend.Id) return;
