@@ -11,10 +11,13 @@ public sealed partial class ComputerAdmiral
     private int _bombersAt = -1;             // when one of the enemy's bombers was last seen in the air
     private int _ward = -1, _sideAt;         // the big ship they stay beside, and when they were last told on which side
     private readonly SortedSet<int> _escorts = new();
+    /// <summary>Those that stay beside a big one now, for the checks.</summary>
+    internal IReadOnlyCollection<int> Escorting => _escorts;
 
     /// <summary>
-    /// Bombers strike the big ship whose shield is nearly down, and it has no gun against them. From the first bomber that it sees on one or two small ships with CIWS stay beside that one, on the side the bombers come from, as
-    /// long as bombers are out or a shield of its big ships is down; those that hunt for the task go on hunting. A beginner knows only this: one stays with the ship that rushes ahead.
+    /// Bombers strike the big ship whose shield is nearly down, and it has no gun against them. From the first bomber that it sees on a small ship with CIWS stays beside its dearest big ship, on the side the bombers come from, as
+    /// long as bombers are out or a shield of its big ships is down: the player sees it there and can strike another one. On Hard two of them, and they go over to the one that is struck next. Those that hunt for the task go on
+    /// hunting. A beginner knows only this: one stays with the ship that rushes ahead.
     /// </summary>
     private void Escort()
     {
@@ -36,12 +39,12 @@ public sealed partial class ComputerAdmiral
         bool Fit(ShipView s) => s.Id != ward.Id && s.Class.Small && Ciws(s) > 0 && !Picture.Drifts(s) && !s.Docked && s.Order?.Kind != SpaceOrderKind.Retreat && !_hunters.Contains(s.Id) && !(Cause is { } task && Kept(task, s));
     }
 
-    /// <summary>The big ship that the next torpedoes are for: one without a shield first, then the dearest. It stays the same one until another one needs them more.</summary>
+    /// <summary>The dearest big ship; on Hard the one that the next torpedoes are for: one without a shield first, and the same one until another one needs them more.</summary>
     private ShipView? Ward()
     {
         if (_p.View.Fighters.Any(f => f.Side != _side && f.Motion != null && f.Class.Fighter!.Bomber)) _bombersAt = _p.Tick;
         if (_bombersAt < 0 || _p.Big.Count == 0 || _p.Tick - _bombersAt > EscortTicks && !_p.Big.Exists(Bare)) return null;
-        return _p.Big.Where(s => s.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(s => !Bare(s)).ThenBy(s => s.Id != _ward).ThenByDescending(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault();
+        return _p.Big.Where(s => s.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(s => !(_d.EscortsGo && Bare(s))).ThenBy(s => s.Id != _ward).ThenByDescending(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault();
     }
 
     private static bool Bare(ShipView s) => s.Shield * 100 < SpaceDamage.ShieldCap(s.Class, s.Hull) * BarePercent;
