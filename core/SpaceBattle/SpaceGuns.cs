@@ -12,7 +12,12 @@ public enum GunKind { Heavy, Pulse, Ciws, Cannon, Torpedo }
 public enum GunArc { Bow, Port, Starboard, Stern }
 
 /// <summary>One turret of the model: its place from the ship's middle in millimetres, plus = to the bow and to starboard. rule: m7-space-battle §16.3</summary>
-public sealed record SpaceTurret(string Id, int AlongMm, int AcrossMm, string On);
+public sealed record SpaceTurret(string Id, int AlongMm, int AcrossMm, string On)
+{
+    /// <summary>The same place on the ship as it is drawn (`BoxPercent`): there its shells leave. rule: m7-space-battle §6.1 (order 217)</summary>
+    public int OutAlongMm { get; init; } = AlongMm;
+    public int OutAcrossMm { get; init; } = AcrossMm;
+}
 
 /// <summary>
 /// The guns of one kind on one side. <see cref="Turns"/> lists the shells of each turn, <see cref="Mounts"/> the turrets that take the turns one after
@@ -108,7 +113,10 @@ internal static class SpaceGuns
         var at = new List<SpaceTurret>();
         for (int r = 0; r < turrets.RowCount; r++)
             if (turrets.Get(r, "name").Trim() == name && turrets.Get(r, "kind").Trim() == "turret")
-                at.Add(new SpaceTurret(turrets.Get(r, "id").Trim(), turrets.GetInt(r, "along_m") * 1000, turrets.GetInt(r, "across_m") * 1000, turrets.Get(r, "on").Trim()));
+                at.Add(new SpaceTurret(turrets.Get(r, "id").Trim(), turrets.GetInt(r, "along_m") * 1000, turrets.GetInt(r, "across_m") * 1000, turrets.Get(r, "on").Trim())
+                {
+                    OutAlongMm = turrets.GetInt(r, "along_m") * 10 * p.BoxPercent, OutAcrossMm = turrets.GetInt(r, "across_m") * 10 * p.BoxPercent,
+                });
         var all = new List<SpaceBattery>();
         for (int g = 0; g < guns.RowCount; g++)
         {

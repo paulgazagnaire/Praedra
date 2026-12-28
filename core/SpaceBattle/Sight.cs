@@ -89,6 +89,13 @@ public sealed class Sight
         return (m.Xmm + SpaceMath.Scale(d, SpaceMath.Sin(m.H)), m.Ymm + SpaceMath.Scale(d, SpaceMath.Cos(m.H)));
     }
 
+    /// <summary>The same on the hull as it is drawn: what is aimed at and struck. rule: m7-space-battle §6.1 (order 217)</summary>
+    public static (long X, long Y) OnTarget(SpaceClass c, in Motion m, int along)
+    {
+        long d = (long)c.BoxLengthMm * along / 1000;
+        return (m.Xmm + SpaceMath.Scale(d, SpaceMath.Sin(m.H)), m.Ymm + SpaceMath.Scale(d, SpaceMath.Cos(m.H)));
+    }
+
     /// <summary>Only the two rays on either side of a point decide whether it lies inside: it does when it is on the near side of the line between their ends.</summary>
     private bool Inside(in Eye eye, ReadOnlySpan<int> edges, long x, long y)
     {
