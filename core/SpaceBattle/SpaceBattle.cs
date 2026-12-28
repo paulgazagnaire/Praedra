@@ -460,7 +460,7 @@ public sealed partial class SpaceBattle
             }
         Relieve();
         Look();
-        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
+        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); FindWorst(); }
         Beams();
         Fields();
         Jumps();
