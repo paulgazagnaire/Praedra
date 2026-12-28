@@ -815,7 +815,7 @@ internal sealed partial class Planner
     private const long GasSpareMm = 50_000, GasStepMm = 100_000; // a ship that looks for its target stops so far outside a cloud; it looks for that place in rings so far apart
     private const int GasTurn = 10 * SpaceMath.Degree;           // and in so many directions
 
-    /// <summary>The rooms the ship's middle must stay out of: rocks, and places where other ships lie or will come to lie. rule: m7-space-battle §6.1, §6.2</summary>
+    /// <summary>The rooms the ship's middle must stay out of: rocks, and places where other ships lie or will come to lie, a big enemy as far as its flight can be foreseen. rule: m7-space-battle §6.1, §6.2, §7.5</summary>
     public List<Circle> Rooms(SpaceClass c, IReadOnlyList<Mover> movers, in Motion from, bool spare = true)
     {
         var rooms = new List<Circle>();
@@ -826,7 +826,7 @@ internal sealed partial class Planner
         foreach (var r in _scene.InTheWay(c)) Add(r.X, r.Y, r.R + c.RockRoomMm, spare ? RockSpareMm : 0);
         foreach (var o in movers)
         {
-            if (!o.Settled) continue;
+            if (!o.Settled && !o.WillStand) continue;
             var m = o.Rest;
             long least = _p.PassMm(c, o.Class);
             if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone

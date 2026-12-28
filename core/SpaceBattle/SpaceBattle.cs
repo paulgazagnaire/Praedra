@@ -968,14 +968,18 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// A big enemy who comes towards a big ship comes to fight, not to fly past: it is taken to fly on until it has this ship within its good range, and to stand there. Straight on for half a minute it would be
     /// behind this ship, and whoever attacks it would brake and wait for it where he is. Within that range already, or never on its way there, it is taken to fly on as before. rule: m7-space-battle §7.5 (order 183)
+    /// Whoever is not the target of this ship has the spot where that flight ends shut: the way is bent round it from the beginning, instead of ending in the safe stop in front of him. rule: m7-space-battle §7.5 (T748)
     /// </summary>
     private Mover AsSeenBy(SpaceShip s, SpaceShip x, SpaceOrder o)
     {
-        if (!Data.Params.RealShells || x.Side == s.Side || s.Class.Small || x.Class.Small || x.Caught || x.EnginesOut || x.M.Speed == 0 || !(o.Goes || o.Kind == SpaceOrderKind.Attack && o.Target == x.Id)) return AsSeenBy(s, x);
+        if (!Data.Params.RealShells || x.Side == s.Side || s.Class.Small || x.Class.Small || x.Caught || x.EnginesOut || x.M.Speed == 0 || !(o.Goes || o.Kind == SpaceOrderKind.Attack)) return AsSeenBy(s, x);
+        bool target = o.Kind == SpaceOrderKind.Attack && o.Target == x.Id;
+        if (!target && !o.Goes) return AsSeenBy(s, x).ShutsItsEnd();
         long dx = x.M.X - s.M.X, dy = x.M.Y - s.M.Y, vx = x.M.VX - s.M.VX, vy = x.M.VY - s.M.VY;
         int k = 0;
         while (k < Data.Params.PredictTicks && SpaceMath.Length((dx + vx * k) / 1000, (dy + vy * k) / 1000) > x.Class.GoodRangeMm) k += ComesStep;
-        return k == 0 || k >= Data.Params.PredictTicks ? AsSeenBy(s, x) : Mover.Seen(x.Id, x.Class, x.M, false, k);
+        var seen = k == 0 || k >= Data.Params.PredictTicks ? AsSeenBy(s, x) : Mover.Seen(x.Id, x.Class, x.M, false, k);
+        return target ? seen : seen.ShutsItsEnd();
     }
     private const int ComesStep = 5; // looked at every half second. rule: m7-space-battle §Numbers (in the code)
 
