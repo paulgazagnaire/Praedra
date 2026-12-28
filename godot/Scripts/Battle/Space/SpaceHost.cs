@@ -163,7 +163,7 @@ public sealed class SpaceHost : IDisposable
     bool Ripe() => _ways.All(w => w != null && (!w.Searching || w.Plan is { } p && p.Kind != PlanKind.LastWay)) && (_took < 0 || !_ways.Any(w => w.Searching) || Takes() <= _took * 11 / 10 + 20);
 
     /// <summary>It sets something on the ship and leaves its order alone.</summary>
-    public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field or SpaceOrderKind.Launch or SpaceOrderKind.Recall;
+    public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field or SpaceOrderKind.Launch or SpaceOrderKind.Recall or SpaceOrderKind.LetGo;
 
     Way Of(SpaceOrder o, SpacePreview p, Way before) => Laid(o, p, before) with { InRangeAt = p.InRangeAt, FormsUnder = p.FormsUnder, Holds = p.Holds, Field = p.Field, Showing = p.Showing, Held = p.JumpHeld };
     Way Laid(SpaceOrder o, SpacePreview p, Way before)

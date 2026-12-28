@@ -25,6 +25,7 @@ public class SpaceLetGoTests
         Assert.False(b.View(0).MayLetGo); Assert.True(Refused(b, SpaceOrder.LetGo(1))); Assert.Null(b.Result);
         b.Submit(SpaceOrder.Retreat(4)); Steps(b, 1);
         Assert.True(b.View(0).MayLetGo); Assert.False(b.View(1).MayLetGo); Assert.True(Refused(b, SpaceOrder.LetGo(2))); Assert.Null(b.Result); // who runs cannot let the others go
+        Assert.Null(b.Preview(SpaceOrder.LetGo(1))); // the screen asks for the way of every order that waits for the next tick
         b.Submit(SpaceOrder.LetGo(1)); int at = b.Tick; b.Step();
         Assert.Equal(new SpaceResult(0, SpaceEndReason.Left, at + 1) { LongestSilence = b.Result!.LongestSilence, LetGo = true }, b.Result);
         Assert.All(new[] { 2, 3, 4 }, i => Assert.Equal(ShipFate.GotAway, b.Ships[i].Fate));
