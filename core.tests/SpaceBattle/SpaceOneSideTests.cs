@@ -42,4 +42,27 @@ public class SpaceOneSideTests(ITestOutputHelper output)
         Assert.True(by.Count(m => m == 0) >= 2 && by.Count(m => m <= -300) >= 2 && by.Count(m => m >= 300) >= 2, string.Join(" ", by));
         Assert.Empty(alone);
     }
+
+    // m7-space-battle T707: a hundred numbers of each fight on Normal: it knows three ways to come, or to wait, at least, and takes none of them more often than 60 times. A way is a plan and a side. Before the rule eleven of the sixteen
+    // fights had one way that it took 96 times of 100 and more
+    [Fact]
+    public void NoFightKnowsOneWayOnly()
+    {
+        var wrong = new List<string>(); int fights = 0;
+        foreach (var fight in SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty))
+        {
+            var ways = new SortedDictionary<string, int>(StringComparer.Ordinal); fights++;
+            for (ulong n = 1; n <= 100; n++)
+            {
+                var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
+                var foe = (ComputerAdmiral)SpaceFight.Enemy(scene, side, AdmiralGrade.Normal, n);
+                b.Step(); foe.Think(b.View(side));
+                string way = foe.Way.ToString(); ways[way] = ways.GetValueOrDefault(way) + 1;
+            }
+            string all = $"{fight.Id}: {string.Join(", ", ways.Select(w => $"{w.Key} {w.Value}"))}"; output.WriteLine(all);
+            if (ways.Count < 3 || ways.Values.Max() > 60) wrong.Add(all);
+        }
+        Assert.Equal(16, fights);
+        Assert.Empty(wrong);
+    }
 }

@@ -126,6 +126,9 @@ public sealed partial class ComputerAdmiral
         if (best == AdmiralPlan.Flank) OtherSide();
     }
 
+    /// <summary>The way in that it has taken: the plan, and the side to which they stand or come, -1 port, 0 straight ahead, 1 starboard. For tests and counts.</summary>
+    internal (AdmiralPlan Plan, int Side) Way => (Plan, Plan == AdmiralPlan.Flank ? _round : Math.Sign(_aside));
+
     private int _turnsAt = TurnsAt[0];             // there it turns in, percent of the way
     private long _aside;                           // so far to port (-) or to starboard they come, or wait; 0 = on the straight way
 
@@ -143,7 +146,7 @@ public sealed partial class ComputerAdmiral
                 foreach (int m in SidesM.Where(m => !Defends || m <= WaitsAsideM))
                 {
                     _turnsAt = at;
-                    if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(TurnsIn, to * m * 1000L + (2 * i - line.Count + 1) * BesideMm / 2)))) return to * m * 1000L;
+                    if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(TurnsInAt(to * m * 1000L), to * m * 1000L + (2 * i - line.Count + 1) * BesideMm / 2)))) return to * m * 1000L;
                 }
         return 0;
     }
@@ -171,8 +174,9 @@ public sealed partial class ComputerAdmiral
     /// <summary>On its way in it stands or rolls for a while, so that the fast ones over there come into its line first. rule: m7-space-battle §30.3</summary>
     private bool Forms => !_changed && Goal == null && !_strong && !Prey && !Hunts && !AllAtOnce;
 
-    /// <summary>So far along the way they are when they are furthest to one side: who waits does it there, who forms up too, and who stops nowhere turns in there.</summary>
-    private long TurnsIn => Defends ? _way * HomePercent / 100 : Forms ? FormsAt : Math.Max(FormsAt, _way * _turnsAt / 100);
+    /// <summary>So far along the way they are when they are furthest to one side: who waits does it there, no further from home than on the straight way, who forms up too, and who stops nowhere turns in there.</summary>
+    private long TurnsIn => TurnsInAt(_aside);
+    private long TurnsInAt(long aside) => Defends ? SpaceMath.Root(Math.Max(0, _way * HomePercent / 100 * (_way * HomePercent / 100) - aside * aside)) : Forms ? FormsAt : Math.Max(FormsAt, _way * _turnsAt / 100);
 
     /// <summary>
     /// Where they came out of the Deep, before anybody has been seen: across from where it stands itself. Not in a place whose two starts lie at different distances from the middle (The Ice Ring): there both know the other start from
