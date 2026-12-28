@@ -26,8 +26,8 @@ public sealed partial class SpaceWar
         var (start, speed, since, gone) = s.Way.Value; bool seen = s.From >= 0, pulse = s.Gun == SpaceLog.Gun.Pulse; way = speed.Normalized(); var from = start; muzzle = default; int[] over = [];
         if (seen)
         {
-            var at = _f[s.From].Pose(s.Fired); muzzle = gun.Muzzle(gun.Turn(at.Basis.Transposed() * way)); from = at * muzzle + way.Cross(Vector3.Up) * (pulse ? 0 : gun.Apart * (s.Barrel.Of - (s.Barrel.All - 1) * 0.5f)); var here = at.Origin; float half = (_ships[s.From].Length + _ships[s.From].Width) / 2;
-            over = Enumerable.Range(0, _f.Length).Where(i => i == s.From || i != s.At && _f[i].There(s.Fired) && _f[i].Place(s.Fired).DistanceTo(here) < half + (_ships[i].Length + _ships[i].Width) / 2 && (Inside(i, s.Fired, start, 0) || Across(s.From, i, s.Fired))).ToArray();
+            var at = _f[s.From].Pose(s.Fired); muzzle = gun.Muzzle(gun.Turn(at.Basis.Transposed() * way)); from = at * muzzle + way.Cross(Vector3.Up) * (pulse ? 0 : gun.Apart * (s.Barrel.Of - (s.Barrel.All - 1) * 0.5f)); var here = at.Origin; float half = (Long(s.From) + Wide(s.From)) / 2;
+            over = Enumerable.Range(0, _f.Length).Where(i => i == s.From || i != s.At && _f[i].There(s.Fired) && _f[i].Place(s.Fired).DistanceTo(here) < half + (Long(i) + Wide(i)) / 2 && (Inside(i, s.Fired, start, 0) || Across(s.From, i, s.Fired))).ToArray();
         }
         // it goes for the height of whomever it will strike if they all fly on as they do now: with nobody but the ship it was meant for in mind, one shell in four flew hundreds of metres over or under the hull that burned
         var (first, when) = pulse ? (-1, 0) : First(new Line(start, speed, since, gone, false, over, s.From), since, gone); if (when < since + 0.3f) first = -1; // a hull right before the muzzle: nothing to make up for on so short a way
@@ -46,11 +46,11 @@ public sealed partial class SpaceWar
         if (until <= from) return (-1, until); // the battle is ahead of the picture, and this shell has not left its barrel there yet
         int first = -1; float when = until, fast = Math.Max(1, line.Speed.Length()); var way = line.Speed / fast; for (int i = 0; i < _f.Length; i++)
         {
-            float t = from, wide = (_ships[i].Length + _ships[i].Width) / 2, takes = wide / fast; for (int n = 0; n < 3; n++) t = Math.Clamp(line.Leaves + (_f[i].Flat(t) - line.From).Dot(way) / fast, from, until);
+            float t = from, wide = (Long(i) + Wide(i)) / 2, takes = wide / fast; for (int n = 0; n < 3; n++) t = Math.Clamp(line.Leaves + (_f[i].Flat(t) - line.From).Dot(way) / fast, from, until);
             if (t - takes > when || !Stops(line, i, t) || Flat(_f[i].Flat(t) - line.At(t)) > wide) continue;
             // where it is nearest to the ship: the ship as it lies there, and the way past it as somebody aboard sees it
             var here = _f[i].Flat(t); var back = new Basis(Vector3.Up, Mathf.DegToRad(_f[i].Nose(t))); var at = back * (line.At(t) - here); var goes = back * (line.Speed - (_f[i].Flat(t + 0.1f) - here) / 0.1f); float into = float.NegativeInfinity, outOf = float.PositiveInfinity;
-            foreach (var (p, v, half) in new[] { (at.X, goes.X, _ships[i].Width / 2), (at.Z, goes.Z, _ships[i].Length / 2) }) { float slow = Math.Abs(v) < 0.01f ? 0.01f : v, a = (-half - p) / slow, b = (half - p) / slow; into = Math.Max(into, Math.Min(a, b)); outOf = Math.Min(outOf, Math.Max(a, b)); }
+            foreach (var (p, v, half) in new[] { (at.X, goes.X, Wide(i) / 2), (at.Z, goes.Z, Long(i) / 2) }) { float slow = Math.Abs(v) < 0.01f ? 0.01f : v, a = (-half - p) / slow, b = (half - p) / slow; into = Math.Max(into, Math.Min(a, b)); outOf = Math.Min(outOf, Math.Max(a, b)); }
             if (into < outOf && t + outOf > from && Math.Max(from, t + into) is var strikes && strikes < when) { first = i; when = strikes; }
         }
         return (first, when);
@@ -62,8 +62,12 @@ public sealed partial class SpaceWar
         if (unit < 0) return 0; var foe = _f[unit].Soon(t); if (Craft(unit)) return foe.Origin.Y; var k = _k[unit]; var back = foe.Basis.Inverse(); var into = back * (to - foe.Origin); var d = back * way; return (foe * (k.Meets(into - d * 60, d) ?? k.Strike(Math.Clamp(into.Z, -k.Length * 0.45f, k.Length * 0.45f), -d, true))).Y;
     }
 
+    /// <summary>The box in which the rules strike a unit: as long and as wide as it is drawn. rule: m7-space-battle §6.1 (order 217)</summary>
+    float Long(int i) => _ships[i].Length * _f[i].Scale;
+    float Wide(int i) => _ships[i].Width * _f[i].Scale;
+
     /// <summary>Whether a place of the field lies on a unit, in the box the rules give it.</summary>
-    bool Inside(int i, float t, Vector3 p, float air) { var at = _f[i].Pose(t); var q = at.Basis.Orthonormalized().Transposed() * (p - at.Origin); return Math.Abs(q.X) < _ships[i].Width / 2 + air && Math.Abs(q.Z) < _ships[i].Length / 2 + air; }
+    bool Inside(int i, float t, Vector3 p, float air) { var at = _f[i].Pose(t); var q = at.Basis.Orthonormalized().Transposed() * (p - at.Origin); return Math.Abs(q.X) < Wide(i) / 2 + air && Math.Abs(q.Z) < Long(i) / 2 + air; }
     /// <summary>Whether two ships lie over one another: whether one has a place of its middle line, or a corner, on the other.</summary>
     bool Across(int a, int b, float t)
     {
