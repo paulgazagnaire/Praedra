@@ -110,7 +110,7 @@ public sealed class SpaceHost : IDisposable
         Praedra.Core.SpaceBattle.SpaceScene next; lock (_wake) { next = _next; _next = null; } if (next != null && _b.Tick == 0)
         {
             // the orders that wait keep waiting; their ways are looked for again from the new places
-            _b = SpaceBattle.Create(next, _b.Data, _b.Seed, false, true); (_asked, _shown, _ways) = ([], [], []); for (int i = 0; i < _waits.Count; i++) _waits[i] = (_waits[i].Order, null, null); _tocks.Enqueue(new Tock(_b.View(_sees), [], Ran) { Anew = true }); _b.DrainEvents(_sees);
+            _b = SpaceBattle.Create(next, _b.Data, _b.Seed, false, true); (_asked, _shown, _ways) = ([], [], []); _home.Clear(); _homeAt.Clear(); for (int i = 0; i < _waits.Count; i++) _waits[i] = (_waits[i].Order, null, null); _tocks.Enqueue(new Tock(_b.View(_sees), [], Ran) { Anew = true }); _b.DrainEvents(_sees);
         }
         bool took = false; while (_orders.TryDequeue(out var o))
         {
@@ -125,7 +125,22 @@ public sealed class SpaceHost : IDisposable
             if (_b.Result != null) (Mistake, GoodMove) = (_b.MistakeOf(_side), _b.GoodMoveOf(_side)); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Often == 0 || _b.Result != null) Keep();
         }
         else if (step) lock (_wake) _due = double.PositiveInfinity;
-        double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);
+        double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); LookHome(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);
+    }
+
+    /// <summary>Whoever is to be brought home and has not been sent off yet: the screen asks when each of them would be gone if it were sent off now.</summary>
+    public int[] ToBringHome { get => Volatile.Read(ref _toBring); set => Volatile.Write(ref _toBring, value); }
+    int[] _toBring = []; readonly Dictionary<int, (int Tick, SpacePreview Shown)> _home = new(); readonly System.Collections.Concurrent.ConcurrentDictionary<int, int> _homeAt = new(); const int HomeAgain = 10; // ticks: looked up once a second
+    /// <summary>The tick in which it would be gone, by the way it would really fly, round every rock; -1: not looked up yet, and then the guess straight to the edge has to do. rule: m7-space-battle §17.3, §19.4</summary>
+    public int GoneAt(int ship) => _homeAt.TryGetValue(ship, out int at) ? at : -1;
+    /// <summary>The same way that the pointer over Retreat would show: it hits the jump to the second, where the guess straight to the edge was 7 to 29 s short in the middle of the field (the critic, order 223).</summary>
+    void LookHome()
+    {
+        if (_b.Result != null) return; foreach (int i in ToBringHome)
+        {
+            bool had = _home.TryGetValue(i, out var last); if (had && _b.Tick - last.Tick < HomeAgain && last.Shown is not { Searching: true }) continue;
+            var p = _b.Preview(SpaceOrder.Retreat(i), had ? last.Shown : null); _home[i] = (_b.Tick, p); if (p == null) _homeAt.TryRemove(i, out _); else if (p.LeavesAt >= 0) _homeAt[i] = p.LeavesAt;
+        }
     }
 
     /// <summary>The ways of the orders that wait for the next tick. True: there is more to look for.</summary>

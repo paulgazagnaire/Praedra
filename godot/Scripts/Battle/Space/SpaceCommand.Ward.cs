@@ -20,7 +20,7 @@ public partial class SpaceCommand
     float GoneAt(int ship)
     {
         if (Retreats(ship)) return Goes(ship) is { } goes ? _clock + goes.Seconds : float.NaN; if (_goneAt.TryGetValue(ship, out var known) && _view.Tick - known.Tick < LooksAgain) return known.At;
-        int takes = Rules.WayOut.Takes(_view, ship); float at = takes < 0 ? float.NaN : _view.Tick * SpaceLog.Tenth + takes; _goneAt[ship] = (_view.Tick, at); return at;
+        int takes = Rules.WayOut.Takes(_view, ship), laid = _host.GoneAt(ship); float at = takes < 0 ? float.NaN : laid >= 0 ? laid * SpaceLog.Tenth : _view.Tick * SpaceLog.Tenth + takes; _goneAt[ship] = (_view.Tick, at); return at;
     }
     /// <summary>The first moment at which anybody the fight is about can be gone: the drive is ready, and its count is over.</summary>
     float FirstJump => Duty.Ready * SpaceLog.Tenth + CountsFor;
@@ -30,9 +30,11 @@ public partial class SpaceCommand
     {
         int[] left = [.. Duty.Ships.Where(i => _view.Ship(i) != null)], can = [.. left.Where(i => _view.Ship(i).CannotLeave == null)]; if (left.Length == 0) return ("", Bright);
         if (can.Length == 0) return ($"{who} cannot jump: {(left.All(i => _view.Ship(i).CannotLeave == "jump") ? $"{(One ? "its jump drive is" : "their jump drives are")} broken" : $"{(One ? "its" : "their")} engines are dead")}", Orange);
-        int[] stay = [.. can.Where(i => !Retreats(i))]; float at = can.Select(GoneAt).Aggregate(0f, (a, b) => float.IsNaN(b) || float.IsNaN(a) ? float.NaN : Math.Max(a, b)); // the last one of a convoy
-        if (float.IsNaN(at)) return (stay.Length == 0 ? $"{who} is on its way out" : $"{who} can jump: choose {(One ? "it" : "them")} and press R", stay.Length == 0 ? Bright : Amber); string takes = Clocked(Math.Max(0, at - _clock));
-        return stay.Length == 0 ? ($"{who} jumps in {takes}", Bright) : at - FirstJump < 0.5f ? ($"{who} can jump in {takes}", Bright) : ($"{who} can jump in {takes}: choose {(One ? "it" : "them")} and press R", Amber);
+        int[] stay = [.. can.Where(i => !Retreats(i))]; _host.ToBringHome = stay; float at = can.Select(GoneAt).Aggregate(0f, (a, b) => float.IsNaN(b) || float.IsNaN(a) ? float.NaN : Math.Max(a, b)); // the last one of a convoy
+        string send = $"Choose {(stay.Length == Duty.Ships.Length && !One ? "the convoy" : string.Join(" and ", stay.Select(i => $"your {Which(i)}")))} and press R"; // who is still to be sent, and nobody who is gone or on the way
+        if (float.IsNaN(at)) return (stay.Length == 0 ? $"{who} is on its way out" : send, stay.Length == 0 ? Bright : Amber); string takes = Clocked(Math.Max(0, at - _clock));
+        // "can jump in 0:55" stood there and did not run down: who believes a clock waits for its end, and this one has none before he presses R. So here it is no clock but what the key brings (the critic, order 223)
+        return stay.Length == 0 ? ($"{who} jumps in {takes}", Bright) : at - FirstJump < 0.5f ? ($"{who} can jump in {takes}", Bright) : ($"{send}: gone {takes} later", Amber);
     }
     /// <summary>For the checks: in so many seconds this ship can be gone.</summary>
     public float GoneIn(int ship) => GoneAt(ship) - _clock;
@@ -61,7 +63,7 @@ public partial class SpaceCommand
     /// </summary>
     void StopForWard()
     {
-        if (Duty == null || !OnGuard || Watching || Over || Opening || !_ready || _host.Paused || _atWard.Count == 0) return; int ship = _atWard[^1].Ship; if (_view.Ship(ship) == null) return;
+        if (Duty == null || !OnGuard || Watching || Over || Opening || !_ready || _host.Paused || _atWard.Count == 0) return; int ship = _atWard.Where(h => _view.Tick - h.Tick <= WardLasts && _view.Ship(h.Ship) != null).GroupBy(h => h.Ship).OrderByDescending(g => g.Sum(h => h.Harm)).ThenBy(g => g.Key).Select(g => g.Key).DefaultIfEmpty(-1).First(); if (ship < 0) return; // of a convoy the one that is hurt most: the last dot of a CIWS stream on the other one hid it
         if (OnWard(ship, true) is not { Length: > 0 } by) { if (!_wardTold && !_wardAsked && OnWard(ship, false) is { Length: > 0 } white) { _wardTold = true; Put(ship, WardHit(ship, white) + (_view.Ship(ship).Shield > 0 && _atWard.All(h => h.Gun == Rules.GunKind.Ciws) ? ": only CIWS, its shield holds." : ": no harm done yet."), true); } return; }
         if (_wardAsked || !StopsAtContact || !_stopsSight || _left || _right || MenuUp || HalfOrder && _real - _halfAt < 3 || _meets >= 0 || _clock - _sightStop < NotJustNow || _dyingStops > 0 && _clock - _dyingAt < NotJustNow) return; // it has only just stopped, or a hand is in the middle of an order: as long as they go on shooting it comes a moment later
         _wardAsked = true; _sightStop = _clock; _stoppedAt = _real; _host.Paused = true; _stopFor = _wardWords = WardHit(ship, by) + ". "; int[] seen = [.. by.Where(b => b >= 0 && _view.Ship(b) != null)]; foreach (int b in seen) _closing[b] = -1; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f;
