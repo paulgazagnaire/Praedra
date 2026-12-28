@@ -368,6 +368,33 @@ public class SpaceArmourTests
         Assert.True(writ * 100 >= all * writAtLeast && wasp * 100 <= all * waspAtMost, $"the Writ is behind the Mandate {writ * 100 / all}% of the time, the Wasp {wasp * 100 / all}%");
     }
 
+    // m7-space-battle T747: the same as T111 over 300 other starts. Twenty of these fights swing by ten in a hundred with every change of the flying, three hundred by two
+    [Theory, Trait("Category", "Play")]
+    [InlineData("idle", 75, 10)]
+    [InlineData("attack", 75, 20)]
+    [InlineData("move", 50, 100)]
+    public void TheEscortGuardsTheSternOverManyStarts(string doing, int writAtLeast, int waspAtMost)
+    {
+        int all = 0, writ = 0, wasp = 0;
+        Parallel.For(0, 300, i =>
+        {
+            var b = Fight(Harmless, (ulong)i + 2, Open, At("Mandate", 0, 0, 0), At("Wasp", -3000 + i * 617 % 6000, 3800 + i * 271 % 900, 180), At("Writ", 0, 1500, 0));
+            b.Step();
+            b.Submit(SpaceOrder.Attack(1, 0)); b.Submit(SpaceOrder.Escort(2, 0, 180 * Deg));
+            if (doing == "attack") b.Submit(SpaceOrder.Attack(0, 1));
+            if (doing == "move") b.Submit(SpaceOrder.Move(0, (0, 3500 * M), (3500 * M, 0), (0, -3500 * M), (-3500 * M, 0)));
+            for (int t = 0; t < 2400; t++)
+            {
+                b.Step();
+                if (t < 400) continue; // on their way there
+                Interlocked.Increment(ref all);
+                if (SB.Behind(b.Ships[0].M, b.Ships[2].M)) Interlocked.Increment(ref writ);
+                if (SB.Behind(b.Ships[0].M, b.Ships[1].M)) Interlocked.Increment(ref wasp);
+            }
+        });
+        Assert.True(writ * 100 >= all * writAtLeast && wasp * 100 <= all * waspAtMost, $"the Writ is behind the Mandate {writ * 100 / all}% of the time, the Wasp {wasp * 100 / all}%");
+    }
+
     // m7-space-battle T112: the Wasp of the simple enemy stays with the Rake while the shields are up. Then a thin hull comes first, then the engines of the Mandate; when they are gone it goes on until a better prey turns up
     [Fact]
     public void TheSimpleEnemyPicksWhatItCanBreak()
