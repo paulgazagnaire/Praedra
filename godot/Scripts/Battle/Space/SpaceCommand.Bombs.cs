@@ -92,11 +92,11 @@ public partial class SpaceCommand
     static bool Escorts(Rules.ShipView s, int ship) => s.Id != ship && s.Class.Small && HasCiws(s) && s.Order is { Kind: Rules.SpaceOrderKind.Escort } o && o.Target == ship; int _bombersLeft;
     /// <summary>For the list: what this escort does as long as their bombers are about.</summary>
     bool StopsPairs(Rules.ShipView s, int ship) => OnlyGuards && _bombersLeft > 0 && !_view.Data[_log.Ships[ship].Class].Small && Escorts(s, ship);
-    readonly HashSet<int> _escorted = new(); bool _toldBare; int _bareSince = -1; const int BareFor = 10; // big ones that somebody has escorted in this battle; ticks
+    readonly HashSet<int> _escorted = new(); readonly Dictionary<int, float> _escortAt = new(); /* and when somebody did it last */ bool _toldBare; int _bareSince = -1; const int BareFor = 10; // big ones that somebody has escorted in this battle; ticks
     /// <summary>"Nobody escorts your Decree II now: torpedoes get through." The first order for everybody, and the moment in which a big enemy's shield is down, end the escort without a word (the critic of 27 December). Once in a battle, when a carrier with loaded bombers is in sight and he still has a small ship that could.</summary>
     void TellBare(int[] bombers)
     {
-        _bombersLeft = bombers.Length; if (!OnlyGuards) return; var own = Own().ToArray(); var bare = new List<Rules.ShipView>(); foreach (var s in own) if (!s.Class.Small) { if (own.Any(e => Escorts(e, s.Id))) _escorted.Add(s.Id); else if (_escorted.Contains(s.Id) && !Retreats(s.Id)) bare.Add(s); }
+        _bombersLeft = bombers.Length; if (!OnlyGuards) return; var own = Own().ToArray(); var bare = new List<Rules.ShipView>(); foreach (var s in own) if (!s.Class.Small) { if (own.Any(e => Escorts(e, s.Id))) { _escorted.Add(s.Id); _escortAt[s.Id] = _clock; } else if (_escorted.Contains(s.Id) && !Retreats(s.Id)) bare.Add(s); }
         if (_toldBare || bare.Count == 0 || !own.Any(e => e.Class.Small && HasCiws(e) && !Retreats(e.Id)) || !bombers.Any(u => BelongsTo(u) is >= 0 and var c && _view.Ship(c) != null)) { _bareSince = -1; return; }
         if (_bareSince < 0) _bareSince = _view.Tick; if (_view.Tick - _bareSince < BareFor) return; _toldBare = true; int ship = bare.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).First().Id; Put(ship, $"Nobody escorts your {Which(ship)} now: torpedoes get through.", false);
     }
@@ -104,7 +104,7 @@ public partial class SpaceCommand
     bool _toldAlone; const int PairsHome = 2; /// <summary>Once in a battle, as soon as two pairs have struck a big ship that nobody escorts, while he has a small ship that could: whoever does not know the rule finds it out here (the Admiral, 27 December, 21:46). Not when the wave is over: by then the Mandate of the check was gone, and the line never came. Also over a ship that it cost: he has others.</summary>
     void TellAlone()
     {
-        if (_toldAlone || Watching || !OnlyGuards) return; var struck = _log.WingShots.Where(s => s.Gun == SpaceLog.Gun.Torpedo && s.Lands <= _clock && _pairs.Contains(s.N) && Yours(s.At) && !_view.Data[_log.Ships[s.At].Class].Small && s.Shells.Any(q => q.Hit) && _log.PairShots.All(p => p.N != s.N || !p.Down)).GroupBy(s => s.At).Where(g => g.Count() >= PairsHome).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).ToArray();
+        if (_toldAlone || Watching || !OnlyGuards) return; var struck = _log.WingShots.Where(s => s.Gun == SpaceLog.Gun.Torpedo && s.Lands <= _clock && _pairs.Contains(s.N) && Yours(s.At) && !_view.Data[_log.Ships[s.At].Class].Small && s.Shells.Any(q => q.Hit) && _log.PairShots.All(p => p.N != s.N || !p.Down) && !(_escortAt.TryGetValue(s.At, out float last) && s.Lands <= last + 0.3f) /* four Writs escorted that Mandate until it was gone, and with it their order: "nobody escorted it" stood there, and not a word of the forty torpedoes they had shot down */).GroupBy(s => s.At).Where(g => g.Count() >= PairsHome).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).ToArray();
         foreach (int ship in struck)
         {
             if (_view.Ships.Any(s => s.Side == Side && Escorts(s, ship))) continue; var there = _s.Ships[ship].Node.Position; var could = Own().Where(s => s.Class.Small && s.Id != ship && HasCiws(s) && !Retreats(s.Id)).OrderBy(s => Place(s.Motion).DistanceTo(there)).ThenBy(s => s.Id).FirstOrDefault(); if (could == null) continue;
