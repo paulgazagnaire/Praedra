@@ -75,7 +75,8 @@ public sealed partial class SpaceBattle
     private long Nose(GunKind gun, SpaceShip t, long x, long y, long px, long py, long toX, long toY, int judged, long beside)
     {
         var (slipX, slipY) = gun == GunKind.Pulse ? (t.M.VX * Data.Params.PulseSwingTicks / 1000, t.M.VY * Data.Params.PulseSwingTicks / 1000) : (toX - px, toY - py);
-        return SpaceMath.Direction(toX - x + slipX * judged / 100, toY - y + slipY * judged / 100) + beside;
+        var (seen, of) = ShellOdds.Drawn(Data.Params, t.Class);
+        return SpaceMath.Direction(toX - x + slipX * judged / 100 * seen / of, toY - y + slipY * judged / 100 * seen / of) + beside * seen / of;
     }
 
     /// <summary>It can shoot at it, and no friend stands in the way.</summary>
