@@ -106,6 +106,28 @@ public class SpaceStoryTests(ITestOutputHelper output)
         Assert.Equal(2, fired.Where(f => f.Ship == 2 && f.Tick >= s.From && f.Tick <= s.To).Select(f => f.Target).Distinct().Count());
     }
 
+    // m7-space-battle T791 (order 223): two Rakes sent at one Writ go on by themselves when it is gone, each at another Mandate, and one of them is shot down by both. Whom they took was not their player's
+    // choice: the card does not say that his guns went at different ones. When he sends them at the two himself it says so
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WhomTheyTookByThemselves(bool sent)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 3000, 0, 0), At("Writ", 1500, 1200, 0), At("Rake", 600, 2300, 180), At("Rake", 2400, 2300, 180));
+        b.Submit(SpaceOrder.Attack(3, 2)); b.Submit(SpaceOrder.Attack(4, 2));
+        b.Step(); (b.Ships[2].Shield, b.Ships[2].Hull) = (0, 1);
+        for (int k = 0; k < 600 && !b.Ships[2].Gone; k++) b.Step();
+        Assert.True(b.Ships[2].Gone);
+        if (sent) { b.Submit(SpaceOrder.Attack(3, 0)); b.Submit(SpaceOrder.Attack(4, 1)); }
+        b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
+        var at = new SortedSet<int>();
+        for (int k = 0; k < 3000 && !b.Ships[3].Gone && !b.Ships[4].Gone; k++) { b.Step(); b.Ships[3].Shield = 0; foreach (var x in b.Ships.Skip(3)) if (x.Order is { Kind: SpaceOrderKind.Attack } o) { at.Add(o.Target); Assert.Equal(!sent, x.OwnWill); } }
+        Assert.Equal(new[] { 0, 1 }, at.Where(t => t < 2));
+        var s = b.MistakesOf(1).Where(m => m.Kind == StoryKind.Swarmed).ToArray();
+        output.WriteLine($"{b.Tick} at {string.Join(" ", at)}, {b.Ships[3].Fate}\n{string.Join("\n", b.MistakesOf(1))}");
+        Assert.Equal(sent, s.Single().Share > 1);
+    }
+
     // m7-space-battle T633 (order 179): a ship among three that shoot it down goes at one of them until that one is gone, then at the next, and then at the last. That is one at a time: the card does not say
     // that its guns went at different ones, not even when it takes two seconds to tell it who is next, and it goes for the last one by itself meanwhile
     [Theory]
