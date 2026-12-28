@@ -124,12 +124,12 @@ public sealed partial class ComputerAdmiral
         }
         Take(best);
         if (!_d.FromOneSide) return;
-        if (best is AdmiralPlan.Press or AdmiralPlan.StandOff) _aside = OneSide();
+        if (best is AdmiralPlan.Press or AdmiralPlan.StandOff || best == AdmiralPlan.Charge && Defends) _aside = OneSide();
         if (best == AdmiralPlan.Flank) OtherSide();
     }
 
     /// <summary>The way in that it has taken: the plan, and the side to which they stand or come, -1 port, 0 straight ahead, 1 starboard. For tests and counts.</summary>
-    internal (AdmiralPlan Plan, int Side) Way => (Plan, Plan == AdmiralPlan.Flank ? _round : Math.Sign(_aside));
+    internal (AdmiralPlan Plan, int Side) Way => (Plan, Plan == AdmiralPlan.Flank ? _round : _slant ?? Math.Sign(_aside));
 
     private int _turnsAt = TurnsAt[0];             // there it turns in, percent of the way
     private long _aside;                           // so far to port (-) or to starboard they come, or wait; 0 = on the straight way
@@ -283,9 +283,17 @@ public sealed partial class ComputerAdmiral
         if (_off && _stage != Stage.Fight && Contact()) { _stage = Stage.Fight; _foughtAt = v.Tick; } // a scout that comes and goes lures nobody out
         Hurts();
         Slip();
+        if (!_off && _aside != 0 && (v.Tick % StepTicks == 1 || v.Tick <= 1)) LieAside();
         if (_stage != Stage.Fight || v.Tick - _seenAt <= LostTicks) return true;
         Change(AdmiralPlan.Press);
         return false;
+    }
+
+    /// <summary>Who waits for them does it at home, or aside where the number says so, all of them together: whoever comes finds them at another place each time. rule: m7-space-battle §30.13, §30.3 (From one side)</summary>
+    private void LieAside()
+    {
+        Line(_p.Big, TurnsIn, _aside, bows: Towards(TurnsIn, _aside));
+        for (int i = 0; i < _p.Small.Count; i++) Beside(_p.Small[i], _p.Big[i % _p.Big.Count]);
     }
 
     private bool _off; private long _full;         // the charge: they sail; hull and shield of all of them while they still lie at home
