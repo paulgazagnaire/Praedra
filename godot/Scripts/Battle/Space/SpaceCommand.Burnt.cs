@@ -8,18 +8,18 @@ namespace PraedraViewer.Battle.Space;
 // (69-the-big-night/records/two-battles-as-a-stranger.txt). By the rule nobody goes on by itself any more (m7-space-battle §9); here the battle stops once, says what still counts, and asks. The question and its two buttons are those of the lost flagship (SpaceCommand.Flagship.cs).
 public partial class SpaceCommand
 {
-    bool _burntAsked, _burns; float _burntAt = -1; const float SeesIt = 1.5f; // seconds: so long he sees it burn before the battle stops
+    bool _burntAsked, _itBurns; float _burntAt = -1; const float SeesIt = 1.5f; // seconds: so long he sees it burn before the battle stops
     /// <summary>The battle stands because what he came for burns.</summary>
-    public bool AsksBurnt => _burns && _host.Paused; /// <summary>For the check: it has stopped for that.</summary>
+    public bool AsksBurnt => _itBurns && _host.Paused; /// <summary>For the check: it has stopped for that.</summary>
     public bool BurntAsked => _burntAsked;
 
     /// <summary>In every picture of the running battle. True: it has stopped for it now.</summary>
     bool BurnsNow()
     {
-        if (!_host.Paused) _burns = false; if (_burntAsked || Duty == null || DutyIs != Rules.SpaceTaskKind.Raid || OnGuard || !Burnt || Raiders < Duty.Home || !StopsAtContact || !_stopsSight || _host.Paused) return false;
+        if (!_host.Paused) _itBurns = false; if (_burntAsked || Duty == null || DutyIs != Rules.SpaceTaskKind.Raid || OnGuard || !Burnt || Raiders < Duty.Home || !StopsAtContact || !_stopsSight || _host.Paused) return false;
         if (_burntAt < 0) _burntAt = _clock; if (_clock - _burntAt < SeesIt || _left || _right || MenuUp || HalfOrder && _real - _halfAt < 3 || _dyingStops > 0 && _clock - _dyingAt < NotJustNow || _clock - _sightStop < NotJustNow) return false; // a hand is in the middle of an order, or it has only just stopped for something else
         int[] rest = [.. Own().Where(s => CanGo(s.Id) && !Retreats(s.Id)).Select(s => s.Id)]; if (rest.Length == 0) return false; // they are on their way already
-        _burntAsked = _burns = true; _rest1 = rest; _dyingSince = _stoppedAt = _real; _dyingAt = _clock; _host.Paused = true; _stopFor = $"{Listed(Duty.Ships)} {(One ? "burns" : "burn")}. "; _wasChosen ??= [.. _chosen]; _askedFor = rest; AskHome(); Choose(rest); return true;
+        _burntAsked = _itBurns = true; _rest1 = rest; _dyingSince = _stoppedAt = _real; _dyingAt = _clock; _host.Paused = true; _stopFor = $"{Listed(Duty.Ships)} {(One ? "burns" : "burn")}. "; _wasChosen ??= [.. _chosen]; _askedFor = rest; AskHome(); Choose(rest); return true;
     }
 
     /// <summary>What still counts, under the clock.</summary>
