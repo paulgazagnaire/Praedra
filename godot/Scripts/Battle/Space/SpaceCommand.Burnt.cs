@@ -28,9 +28,11 @@ public partial class SpaceCommand
     /// <summary>Both answers. Whether they can still get out is this battle's own forecast; how much of the fleet that would be stands there when it is less than what is left now.</summary>
     string[] HomeOrStay()
     {
-        string stay = _rest1.Length == 1 ? "Stay: it holds here until you give an order." : "Stay: they hold here until you give an order."; if (_homeGets < 0) return ["Everybody home.", stay];
+        int busy = _rest1.Count(IsBusy); bool one = _rest1.Length == 1; string stay = busy == 0 ? $"Stay: {(one ? "it holds" : "they hold")} here until you give an order." : busy == _rest1.Length ? $"Stay: {(one ? "it goes on as it is" : "they go on as they are")}." : "Stay: some go on as they are, the others hold here."; if (_homeGets < 0) return ["Everybody home.", stay];
         int home = HomeShare(); return [$"{(_rest1.Length == 1 ? "Home" : "Everybody home")}: {CanStill()}{(home < Raiders ? $", {home}% of your fleet" : "")}.", stay];
     }
+    /// <summary>It goes somewhere or shoots at somebody, and not at what burns now: "they hold here" stood over six that attacked a Warrant.</summary>
+    bool IsBusy(int ship) => OrderOf(ship) is { Kind: not Rules.SpaceOrderKind.Escort } o && (o.Kind != Rules.SpaceOrderKind.Attack || _view.Ship(o.Target) != null);
     /// <summary>So many percent of the fleet are home when those get out of whom the forecast says so.</summary>
     int HomeShare()
     {
