@@ -32,6 +32,7 @@ uniform float grown = 1.0;              // how many times life it is drawn: 1 fo
 uniform float clear = 0.0;               // how much further its light and its dark plates are pushed apart, around clear_at: small things need it to be seen
 uniform float clear_at = 0.1;
 uniform float edge_shine = 4.4;         // what the edge of a plate sees more of sky and engine light than the plate
+uniform float from_ring = 0.0;          // in the wide shadow of a planet: so much more light from all round, off the ring that lies in the sun
 #ifdef WAR
 uniform vec4 scars[20];                 // where shells tore it open (units, in the ship) and how wide
 uniform vec2 scar_heat[20];             // of a shell's mark: 1 fresh, 0 cold and black. Second number 1: no mark but a great wound (order 141), where a whole patch of plates is gone; below 0: a field of soot (Admiral 2026-12-26: between hurt and dying), and how black
@@ -262,9 +263,9 @@ void fragment() {
 	v_rough = clamp(0.55 + 0.2 * (A.r - 0.5) + 0.2 * (id - 0.5) * plain + 0.25 * seam - 0.1 * scratch, 0.3, 0.95);
 	v_metal = mix(mix(0.42, 0.04, pt), 0.06, ca) * (1.0 - soot); v_rough = mix(v_rough, 0.95, soot) + max(gone * (1.0 - rimlit), dull_here); /* more than 1: a hole, or soot, which takes the light */ float burnt_here = soot * (1.0 - rimlit); // soot does not shine, and what is burnt has no bright edges left
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz);
-	v_shade = shade_at((MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT); // a ship in the shadow of a rock goes dark
+	vec3 where = (MODEL_MATRIX * vec4(v_p * UNIT, 1.0)).xyz / UNIT; v_shade = shade_on_hull(where); // a ship in the shadow of a rock goes dark
 	vec2 open = relief(p * UNIT, n); open.x = shaded(open.x, max(dot(wn, sun_dir), 0.0)); v_shade *= open.x; // on a slope the relief is a stair: where the sun runs along it, every step would throw its own shadow
-	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)); // on a deck in shadow the ship itself hides a good part of the bright gas
+	v_sky = mix(gas_light, sky_light, 0.5 + 0.5 * wn.y) * (1.0 - 0.85 * inside) * open.y * open.y * mix(1.0, 0.5 + 0.5 * open.x, smoothstep(0.3, 0.8, n.y)) * (1.0 + from_ring * (1.0 - planet_leaves(where))); // on a deck in shadow the ship itself hides a good part of the bright gas; in the shadow of a planet the lit ring all round shines on it instead of the sun, or a small ship is one more stone there
 #if defined(WAR) && defined(WRECK)
 	v_shade *= 1.0 - 0.18 * dull; // the sun still falls on it: about half as bright as a ship that lives
 	v_sky *= mix(1.0, wreck_sky, cold); // and what the sun does not reach is grey, not black
