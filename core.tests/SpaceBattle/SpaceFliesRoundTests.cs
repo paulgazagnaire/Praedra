@@ -10,7 +10,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceFliesRoundTests(ITestOutputHelper output)
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    private const int Most = 85; // half way between the count with the rule, 40, and the one without it, 131
+    private const int Most = 90; // half way between the count with the rule, 50, and the one without it, 131
 
     // m7-space-battle T752: Among the Dead, four minutes, one tap for the whole fleet on the nearest big enemy and the next one only when that is dead. So often a big ship on its way round its target, at half its top speed
     // and more, with ten seconds of that way left and no new order, gives it up to creep or to lie somewhere, all of them in twelve starts together

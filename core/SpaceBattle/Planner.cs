@@ -1477,7 +1477,7 @@ internal sealed partial class Planner
     // ---- a ship that can fire stays and turns. rule: m7-space-battle §10.11
 
     private const int SoonTicks = 600;         // what counts is the fire of the next minute, the sooner the more
-    private const int LeavesAtSpeedPercent = 50; // the same for a big ship that is not creeping yet: braking hard to creep costs it more than some shells. rule: m7-space-battle §10.11 (T752)
+    private const int LeavesAtSpeedPercent = 70; // the same for a big ship that is not creeping yet: braking hard to creep costs it more than some shells. rule: m7-space-battle §10.11 (T752)
     private const int LeavesPercent = 85;      // of the fire it would give from where it is: a way round that gives less in that minute is not flown
     private const int SilentTicks = 400;       // nor one on which its guns are silent for longer than this in one go
 
