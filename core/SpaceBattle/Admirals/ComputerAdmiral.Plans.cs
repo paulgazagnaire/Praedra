@@ -23,6 +23,7 @@ public sealed partial class ComputerAdmiral
     private static readonly ImmutableArray<int> SidesM = ImmutableArray.Create(2_500, 2_000, 1_500); // so far to one side they come: the first of these with room for all of them. With 3.5 km whoever leads his ships simply lost two of three battles. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private const int WaitsAsideM = 1_500;         // who waits stands no further aside: they would sail past him and show him their flank. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private static readonly ImmutableArray<int> TurnsAt = ImmutableArray.Create(25, 30, 35, 40, 45); // of the way: there whoever stops nowhere turns in, the first of these with room. DEFAULT. rule: m7-space-battle §30.3 (From one side)
+    private const long UnevenMm = 1_000_000;       // the two starts of a place do not lie across from each other by more than this. DEFAULT
     private const long AboutMm = 700_000;          // so near to its place in that line a ship must have room. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private const int SlantPercent = 35;           // the Hand, when it attacks, does not stand there: it flies out on a slant to so far along the way, and from there straight in. The Collective loses with that. DEFAULT
     private const int FlankLooksPercent = 50;      // its bows point to the straight way there: that is where they come by. DEFAULT
@@ -105,7 +106,7 @@ public sealed partial class ComputerAdmiral
     private void ChoosePlan()
     {
         var from = Picture.Middle(_p.Own.Select(s => s.Motion));
-        var foes = _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : (-from.X, -from.Y);
+        var foes = _p.Foes.Count > 0 ? Picture.Middle(_p.Foes.Select(f => f.M)) : TheirStart(from);
         Aim(from, foes); AimAtGoal(from, foes);
         _round = BetterSide();
         if (AllAtOnce) FindCorner();
@@ -152,6 +153,20 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>So far along the way they are when they are furthest to one side: who waits does it there, who forms up too, and who stops nowhere turns in there.</summary>
     private long TurnsIn => Defends ? _way * HomePercent / 100 : Forms ? FormsAt : Math.Max(FormsAt, _way * _turnsAt / 100);
+
+    /// <summary>
+    /// Where they came out of the Deep, before anybody has been seen: across from where it stands itself. Not in a place whose two starts lie at different distances from the middle (The Ice Ring): there both know the other start from
+    /// the chart. Reckoned across, White Lie's way in was 4 km long instead of 7.5, and led past them. rule: m7-space-battle §30.3
+    /// </summary>
+    private (long X, long Y) TheirStart((long X, long Y) from)
+    {
+        if (_p.View.Scene.Ground is { Sides: { Length: 2 } sides } && SpaceMath.Length(sides[0].X + sides[1].X, sides[0].Y + sides[1].Y) > UnevenMm)
+        {
+            var theirs = SpaceMath.Length(sides[0].X - from.X, sides[0].Y - from.Y) < SpaceMath.Length(sides[1].X - from.X, sides[1].Y - from.Y) ? sides[1] : sides[0];
+            return (theirs.X, theirs.Y);
+        }
+        return (-from.X, -from.Y);
+    }
 
     /// <summary>What speaks for each plan here: the place, both fleets, who came to whom, and the character. rule: m7-space-battle §30.3</summary>
     private List<(AdmiralPlan, int)> Points()
