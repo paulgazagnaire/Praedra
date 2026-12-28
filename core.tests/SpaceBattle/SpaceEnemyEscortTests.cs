@@ -26,15 +26,15 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
     private static int[] Beside(SB b, int ward) => b.Ships.Where(s => s.Class.Name == "Writ" && s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == ward).Select(s => s.Id).ToArray();
 
     // m7-space-battle T785: as soon as it sees bombers, a small ship (two on Hard) is told to escort its dearest big one, and nothing calls it away as long as the bombers are out. When the shield of the other big one falls it stays
-    // where it is on Normal, so the player can strike there; on Hard they go over to that one. Against fighters that carry no torpedoes nobody is told so
-    [Theory, InlineData(AdmiralGrade.Easy, 1), InlineData(AdmiralGrade.Normal, 1), InlineData(AdmiralGrade.Hard, 2)]
+    // where it is on Normal, so the player can strike there; on Hard they go over to that one. Against fighters that carry no torpedoes nobody is told so, and on Easy nobody ever is
+    [Theory, InlineData(AdmiralGrade.Easy, 0), InlineData(AdmiralGrade.Normal, 1), InlineData(AdmiralGrade.Hard, 2)]
     public void TheyStayBesideTheOneTheBombersAreFor(AdmiralGrade grade, int many)
     {
         var b = Field("Ox"); var head = new ComputerAdmiral(0, grade, 3);
         void Steps(int n, Action? each = null) { for (int k = 0; k < n; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); each?.Invoke(); } }
         int dear = b.Ships[0].Class.Worth >= b.Ships[1].Class.Worth ? 0 : 1, other = 1 - dear;
+        if (many == 0) { Steps(300, () => Assert.Empty(head.Escorting)); return; }
         Steps(30); Assert.Equal(many, head.Escorting.Count); Assert.Superset(head.Escorting.ToHashSet(), Beside(b, dear).ToHashSet());
-        if (grade == AdmiralGrade.Easy) { Steps(300, () => Assert.Single(head.Escorting)); return; } // a beginner's stays with the one that rushes ahead, whatever happens
         int then = grade == AdmiralGrade.Hard ? other : dear;
         Steps(600, () => { b.Ships[other].Shield = 0; b.Ships[other].LastHit = b.Tick; if (b.Tick > 60) { Assert.Equal(many, head.Escorting.Count); Assert.Superset(head.Escorting.ToHashSet(), Beside(b, then).ToHashSet()); } });
         // the bombers are in the north: the first of them lies on that side of it, within an eighth of a turn and what the big one has turned since
@@ -42,7 +42,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
         Assert.InRange(Math.Abs(SpaceMath.Delta(SpaceMath.Wrap(b.Ships[then].M.H + (long)guard.Order!.Bearing), to)) / Deg, 0, 90);
     }
 
-    // T770
+    // m7-space-battle T785
     [Fact]
     public void AgainstFightersNobodyIsNeeded()
     {

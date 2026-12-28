@@ -43,7 +43,7 @@ public sealed record AdmiralDials
     public int HandHomePercent { get; init; } = 45;
     public int CollectiveHomePercent { get; init; } = 55;
     public int HomeSpread { get; init; } = 15;
-    /// <summary>So many small ships stay beside a big one and shoot torpedoes down for it. 0 = none. rule: m7-space-battle §30.15</summary>
+    /// <summary>So many small ships stay beside a big one and shoot torpedoes down for it. 0 = none, as on Easy. rule: m7-space-battle §30.15</summary>
     public int Escorts { get; init; } = 2;
     /// <summary>They go over to the big ship whose shield is down, where the next torpedoes strike; else they stay with the dearest one as long as it lives. rule: m7-space-battle §30.15</summary>
     public bool EscortsGo { get; init; } = true;
