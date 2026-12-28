@@ -39,7 +39,7 @@ public partial class SpaceCommand
     }
     string _sightStops = "", _sightOf = ""; // what the stop for an enemy in sight says, and which class it names
     /// <summary>The same under the clock, before the battle starts and when it stops for the first of them: "The Rake is in sight. None of the others can break a shield."</summary>
-    string BreakerSays() => (_begun && (_sightStops == "" || _stopFor != _sightStops)) || LoneBreaker() is not (>= 0 and var one) ? "" : !_begun ? $"Only the {_log.Ships[one].Class} out there can break a shield." : _sightOf == _log.Ships[one].Class ? "None of the others can break a shield." : $"Only the {_log.Ships[one].Class} can break a shield.";
+    string BreakerSays() => (_begun && (_sightStops == "" || _stopFor != _sightStops)) || LoneBreaker() is not (>= 0 and var one) ? "" : !_begun ? $"Only the {_log.Ships[one].Class} out there can break a shield." : _sightOf == _log.Ships[one].Class ? "None of the others can break a shield." : $"Of theirs only the {_log.Ships[one].Class} can break a shield.";
     /// <summary>For the check.</summary>
     public string BreakerSaid { get; private set; } = "";
     /// <summary>What is happening to an enemy at this moment, the gravest first.</summary>
