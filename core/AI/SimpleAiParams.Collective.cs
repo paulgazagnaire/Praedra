@@ -163,8 +163,8 @@ public sealed partial record SimpleAiParams
     /// <summary>
     /// SiegeMusterFinishing (Dev lead 2026-12-28): the muster only while the side is far ahead (<see cref="FinishWhenAheadRatio"/>: five times the
     /// systems it knows the enemy to hold), to end a game that is won. MedE seed 5, Medium mirror: at day 2800 the Hand held Charter alone and had
-    /// no ship left, the Collective 480 systems and 149 ships; at day 3000 its ships flew in 71 fleets, the biggest of ten, and Charter had never changed hands. Off = whenever the
-    /// muster's gate opens (DEFAULT, and Hard).
+    /// no ship left, the Collective 480 systems and 149 ships; at day 3000 its ships flew in 71 fleets, the biggest of ten, and Charter had never changed hands. A pile that can
+    /// relieve the Hearth goes there first. Off = whenever the muster's gate opens (DEFAULT, and Hard).
     /// </summary>
     public bool SiegeMusterFinishing { get; init; }
 

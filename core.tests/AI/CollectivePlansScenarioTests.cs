@@ -490,7 +490,7 @@ public class CollectivePlansScenarioTests
         }
     }
     // ai tuning SiegeMusterFinishing (Dev lead 2026-12-28). The Medium Collective gathers for Charter only once it is far ahead: it holds at least
-    // FinishWhenAheadRatio (5) times the worlds it knows the Hand to hold. The picture is set to exactly that many Hand worlds (on) and to one
+    // FinishWhenAheadRatio (5) times the worlds it knows the Hand to hold. The picture is set to exactly a fifth of its own worlds (on) and to one
     // more (off); with the switch off the gathering does not ask. The size of the gathering and its release window are apart (M1, M3).
     [Fact]
     public void M9_TheMediumCollectiveGathersOnlyOnceItIsFarAhead()
@@ -503,7 +503,11 @@ public class CollectivePlansScenarioTests
             var (gen, _) = WeakestShield(h);
             Look(h, Charter, h.Game.Day - 1, gen, 2);
             var fog = h.Game.State.Fog.Of(Side.Collective).Systems;
-            int held = h.Game.State.SystemOwners.Count(kv => kv.Value == Side.Collective), keep = held / medium.FinishWhenAheadRatio + more;
+            var owners = h.Game.State.SystemOwners; string rally = m.Collective.Rally()!, home = m.Collective.GuardSystem()!;
+            foreach (var spare in owners.Where(kv => kv.Value == Side.Collective && kv.Key != rally && kv.Key != home).Select(kv => kv.Key).Reverse().Take(owners.Values.Count(o => o == Side.Collective) % medium.FinishWhenAheadRatio).ToList())
+                owners.Remove(spare); // its worlds are a whole number of times five, so the edge is met to the world
+            int held = owners.Values.Count(o => o == Side.Collective), keep = held / medium.FinishWhenAheadRatio + more;
+            Assert.Equal(0, held % medium.FinishWhenAheadRatio);
             var known = fog.Where(kv => kv.Value.Owner == Side.Hand && kv.Key != Charter).Select(kv => kv.Key).OrderBy(x => x, StringComparer.Ordinal).ToList();
             Assert.True(keep >= 1 && known.Count >= keep, $"{held} held, {known.Count} known beside Charter: the scenario needs {keep}");
             Assert.Equal(Side.Hand, fog[Charter].Owner);
@@ -511,6 +515,35 @@ public class CollectivePlansScenarioTests
             bool gathers = m.Collective.SiegeMuster(fresh: true) != null;
             _out.WriteLine($"finishing {finishing}: {held} held against {keep} known: {(gathers ? "gathers" : "does not gather")}");
             Assert.Equal(on, gathers);
+        }
+    }
+
+    // ai tuning SiegeMusterFinishing: while the Medium Collective gathers for Charter, far ahead, a fleet at the rally that is too weak to go alone
+    // waits there. With a light Hand ship seen at the Hearth's world it goes there first; with the same ship at another held world it waits on.
+    // Gathering as Hard does (the switch off) it waits in both cases.
+    [Fact]
+    public void M10_TheHearthIsRelievedBeforeTheGathering()
+    {
+        foreach (var (finishing, atHearth, goes) in new[] { (true, true, true), (true, false, false), (false, true, false) })
+        {
+            var (h, m) = Start(AiLevels.For(AiLevel.Medium) with { SiegeMusterPercent = 1, SiegeMusterCycleDays = 0, SiegeMusterFinishing = finishing });
+            var ai = m.Collective; string rally = ai.Rally()!, guard = ai.GuardSystem()!;
+            Assert.NotEqual(rally, guard);
+            Look(h, Charter, h.Game.Day - 1, WeakestShield(h).Class, 2);
+            var fog = h.Game.State.Fog.Of(Side.Collective).Systems;
+            foreach (var k in fog.Where(kv => kv.Value.Owner == Side.Hand && kv.Key != Charter)) k.Value.Owner = null; // far ahead: it knows of Charter alone
+            string light = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Hand && f.Ships.Count > 0).SelectMany(f => f.Ships).Select(id => h.Economy.Find(id)!)
+                .OrderBy(o => h.Fleets.ClassOf(o)!.Hull).ThenBy(o => o.Class, StringComparer.Ordinal).First().Class;
+            var here = h.Game.State.Fleets.Values.Where(f => f.Side == Side.Collective && f.Transit == null && f.At == rally && h.Bombardment.Power(f) > 0).OrderBy(f => f.Id).First();
+            string threatened = atHearth ? guard : h.Game.State.SystemOwners.Where(kv => kv.Value == Side.Collective && kv.Key != rally && kv.Key != guard).Select(kv => kv.Key)
+                .OrderBy(x => x, StringComparer.Ordinal).First(sys => h.Fleets.FindPath(rally, sys, h.Fleets.SpeedOf(here)).Ok && !h.Fleets.FleetsAt(sys).Any(f => f.Side == Side.Collective));
+            var pic = new Praedra.Core.Fog.FleetPicture { Side = Side.Hand }; pic.Ships[light] = 1;
+            fog[threatened].Fleets.Add(pic);
+            ai.PlanDay();
+            Assert.NotNull(ai.SiegeMuster()); // the gathering is on
+            var moves = ai.Submitted.Where(o => o.Kind == "Move" && o.Detail.Contains($" {rally} -> ", StringComparison.Ordinal)).Select(o => o.Detail).ToList();
+            _out.WriteLine($"finishing {finishing}, enemy at {threatened}{(atHearth ? " (the Hearth)" : "")}: {(moves.Count > 0 ? string.Join("; ", moves) : "waits")}");
+            Assert.Equal(goes, moves.Any(d => d.Contains(threatened, StringComparison.Ordinal)));
         }
     }
 

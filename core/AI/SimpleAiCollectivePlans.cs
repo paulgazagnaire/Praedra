@@ -512,6 +512,9 @@ public sealed partial class SimpleAi
     private bool SiegeStrikeBeforeRelief(Pile p, int aboard, string at) =>
         _p.SiegeStrikeFirst && p.Strength >= _p.LaunchStrength && PickRelief(p, at) != CriticalSystem() && SiegeMusterStrikes(p, aboard, at);
 
+    /// <summary>SiegeMusterFinishing: whoever can relieve the side's critical world (the Hearth's) does that first, then the gathering goes on.</summary>
+    private bool HearthBeforeFinishing(Pile p, string at) => _p.SiegeMusterFinishing && PickRelief(p, at) is { } threatened && threatened == CriticalSystem();
+
     /// <summary>SiegeMusterPercent: the shelling power of the side's fleets the muster can call to the rally (a sum: order does not matter).</summary>
     internal long MusterCallablePower(string rally)
     {
