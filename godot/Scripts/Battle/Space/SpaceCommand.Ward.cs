@@ -73,6 +73,6 @@ public partial class SpaceCommand
         var at = _s.Ships[ship].Flight.Place(_clock); var own = Own().Where(s => s.Id != ship).Select(s => s.Id).OrderBy(i => _s.Ships[i].Flight.Place(_clock).DistanceTo(at)).ToArray(); var from = (_eye.Look, _eye.Across); var blocks = Blocks();
         foreach (int n in new[] { own.Length, own.Length / 2, 1, 0 }.Where(n => n <= own.Length).Distinct()) if (Frame([.. Circles([ship, .. by, .. own[..n]])], from, _screen.CameraWidestBig, blocks, LeastRoom) is { } to) return to; return Frame([.. Circles([ship, .. by])], from, _screen.CameraWidestBig, blocks);
     }
-    /// <summary>Its row in the list while they shoot at it and it goes nowhere: nothing stood there but its name (White Lie as a stranger, 1:47).</summary>
-    string WardRow(Rules.ShipView s) => Duty == null || !OnGuard || !IsAbout(s.Id) || Retreats(s.Id) || OnWard(s.Id, false) is not { Length: > 0 } by ? null : by.FirstOrDefault(b => b >= 0, -1) is var who && who < 0 ? "Under fire" : $"Under fire: {_log.Ships[who].Class}{(OnWard(s.Id, true).Length == 0 ? ", no harm" : "")}";
+    /// <summary>Its row in the list while they shoot at it, chosen or not: nothing stood there but its name (White Lie as a stranger, 1:47).</summary>
+    string WardRow(Rules.ShipView s) => Duty == null || !OnGuard || !IsAbout(s.Id) || OnWard(s.Id, false) is not { Length: > 0 } by ? null : by.FirstOrDefault(b => b >= 0, -1) is var who && who < 0 ? "Under fire" : $"Under fire: {_log.Ships[who].Class}{(OnWard(s.Id, true).Length == 0 ? ", no harm" : "")}";
 }
