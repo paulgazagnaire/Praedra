@@ -215,6 +215,9 @@ public sealed record SpaceParams
     public int PulseSwingTicks { get; init; } = 20;
     /// <summary>And one says by how much the gunner misjudges the target's speed, so many of 100 too much or too little at most: whoever lies still is easy to hit, whoever crosses fast is hard. rule: m7-space-battle §12.15</summary>
     public int LeadErrorPercent { get; init; } = 100;
+    /// <summary>The gunner aims at the ship he sees: when it is drawn a third smaller than its class is long, he errs a third less, in the angle and in its speed. So as many shells strike as before the target became the drawn ship, big ships and
+    /// small ones alike. Off: he errs as much as for the hull of the class, and small ships are struck a third less often, big ones as often as before. rule: m7-space-battle §12.15 (order 217)</summary>
+    public bool ErrorByDrawnSize { get; init; } = true;
     /// <summary>And one for each of its shells. rule: m7-space-battle §12.15</summary>
     public int BarrelErrorMilliDegrees { get; init; } = 28;
     /// <summary>The barrels of a turret lie so far apart. rule: m7-space-battle §12.15</summary>
