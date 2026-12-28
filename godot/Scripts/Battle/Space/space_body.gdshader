@@ -211,11 +211,11 @@ void fragment() {
 	{ // black sky above, black ground below, and between them the light along the edge of the world, strongest under the sun; the ripples of the break bend it into streaks, and what one sees aslant mirrors most
 		vec3 eye = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.0)).xyz), back = reflect(-eye, wn); float aslant = 1.0 - max(dot(wn, eye), 0.0), under_sun = 0.5 + 0.5 * dot(normalize(back.xz + 1e-4), normalize(sun_dir.xz)), band = (back.y + 0.06) / (back.y > -0.06 ? 0.24 : 0.09);
 #ifdef STREWN
-		const float line = 0.03; // a chip is all edge
+		const float line = 0.03, shows = 0.0; // a chip is all edge, and nobody steers round it
 #else
-		const float line = 0.22;
+		const float line = 0.13, shows = 0.07;
 #endif
-		v_sky += open * (mirrored * exp(-band * band) * mix(0.16, 1.0, under_sun * under_sun) * (0.06 + 0.94 * aslant * aslant) + sky_light * 0.05 * max(back.y, 0.0)) + mirrored * line * v_kind.g * v_kind.g * (0.25 + 0.75 * clamp(dot(wide_n, sun_dir) + 0.4, 0.0, 1.0)); // and a thin line of light on every edge
+		v_sky += open * (mirrored * (exp(-band * band) * mix(0.16, 1.0, under_sun * under_sun) * (0.06 + 0.94 * aslant * aslant) + shows * aslant * aslant * smoothstep(-0.1, 0.5, wide_n.y)) + sky_light * 0.05 * max(back.y, 0.0)) + mirrored * line * v_kind.g * v_kind.g * (0.25 + 0.75 * clamp(dot(wide_n, sun_dir) + 0.4, 0.0, 1.0)); // and a thin line of light on every edge
 	}
 #endif
 #ifdef SCAR
@@ -280,7 +280,7 @@ void light() {
 		const float broad = 0.10;
 #endif
 #ifdef GLASS
-		c += ray * shine * sun * step(0.0, nl) * (0.006 * pow(nh, 14.0) + 0.75 * pow(nh, 420.0)); // the sun itself, small and hard
+		c += ray * shine * sun * step(0.0, nl) * (0.006 * pow(nh, 14.0) + 0.50 * pow(nh, 420.0)); // the sun itself, small and hard
 #else
 		c += ray * shine * sun * step(0.0, nl) * (broad * pow(nh, 22.0) + 0.30 * pow(nh, 160.0)) * (0.35 + 2.0 * dot(v_albedo, vec3(1.0)));
 		c += v_sky * shine * 1.6 * rim * rim * rim;
