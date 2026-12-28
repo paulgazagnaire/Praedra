@@ -23,7 +23,7 @@ public sealed record SpaceClass
     public required int SwingGain { get; init; }
     public required int LengthMm { get; init; }
     public required int WidthMm { get; init; }
-    /// <summary>The box of the hull as it is drawn: what lies near a ship stays clear of this, turned as it lies; what hits it counts its true hull, <see cref="LengthMm"/>. rule: m7-space-battle §6.1 (order 216)</summary>
+    /// <summary>The box of the hull as it is drawn: what lies near a ship stays clear of this, turned as it lies, and what strikes it strikes this. How far guns reach is still counted from its true hull line, <see cref="LengthMm"/>. rule: m7-space-battle §6.1 (orders 216, 217)</summary>
     public int BoxLengthMm { get; init; }
     public int BoxWidthMm { get; init; }
     /// <summary>The room to a rock where the computer lays out a start: that of the true hull, so that no start has moved. rule: m7-space-battle §20.3</summary>

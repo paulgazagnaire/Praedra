@@ -7,8 +7,8 @@ internal readonly record struct Met(int Unit, int Part, int Along, int Across)
 }
 
 /// <summary>
-/// Every hull that is out as a box, length by width, as it lies in this tick, with the way it came in the tick: what the straight line of a shell strikes, and which own ship stands before a gun.
-/// Filled once a tick, asked for every shell. No draw in it. rule: m7-space-battle §12 (order 162)
+/// Every hull that is out as a box, length by width as it is drawn, as it lies in this tick, with the way it came in the tick: what the straight line of a shell strikes, and which own ship stands before a gun.
+/// Filled once a tick, asked for every shell. No draw in it. rule: m7-space-battle §12 (order 162), §6.1 (order 217)
 /// </summary>
 internal sealed class Boxes(int most)
 {
@@ -36,7 +36,7 @@ internal sealed class Boxes(int most)
             bool burns = u.Burns(tick);
             if (!u.Out && !burns) continue;
             var m = burns ? u.Hulk : u.M;
-            long l = u.Class.LengthMm / 2, w = u.Class.WidthMm / 2;
+            long l = u.Class.BoxLengthMm / 2, w = u.Class.BoxWidthMm / 2;
             _all[_count++] = new Box
             {
                 Unit = u.Id, Side = burns ? Hulk : u.Side, Craft = u.Squadron != null, X = m.Xmm, Y = m.Ymm, MoveX = m.VX / 1000, MoveY = m.VY / 1000, Sin = SpaceMath.Sin(m.H), Cos = SpaceMath.Cos(m.H), HalfLong = l, HalfWide = w, Round = l + w,
