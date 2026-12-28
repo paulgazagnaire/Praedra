@@ -12,10 +12,10 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
     private static readonly SpaceFight[] Led = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
 
     /// <summary>The simple leader against Easy; each order of the beginner before it is given.</summary>
-    private static SB Fight(SpaceFight fight, ulong n, int ticks, Action<SB, SpaceView, SpaceOrder>? order, ISpaceCommander? leads = null)
+    private static SB Fight(SpaceFight fight, ulong n, int ticks, Action<SB, SpaceView, SpaceOrder>? order, ISpaceCommander? leads = null, ISpaceCommander? his = null)
     {
         var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
-        ISpaceCommander mine = leads ?? new SimpleEnemy(fight.Side), foe = SpaceFight.Enemy(scene, side, AdmiralGrade.Easy, n);
+        ISpaceCommander mine = leads ?? new SimpleEnemy(fight.Side), foe = his ?? SpaceFight.Enemy(scene, side, AdmiralGrade.Easy, n);
         while (b.Result == null && b.Tick < ticks)
         {
             b.Step();
@@ -118,26 +118,31 @@ public class SpaceBeginnerTests(ITestOutputHelper output)
         Assert.Equal(Kept(45), SpaceRecord.Of(Kept(45)).Lines());
     }
 
-    // m7-space-battle T656: each of its ships takes the nearest enemy that it sees and keeps at it until that one is gone or out of sight; no fighting ship guards another one
-    [Fact]
-    public void EachTakesTheNearest()
+    // m7-space-battle T656: each of its ships takes the nearest enemy that it sees and keeps at it until that one is gone or out of sight; no fighting ship guards another one, but for the one small ship that stays beside his best one, the
+    // one that rushes ahead (§30.15, order 201); without that order nobody guards anybody
+    [Theory, InlineData(0), InlineData(1)]
+    public void EachTakesTheNearest(int escorts)
     {
         int attacks = 0;
+        Assert.Equal(1, Real.Admirals[(int)AdmiralGrade.Easy].Escorts);
         Parallel.ForEach(Led, fight => Fight(fight, 2, 1500, (b, view, o) =>
         {
             if (o.Ship >= b.Ships.Count) return; // a squadron
             var c = b.Ships[o.Ship].Class; // whoever only carries squadrons or troops, or is what the battle is about, keeps behind the biggest friend whoever commands (§30.5, §30.9)
-            Assert.True(o.Kind != SpaceOrderKind.Escort || c.Batteries.IsEmpty || c.Small && c.Hangar > 0 || Picture.Carrier(c) || b.Scene.Task is { } task && task.Ships.Contains(o.Ship), $"{fight.Id}, {b.Tick / 10} s: {c.Name} is told to guard somebody");
+            Assert.True(o.Kind != SpaceOrderKind.Escort || c.Batteries.IsEmpty || c.Small && c.Hangar > 0 || Picture.Carrier(c) || b.Scene.Task is { } task && task.Ships.Contains(o.Ship)
+                || escorts == 1 && c.Small && o.Target == Best(b, 1 - fight.Side) && !b.Ships.Any(x => x.Id != o.Ship && x.Side == 1 - fight.Side && !x.Gone && x.Class is { Small: true, Hangar: 0 } && x.CurrentOrder is { Kind: SpaceOrderKind.Escort } g && g.Target == o.Target), $"{fight.Id}, {b.Tick / 10} s: {c.Name} is told to guard somebody");
             if (o.Kind != SpaceOrderKind.Attack || view.Broken == 1 - fight.Side) return; // the last ones go for whom they can still hurt, whoever commands (§30.6)
             var s = b.Ships[o.Ship]; var seen = view.Ships.Where(f => f.Side == fight.Side).ToList();
             string who = $"{fight.Id}, {b.Tick / 10} s: {s.Class.Name} {s.Id}";
             Assert.True(Far(s.Motion, seen.Single(f => f.Id == o.Target).Motion) <= seen.Min(f => Far(s.Motion, f.Motion)) + 600_000, $"{who} goes past the nearest"); // it thinks for a second before it says so
             Assert.False(s.CurrentOrder is { Kind: SpaceOrderKind.Attack } old && old.Target != o.Target && seen.Exists(f => f.Id == old.Target), $"{who} leaves the one it was at");
             Interlocked.Increment(ref attacks);
-        }));
+        }, his: new ComputerAdmiral(1 - fight.Side, Real.Admirals[(int)AdmiralGrade.Easy] with { Escorts = escorts }, 2)));
         output.WriteLine($"{attacks} attack orders");
         Assert.True(attacks > 40);
     }
+
+    private static int Best(SB b, int side) => b.Ships.Where(s => s.Side == side && !s.Class.Small && !(b.Scene.Task?.Docks(s.Id) ?? false)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).Select(s => s.Id).FirstOrDefault(-1);
 
     /// <summary>One tap and not one order more: all go and look, and when the first enemy comes into sight the whole fleet is told to attack the one nearest to its biggest ship, as a tap in the game does (§19.6).</summary>
     private sealed class OneTap(int side) : ISpaceCommander
