@@ -198,17 +198,27 @@ public sealed partial class ComputerAdmiral
     private bool Room(ShipView s, (long X, long Y) p) => Spot(s, p) is var q && Free(s.Class, q) && SpaceMath.Length(q.X - p.X, q.Y - p.Y) <= AboutMm;
 
     /// <summary>
-    /// Far out beside the way as well: every second time on the side with fewer rocks to hide them, if it has room for all of them. In Thunderheads they came from the same side 60 times of 100. rule: m7-space-battle §30.3 (From one side)
+    /// Far out beside the way as well: every second time on the side with fewer rocks to hide them, if it has room for all of them, none of them has to turn sharply at the corner, and none comes long after the others. In Thunderheads they came from the same side 60 times of 100. rule: m7-space-battle §30.3 (From one side)
     /// </summary>
     private void OtherSide()
     {
         if (_rng.NextInt(0, 1) == 0) return;
         if (AllAtOnce)
         {
-            int had = _bendAt;
-            foreach (int at in BendsAt) { _bendAt = at; if (Roomy(-_round)) { _round = -_round; return; } }
+            int had = _bendAt; long most = Math.Max(SplitTicks, Spread(Bends(_round), true));
+            foreach (int at in BendsAt)
+            {
+                _bendAt = at;
+                if (Roomy(-_round) && Bends(-_round) is var bends && bends.TrueForAll(c => Swing(c.Ship, c.At, c.On) <= SwingMost) && Spread(bends, true) <= most) { _round = -_round; return; }
+            }
             _bendAt = had;
             return;
+
+            List<(ShipView Ship, (long X, long Y) At, (long X, long Y) On)> Bends(int side)
+            {
+                var (line, bend, look) = Corner(side);
+                return line.Select((s, i) => (s, Spot(s, Beside(bend, look, i, line.Count)), _theirs)).ToList();
+            }
         }
         var line = _p.Big.Where(s => !Picture.Drifts(s)).ToList();
         if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(FlankAlong, -_round * FlankAsideMm + (2 * i - line.Count + 1) * BesideMm / 2)))) _round = -_round;
@@ -617,7 +627,12 @@ public sealed partial class ComputerAdmiral
         }
     }
 
-    /// <summary>These ships side by side, so far along the way and so far beside it. The order in the line is the one they have now: nobody crosses a friend's bow.</summary>
+    private readonly List<int> _row = new();       // the big ships from port to starboard, as the line was laid
+
+    /// <summary>
+    /// These ships side by side, so far along the way and so far beside it. The order in the line is the one they have when it is laid, so nobody crosses a friend's bow; and it stays while they are on their way: a line beside the way
+    /// lies on a slant, one overtakes another there, and two of them were sent to each other's places and back again within eleven seconds. rule: m7-space-battle §30.3
+    /// </summary>
     /// <param name="past">A place in a rock is put behind it, on the way on, not beside it: else it changes sides with each step, and a ship too long to turn there never gets past.</param>
     /// <param name="bows">Where the line looks, and it lies across that: along the way if nothing else is said.</param>
     private void Line(List<ShipView> ships, long along, long aside, bool past = false, int? bows = null)
@@ -625,6 +640,8 @@ public sealed partial class ComputerAdmiral
         int look = bows ?? _axis, turned = SpaceMath.Wrap(look - _axis); long sin = SpaceMath.Sin(turned), cos = SpaceMath.Cos(turned);
         long Abreast(ShipView s) { var (a, b) = Where((s.Motion.Xmm, s.Motion.Ymm)); return SpaceMath.Scale(b, cos) - SpaceMath.Scale(a, sin); }
         var line = ships.Where(s => !Picture.Drifts(s)).OrderBy(Abreast).ThenBy(s => s.Id).ToList();
+        if (_sentTo.Count > 0 && line.Count == _row.Count && line.TrueForAll(s => _row.Contains(s.Id))) line = line.OrderBy(s => _row.IndexOf(s.Id)).ToList();
+        else { _row.Clear(); _row.AddRange(line.Select(s => s.Id)); }
         (long X, long Y) Place(int i) { long a = (2 * i - line.Count + 1) * BesideMm / 2; return Off(along - SpaceMath.Scale(a, sin), aside + SpaceMath.Scale(a, cos)); }
         if (past) while (along < _way && Enumerable.Range(0, line.Count).Any(i => !Free(line[i].Class, Place(i)))) along += SpotStepMm;
         for (int i = 0; i < line.Count; i++) Send(line[i], Spot(line[i], Place(i)), line[i].Class.SideOn ? null : look, Bends(line[i]));
