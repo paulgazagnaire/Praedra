@@ -23,8 +23,8 @@ public partial class SpaceCommand
     /// </summary>
     float Gets(Rules.ShipView s, Rules.ShipView foe)
     {
-        if (Goes(foe.Id) is not { } going || float.IsNaN(going.Seconds) || InReach(s, foe) is not { } takes || float.IsNaN(takes) || takes >= going.Seconds) return 0; var f = foe.Fighting;
-        float Best(Rules.Fighting at) => Math.Max(0.001f, Broadsides.Max(a => Rules.SpaceDamage.PerSecond(_view.Data, s.Fighting, a, at))); return (going.Seconds - takes) / ((foe.Shield > 0 ? foe.Shield / Best(f) : 0) + foe.Hull / Best(f with { Shield = 0 }));
+        if (Goes(foe.Id) is not { } going) return 0; float left = going.Kept ? _view.Data.Params.FieldOutrunTicks * SpaceLog.Tenth /* his own field or beam holds it: it cannot go as long as he hits it, and every hit begins these seconds anew. rule: m7-space-battle §21.8 */ : going.Seconds; if (float.IsNaN(left)) return 0; float takes = InReach(s, foe, left, false); if (float.IsNaN(takes) || takes >= left) return 0; var f = foe.Fighting;
+        float Best(Rules.Fighting at) => Math.Max(0.001f, Broadsides.Max(a => Rules.SpaceDamage.PerSecond(_view.Data, s.Fighting, a, at))); return (left - takes) / ((foe.Shield > 0 ? foe.Shield / Best(f) : 0) + foe.Hull / Best(f with { Shield = 0 }));
     }
     static readonly Rules.GunArc[] Broadsides = [Rules.GunArc.Bow, Rules.GunArc.Port, Rules.GunArc.Starboard]; static float Enough(Rules.ShipView foe) => foe.Class.Small ? 2 : 1.2f; const float StillEnough = 0.67f; // from so much on it is said: small ones turn away and are missed more often; and it stays down to two thirds of that
 
@@ -40,10 +40,12 @@ public partial class SpaceCommand
         if (_view.Result is not { LetGo: true } || _view.Ship(gone.Ship) == null || gone.Ship >= _log.Ships.Length) return; float now = gone.Tick * SpaceLog.Tenth, at = now + 0.6f + 0.25f * _goesNow++; if (!_log.Jumps.TryGetValue(gone.Ship, out float before) || before > at) _log.Jumps[gone.Ship] = at; if (_goesNow == 1) Listen(new Rules.ShipLeft(gone.Tick, gone.Ship));
     }
     int _goesNow;
+    /// <summary>It has just come, or it has moved because a line over it came or went: a click there was meant for what lay under it, and this one cannot be taken back.</summary>
+    bool JustThere => _real - _letGoAt < MeansStop && (HoldsStop ?? ByHand <= 0); float _letGoY = -1, _letGoAt = -9;
     /// <summary>Under the clock; returns how much room it took.</summary>
     float WriteLetGo(SpacePane p, float mid, float y)
     {
-        if (!CanLetGo) return 0; var box = new Rect2(mid - LetGoWide / 2, y + 2, LetGoWide, FollowHigh); bool on = box.HasPoint(Pointer); if (on) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, 0.25f)); p.Frame(box, on ? Ui.You : Look.Line); string key = TacticalLook.KeyLabel(Key.Y);
+        if (!CanLetGo) { _letGoY = -1; return 0; } if (_letGoY != y) (_letGoY, _letGoAt) = (y, _real); var box = new Rect2(mid - LetGoWide / 2, y + 2, LetGoWide, FollowHigh); bool on = box.HasPoint(Pointer); if (on) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, 0.25f)); p.Frame(box, on ? Ui.You : Look.Line); string key = TacticalLook.KeyLabel(Key.Y);
         float wide = SpacePane.Wide(LetGoWords), all = wide + 10 + SpacePane.Wide(key), x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, LetGoWords, on ? Bright : Look.Text); p.Words(x + wide + 10, box.Position.Y + 2, key, Look.Muted); p.Spots.Add(new(box, "letgo", 0)); if (StillSays is { Length: > 0 } says) p.Words(mid, y + FollowHigh + 6, says, Look.Text, middle: true); return LetGoHigh;
     }
 }
