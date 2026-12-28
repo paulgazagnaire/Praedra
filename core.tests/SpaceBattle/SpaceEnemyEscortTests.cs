@@ -25,7 +25,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
 
     private static int[] Beside(SB b, int ward) => b.Ships.Where(s => s.Class.Name == "Writ" && s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == ward).Select(s => s.Id).ToArray();
 
-    // m7-space-battle T770: as soon as it sees bombers, a small ship (two on Hard) is told to escort its dearest big one, and nothing calls it away as long as the bombers are out. When the shield of the other big one falls it stays
+    // m7-space-battle T785: as soon as it sees bombers, a small ship (two on Hard) is told to escort its dearest big one, and nothing calls it away as long as the bombers are out. When the shield of the other big one falls it stays
     // where it is on Normal, so the player can strike there; on Hard they go over to that one. Against fighters that carry no torpedoes nobody is told so
     [Theory, InlineData(AdmiralGrade.Easy, 1), InlineData(AdmiralGrade.Normal, 1), InlineData(AdmiralGrade.Hard, 2)]
     public void TheyStayBesideTheOneTheBombersAreFor(AdmiralGrade grade, int many)
@@ -50,7 +50,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
         for (int k = 0; k < 300; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); Assert.Empty(head.Escorting); }
     }
 
-    // m7-space-battle T771: 20 s after the last bomber was seen they are free again, unless the shield of a big one is down
+    // m7-space-battle T786: 20 s after the last bomber was seen they are free again, unless the shield of a big one is down
     [Theory, InlineData(false, 0), InlineData(true, 1)]
     public void WhenTheyAreGoneTheEscortsAreFree(bool bare, int stay)
     {
@@ -62,7 +62,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
         Steps(80); Assert.Equal(stay, head.Escorting.Count);
     }
 
-    // m7-space-battle T772: in the fights of the game: the same battles with the escorts and without, the player's bombers against his big ships; with them his small ships shoot down at least half as many more pairs of torpedoes
+    // m7-space-battle T787: in the fights of the game: the same battles with the escorts and without, the player's bombers against his big ships; with them his small ships shoot down at least half as many more pairs of torpedoes
     [Fact]
     public void InTheFightsOfTheGame()
     {
