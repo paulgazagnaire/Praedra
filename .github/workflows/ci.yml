@@ -205,7 +205,7 @@ jobs:
           timeout 600 xvfb-run -a -s "-screen 0 1440x900x24" "$GODOT" --path . --rendering-method mobile --resolution 1440x900 -- --shader-check > "$log" 2>&1 || code=$?
           grep -E '^(ok|no) ' "$log" || { tail -40 "$log"; code=1; }
           if grep -m10 -A2 'Exception:\|SHADER ERROR\|SCRIPT ERROR' "$log"; then code=1; fi
-          if grep -m10 -A2 '^ERROR' "$log" | grep -v '"status < 0"\|^ *at: \|^--$'; then code=1; fi # what goes wrong one step later, in the graphics card's own language; a machine without sound is no fault
+          if grep -m10 -A2 '^ERROR' "$log" | grep -v '"status < 0"\|^ *at: \|^WARNING: All audio drivers failed\|^--$'; then code=1; fi # what goes wrong one step later, in the graphics card's own language; a machine without sound is no fault
           exit $code
       - name: the home screen, all its pages
         working-directory: godot
