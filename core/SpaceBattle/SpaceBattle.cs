@@ -808,8 +808,13 @@ public sealed partial class SpaceBattle
         return (at / LingerTicks + 1) * LingerTicks;
     }
 
-    /// <summary>Bow first, as every other sooner way in a preview: a Mandate that already pointed at the last place turned right round and backed up to it, for a minute and a half, where straight on takes 48 s (T736).</summary>
-    private void LookLater(SpaceShip s) { s.Search = _planner.Sooner(Later(s, s.PlannedTo), s.Plan!, s.Plan!.Arrive - SoonerTicks); s.Search.BowFirst = true; }
+    /// <summary>It backs up to the last place of its list. The look for a sooner way ends with the first one that is good enough, and one stern first may be found before one that goes straight on: a Mandate that already pointed at the place
+    /// went right round and backed up to it, though straight on it is there 35 s sooner. So the preview looks once more, bow first, and takes that only if it is sooner. Never bow first alone: of 1,200 lists 229 took 20 s longer then.
+    /// rule: m7-space-battle §7.10, §17.3 (T736)</summary>
+    private bool BacksUp(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Goes: true, Kind: not SpaceOrderKind.Back } o && s.PlannedTo > s.Leg && s.PlannedTo == o.Points.Length - 1 && HasWay(s)
+        && s.Plan is { Bold: false, Pieces: { IsEmpty: false } way } p && way[^1].Style.Astern && p.Arrive - LooksAt(s, s.PlannedTo) > 2 * SoonerTicks;
+
+    private void LookLater(SpaceShip s, bool bowFirst = false) { s.Search = _planner.Sooner(Later(s, s.PlannedTo), s.Plan!, s.Plan!.Arrive - SoonerTicks); s.Search.BowFirst = bowFirst; }
 
     /// <summary>
     /// It clears the way for a friend, but lies there or turns, because a third one was in its own way: that one may have flown on since, and the friend stands behind the two of them.
