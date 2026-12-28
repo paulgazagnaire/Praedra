@@ -55,7 +55,7 @@ public partial class SpaceCommand
     public Vector3? WayEnds => _shown?.Ways is { Length: 1 } ways && ways[0] is { Plan: { } plan, Ahead: 0 } w && _want.Length == 1 && Same(w.Order, _want[0]) ? Place(plan.Rest) : null;
     public string WaySays => _shown?.Ways is { Length: 1 } w ? $"searching {w[0].Searching}, ahead {w[0].Ahead}, there in {(w[0].Plan?.Arrive ?? 0) - _view.Tick} ticks, asked at {w[0].Tick} of {_view.Tick}" : "";
     public bool TagShows => _tag.On; public Rules.SpaceOrder NewestOf(int ship) => OrderOf(ship);
-    public string TagSays => AtPointer() is { } t ? $"{t.Verb} {t.Word}".Trim() : "";
+    public string TagSays => AtPointer() is { } t ? $"{t.Verb} {t.Word}".Trim() : ""; public Rules.AttackManner MannerNow(int ship) => MannerOf(ship);
     public Vector3 OnGround(Vector2 p) => Ground(p);
 
     /// <summary>The part of a hull at its goal that a rock hides from an enemy, hatched. Nothing in the open field.</summary>
