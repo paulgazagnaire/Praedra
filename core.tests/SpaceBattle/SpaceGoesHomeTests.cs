@@ -43,14 +43,14 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
         Assert.InRange(fights.Count(f => f.Task == ""), 5, fights.Count - 5);
     }
 
-    /// <summary>Two big ships and two small ones of the Hand in the south, two big ones, a Hauler and two small ones of the Collective in the north, 9 km apart; nobody hurts anybody but the test.</summary>
+    /// <summary>Two big ships and two small ones of the Hand in the south, two big ones and two small ones of the Collective in the north, 9 km apart; nobody hurts anybody but the test.</summary>
     private static SB Even() => Fight(Harmless, 1, Open, At("Mandate", -1500, -4500, 0), At("Mandate", 1500, -4500, 0), At("Writ", -3000, -4500, 0), At("Writ", 3000, -4500, 0),
         At("Ark", -1500, 4500, 180), At("Rake", 1500, 4500, 180), At("Dodger", -3000, 4500, 180), At("Wasp", 3000, 4500, 180));
 
     // m7-space-battle T762: badly hurt, but with all his ships, he fights on; a second after his first big ship is destroyed all turn for home at once, only his squadrons keep the others off and go too
     // when they are half through; nobody comes back, the battle is over when the last one has left, and the player has won
-    [Theory, InlineData(AdmiralGrade.Easy, 2, -1), InlineData(AdmiralGrade.Normal, 2, -1), InlineData(AdmiralGrade.Hard, 2, -1), InlineData(AdmiralGrade.Normal, 5, -1)] // the Rake at a fifth: so little is left that the Wasp was on its way home by itself (§30.6), and it does not turn round to cover anybody
-    public void AllTogetherAndForGood(AdmiralGrade grade, int hurt, int guard)
+    [Theory, InlineData(AdmiralGrade.Easy, 2), InlineData(AdmiralGrade.Normal, 2), InlineData(AdmiralGrade.Hard, 2), InlineData(AdmiralGrade.Normal, 5)] // the Rake at a fifth: so little is left that the Wasp was on its way home by itself (§30.6)
+    public void AllTogetherAndForGood(AdmiralGrade grade, int hurt)
     {
         var b = Even(); var head = Head(1, 7, grade); var gone = new SortedSet<int>(); int went = -1;
         void Steps(int n)
@@ -74,13 +74,13 @@ public class SpaceGoesHomeTests(ITestOutputHelper output)
         Kill(b, 6); Steps(30);
         Assert.False(head.Runs); // a small one does not count
         Kill(b, 4); int dead = b.Tick; Steps(15);
-        Assert.True(head.Runs); Assert.InRange(went, dead, dead + 12); Assert.Equal(guard, head.Guard);
-        Assert.Equal(new[] { 5, 7 }.Where(i => i != head.Guard), gone);
+        Assert.True(head.Runs); Assert.InRange(went, dead, dead + 12); Assert.Equal(-1, head.Guard);
+        Assert.Equal(new[] { 5, 7 }, gone);
         while (b.Result == null && b.Tick < went + 3000) Steps(1);
         Assert.Equal((0, SpaceEndReason.Left), (b.Result!.Winner, b.Result.Reason));
         Assert.All(new[] { 5, 7 }, i => Assert.Equal(ShipFate.Left, b.Ships[i].Fate));
         Assert.EndsWith($"{went / 10} GoesHome", head.Story);
-        output.WriteLine($"{grade}: went at {went}, over at {b.Tick}, guard {head.Guard}");
+        output.WriteLine($"{grade}: went at {went}, over at {b.Tick}");
     }
 
     // m7-space-battle T763: a ship that has gone home by itself is not a destroyed one: his only other big ship left, he is far the weaker one, and he fights on
