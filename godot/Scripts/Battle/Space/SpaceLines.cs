@@ -21,9 +21,10 @@ public partial class SpaceLines : Node3D
     /// <summary>The same line once more, only where a tall rock stands before it, at half its strength: a ship behind a block is lost from sight, but not from the player (the Admiral, 28 December, 16:47). space_behind_rock.gdshaderinc</summary>
     static ShaderMaterial Behind(ShaderMaterial of, string shader)
     {
-        if (!_behind.TryGetValue(shader, out var s)) _behind[shader] = s = new Shader { Code = SpaceLook.Shader(shader).Code.Replace("depth_draw_never,", "depth_draw_never, depth_test_inverted,").Replace("#define KEEPS_COLOUR", "#define BEHIND\n#define KEEPS_COLOUR") };
+        if (!_behind.TryGetValue(shader, out var s)) _behind[shader] = s = Behind(shader);
         var m = new ShaderMaterial { Shader = s, RenderPriority = of.RenderPriority }; of.NextPass = m; return m;
     }
+    internal static Shader Behind(string shader) => new() { Code = SpaceLook.Shader(shader).Code.Replace("depth_draw_never,", "depth_draw_never, depth_test_inverted,").Replace("#define KEEPS_COLOUR", "#define BEHIND\n#define KEEPS_COLOUR") };
     static void Both(ShaderMaterial m, string name, Variant v) { m.Put(name, v); (m.NextPass as ShaderMaterial)?.Put(name, v); }
 
     /// <summary>The ring round a ship: four broken quarters, one for each side of the hull; for a big ship a thick piece shows the side that fires.</summary>
