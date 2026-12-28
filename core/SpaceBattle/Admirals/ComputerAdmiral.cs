@@ -60,7 +60,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         _orders.Clear();
         Dials(v.Data);
-        if (v.Broken == _side && _p.View != null && !Done()) // rule: m7-space-battle §30.6 (board order 154)
+        if (v.Broken == _side && _p.View != null && !Done() && !_enough) // rule: m7-space-battle §30.6 (board order 154)
         {
             if (v.Tick % LookTicks == 1) LastOnes(v);
             LeadWings(v);
@@ -139,7 +139,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         }
         // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
         if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
-        if (LosesTheLastDuel()) _enough = true;
+        if (LosesAlone()) _enough = true;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent && !Takes) _enough = true;
@@ -147,16 +147,16 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     }
 
     /// <summary>
-    /// The last ship of each side have fought each other alone for longer than anybody dances, and it has less left than the enemy: it goes home. Two worn ships pass each other again and again and strike a few times each round;
-    /// one such duel went on for ten minutes, until the time was over (T306). rule: m7-space-battle §30.6 (order 217)
+    /// The last ship of its side has fought alone for longer than anybody dances, against one enemy or against several, and it has less left than they have: it goes home. Two worn ships pass each other again and again and strike a
+    /// few times each round; one such duel went on for ten minutes, until the time was over, and a Hauler without a shield flew round a Warrant and a Writ for six (T306). rule: m7-space-battle §30.6 (orders 217, 219)
     /// </summary>
-    private bool LosesTheLastDuel()
+    private bool LosesAlone()
     {
-        if (_p.Own.Count != 1 || _p.Foes.Count != 1 || _stage != Stage.Fight || Cause != null) { _duelAt = -1; return false; }
-        if (_duelAt < 0) _duelAt = _p.Tick;
-        return _p.Tick - _duelAt > DanceTicks && Left(_p.Own[0].Class, _p.Own[0].Hull) * 100 < Left(_p.Foes[0].Class, _p.Foes[0].Hull) * WeakPercent;
+        if (_p.Own.Count != 1 || _p.Foes.Count == 0 || _stage != Stage.Fight || Cause != null) { _aloneAt = -1; return false; }
+        if (_aloneAt < 0) _aloneAt = _p.Tick;
+        return _p.Tick - _aloneAt > DanceTicks && Left(_p.Own[0].Class, _p.Own[0].Hull) * 100 < _p.Foes.Sum(f => Left(f.Class, f.Hull)) * WeakPercent;
     }
-    private int _duelAt = -1;                     // since when one is left of each
+    private int _aloneAt = -1;                    // since when it is the last one of its side
 
     /// <summary>They can hurt nobody: there is nothing to wait for, and whoever waits lets them go. rule: m7-space-battle §30.3</summary>
     private bool Prey => _p.View.Helpless == 1 - _side;

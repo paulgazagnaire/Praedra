@@ -37,8 +37,10 @@ public static class SpaceGlow
     public static void Lamps(Node3D root, SpaceSeen seen, IEnumerable<SpaceLit> lamps, float strong = 1)
     {
         var all = lamps.Select(l => (new Transform3D(Basis.FromScale(Vector3.One * l.Size), l.At), new Color(l.Colour.X * strong, l.Colour.Y * strong, l.Colour.Z * strong, l.Beat))).ToArray(); if (all.Length == 0) return;
-        Many(root, seen, Sheet([new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)], null, null, [0, 1, 2, 0, 2, 3]), "space_glow", 3, all);
+        Many(root, seen, Halo(), "space_glow", 3, all);
     }
+    /// <summary>One halo, for whoever lights and puts out lamps while the battle runs (<see cref="SpaceRoll"/>).</summary>
+    internal static ArrayMesh Halo() => Sheet([new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)], null, null, [0, 1, 2, 0, 2, 3]);
 
     /// <summary>Cones of floodlight.</summary>
     public static void Cones(Node3D root, SpaceSeen seen, IEnumerable<SpaceCone> cones)

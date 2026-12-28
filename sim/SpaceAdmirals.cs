@@ -28,6 +28,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("lie_", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var told) { var n = who[4..told].Split('_').Select(long.Parse).ToArray(); return new Lies(side, Lead(who[(told + 1)..], side, seed, data)!, (n[0], n[1]), (int)n[2], (n[3], n[4]), (int)n[5], n.Length > 6 ? (int)n[6] : 0); }
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
         if (who.StartsWith("inside+", StringComparison.Ordinal)) return new Inside(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("aim+", StringComparison.Ordinal)) return new Aims(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("guards+", StringComparison.Ordinal)) return new Guards(side, Lead(who[7..], side, seed, data)!);
@@ -67,6 +68,7 @@ internal static partial class SpaceCmd
             "taptwice" => new OnceHead(side, AttackManner.Close, big: true, meanwhile: new OnceHead(side, AttackManner.Close)),
             "mark" => new MarkHead(side),
             "flee" => new FleeHead(side),
+            "there" => new AllThere(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
@@ -611,6 +613,27 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
+    /// Leads as the other one does, but one big ship flies to the place that the battle is about and stays there: the Hauler, "a wall of rock", else the one with the most hull left. When it is gone the next one goes.
+    /// The player who came to take a place and has read what for. rule: m7-space-battle §31.9
+    /// </summary>
+    private sealed class Stands(int side, ISpaceCommander? then) : ISpaceCommander
+    {
+        private int _who = -1;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then?.Think(v) ?? Array.Empty<SpaceOrder>(); // stand+idle: only that one ship is sent
+            if (v.Helpless == side || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            if (!big.Exists(s => s.Id == _who)) _who = big.OrderByDescending(s => s.Class.Name == "Hauler").ThenByDescending(s => s.Hull).ThenBy(s => s.Id).Select(s => s.Id).DefaultIfEmpty(-1).First();
+            if (big.Find(s => s.Id == _who) is not { } one) return orders;
+            bool goes = one.Order is { Kind: SpaceOrderKind.Move } now && !now.Points.IsEmpty && now.Points[^1] == (place.X, place.Y), there = place.Has(one.Motion.Xmm, one.Motion.Ymm) && one.Order is null or { Kind: SpaceOrderKind.Move };
+            var rest = orders.Where(o => o.Ship != _who);
+            return (goes || there ? rest : rest.Append(SpaceOrder.Move(_who, (place.X, place.Y)))).ToList();
+        }
+    }
+
+    /// <summary>
     /// Leads as the other one does, but looks up now and then: a big ship whose target has been out of the reach of its guns for five seconds, while another big enemy is in reach, takes that one. The plain leader and the two clicks both
     /// chase whoever they took first until it is gone: 88 to 100 of 100 seconds all of their big ships are at one and the same enemy (order 218)
     /// </summary>
@@ -634,6 +657,23 @@ internal static partial class SpaceCmd
                 _out.Remove(s.Id); more.Add(SpaceOrder.Attack(s.Id, near.Id));
             }
             return more.Count == 0 ? orders : orders.Where(o => !more.Exists(m => m.Ship == o.Ship)).Concat(more).ToList();
+        }
+    }
+
+    /// <summary>
+    /// One box round the whole fleet and one click on the place that the battle is about, as they stand; then he looks on. The laziest player who has read the line.
+    /// rule: m7-space-battle §25.7, §31.9
+    /// </summary>
+    private sealed class AllThere(int side) : ISpaceCommander
+    {
+        private bool _done;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (_done || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return Array.Empty<SpaceOrder>();
+            _done = true;
+            var own = v.Ships.Where(s => s.Side == side).ToList(); long x = own.Sum(s => s.Motion.Xmm) / own.Count, y = own.Sum(s => s.Motion.Ymm) / own.Count;
+            return Formation.InTurn(v, own.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm - x + place.X, s.Motion.Ymm - y + place.Y))).ToList());
         }
     }
 
