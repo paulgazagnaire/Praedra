@@ -195,7 +195,7 @@ public class SpaceHardTests(ITestOutputHelper output)
     // m7-space-battle T699: who came for a place wins the fight first. Among the Dead, four starts: how often Hard sends a big ship to stand there while two big enemies are within 5 km of it and nobody has
     // stood there for most of the time yet, and how often without the rule
     // The fight is the row for which the rule was written, as it stood before 5084a91b (2026-12-27): with a third Dodger the ships fly elsewhere, and what is counted here is every move that ends at the place, whatever it is for.
-    // The row as it is now answers in seconds, below
+    // The row as it is now answers in seconds, below, and so does the enemy that comes from one side (order 218): here it comes straight ahead, as it did then
     [Fact]
     public void FirstTheFightThenThePlace()
     {
@@ -222,7 +222,7 @@ public class SpaceHardTests(ITestOutputHelper output)
             });
             return parked;
         }
-        var hard = Real.Admirals[(int)AdmiralGrade.Hard]; int later = Parked(hard), atOnce = Parked(hard with { PlaceLater = false });
+        var hard = Real.Admirals[(int)AdmiralGrade.Hard] with { FromOneSide = false }; int later = Parked(hard), atOnce = Parked(hard with { PlaceLater = false });
         output.WriteLine($"sent to the place under fire: {later}, without the rule {atOnce}");
         Assert.True(atOnce >= 40); Assert.True(later * 3 <= atOnce);
     }
