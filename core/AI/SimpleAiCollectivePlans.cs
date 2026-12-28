@@ -456,11 +456,12 @@ public sealed partial class SimpleAi
     /// </summary>
     internal (string Rally, int Need)? SiegeMuster(bool fresh = false)
     {
-        if (fresh) _siegeMusterDone = _rallyDone = false;
+        if (fresh) { _siegeMusterDone = _rallyDone = false; _finishing = null; }
         if (_siegeMusterDone) return _siegeMuster;
         _siegeMusterDone = true;
         _siegeMuster = null;
         if (!WinSiegeOn || _p.SiegeMusterPercent <= 0 || WinTarget() is not { } win || !AssaultForbiddenSeen(win)) return null;
+        if (_p.SiegeMusterFinishing && !Finishing()) return null; // rule: ai tuning, SimpleAiParams.SiegeMusterFinishing
         if (Rally() is not { } rally || rally == win || !Held(rally)) return null;
         int need = ShieldStrengthSeen(win) + _p.WinSiegeMarginPower + 1;
         // only the fleets the muster can call count (Ponytail #473): armed, not due for repair, idle on a held world other than the guard world
@@ -510,6 +511,9 @@ public sealed partial class SimpleAi
     /// </summary>
     private bool SiegeStrikeBeforeRelief(Pile p, int aboard, string at) =>
         _p.SiegeStrikeFirst && p.Strength >= _p.LaunchStrength && PickRelief(p, at) != CriticalSystem() && SiegeMusterStrikes(p, aboard, at);
+
+    /// <summary>SiegeMusterFinishing: whoever can relieve the side's critical world (the Hearth's) does that first, then the gathering goes on.</summary>
+    private bool HearthBeforeFinishing(Pile p, string at) => _p.SiegeMusterFinishing && PickRelief(p, at) is { } threatened && threatened == CriticalSystem();
 
     /// <summary>SiegeMusterPercent: the shelling power of the side's fleets the muster can call to the rally (a sum: order does not matter).</summary>
     internal long MusterCallablePower(string rally)
