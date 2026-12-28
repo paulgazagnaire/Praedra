@@ -139,7 +139,7 @@ public static class SpaceOldWrecks
 public sealed partial class SpaceScene
 {
     /// <summary>One part of an old wreck, as it hangs in the scene.</summary>
-    sealed record OldPart(Node3D Node, ShaderMaterial Hull, ShaderMaterial Lit, bool Hand);
+    sealed record OldPart(Node3D Node, ShaderMaterial Hull, ShaderMaterial Lit, SpaceShips.Kind Kind);
     readonly List<OldPart> _old = new(); readonly List<ShaderMaterial> _oldMats = new(); Node3D _oldRoot;
 
     IEnumerable<string> Remember(IReadOnlyList<WreckLook> wrecks, SpaceOldWrecks.Prepared made)
@@ -159,7 +159,7 @@ public sealed partial class SpaceScene
             hull.Put("glow_edge", 0f); hull.Put("burnt", 0.72f + 0.20f * H(seed, 1)); hull.Put("frost", 1f); hull.Put("scars", _scars); hull.Put("scar_n", 0);
             node.Transform = at;
             if (ends[h] is var (form, place)) node.AddChild(new MeshInstance3D { Mesh = form.Mesh, Transform = place, MaterialOverride = metal, VisibilityRangeEnd = 26000 }); // from further off it is a dark end
-            _oldRoot.AddChild(node); _old.Add(new OldPart(node, hull, lit, k.Hand));
+            _oldRoot.AddChild(node); _old.Add(new OldPart(node, hull, lit, k));
         }
     }
 
@@ -167,6 +167,6 @@ public sealed partial class SpaceScene
     void DressOld(bool shade)
     {
         if (_oldRoot == null) return; _oldRoot.Visible = Parts.Step >= 3; foreach (var m in _oldMats) Dress(m);
-        foreach (var p in _old) { p.Hull.Shader = SpaceLook.Shader("space_hull", shade ? ["WAR", "WRECK"] : ["NO_SHADE", "WAR", "WRECK"]); p.Lit.Shader = SpaceLook.Shader("space_lit", "WRECK"); Suit(p.Hull, p.Hand); }
+        foreach (var p in _old) { p.Hull.Shader = SpaceLook.Shader("space_hull", shade ? ["WAR", "WRECK"] : ["NO_SHADE", "WAR", "WRECK"]); p.Lit.Shader = SpaceLook.Shader("space_lit", "WRECK"); Suit(p.Hull, p.Kind); }
     }
 }
