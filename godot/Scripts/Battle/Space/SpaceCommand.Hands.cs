@@ -124,11 +124,13 @@ public partial class SpaceCommand
             case MouseButton.WheelUp when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.WheelDown when b.Pressed: if (Touches()) _eye.Zoom(MathF.Pow(1 / 0.87f, Math.Max(1, b.Factor)), Ground(b.Position)); return;
             case MouseButton.Left when b.Pressed && b.DoubleClick: { int s = Under(b.Position); if (s >= 0 && Mine(s)) Choose(_view.Ships.Where(o => o.Side == Side && o.Class.Name == _log.Ships[s].Class).Select(o => o.Id), b.ShiftPressed); else if (s < 0 && StrayOf(StrayAt(b.Position)) is { } one) Choose(Strays().Where(f => f.Class.Name == one.Class.Name).Select(f => f.Id), b.ShiftPressed); return; }
-            case MouseButton.Left when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" or "follow" } top: if (top.Name == "help") ToggleControls(); else if (top.Name == "follow") FollowAgain(); else TogglePause(); return;
+            case MouseButton.Left when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" or "follow" or "letgo" or "still" } top: if (top.Name == "help") ToggleControls(); else if (top.Name == "letgo") { if (!JustThere) LetThemGo(); } else if (top.Name == "still") ShowStill(); else if (top.Name == "follow") FollowAgain(); else TogglePause(); return;
+            case MouseButton.Left or MouseButton.Right when b.Pressed && JustLeft(b.Position): return;
             case MouseButton.Left when b.Pressed && _wire.At(b.Position) is { Name: "fire" }: Wake(); return;
             case MouseButton.Left when b.Pressed && EdgeAt(b.Position) is >= 0 and int far: Did("edge"); Sends(); _eye.Go(look: Known(far)); return; // a ship outside the picture, or a line of news
             case MouseButton.Left when b.Pressed: if (_wreck < 0) _eye.Rest(); _left = true; _drawn = false; _pressed = b.Position; (_grip, _gripShip, _gripPoint) = Hold(b.Position); _gripOff = _grip == Grip.Ship ? _s.Ships[_gripShip].Flight.Place(_clock) with { Y = 0 } - Ground(b.Position) : _grip == Grip.End && End(_gripShip) is { } end ? end.At - Ground(b.Position) : default; return; // it does not jump to the pointer
             case MouseButton.Left when _left: _left = false; Let(b); _grip = Grip.None; return;
+            case MouseButton.Right when b.Pressed && _balance.At(b.Position) is { Name: "clock" or "help" or "follow" or "letgo" or "still" }: return; // no place on the field is meant: it sent his Mandate there, out from behind the button
             case MouseButton.Right when b.Pressed: _rightMark = EdgeAt(b.Position) is >= 0 and int mark ? mark : _eye.Rides && Under(b.Position) is >= 0 and int meant ? meant : -1; if (_wreck < 0) _eye.Rest(); _right = true; _heldSince = _real; _drawn = false; _pressed = b.Position; _drop = b.ShiftPressed ? null : PointAt(b.Position); return;
             case MouseButton.Right when _right: _right = false; if (TakeMenu()) { _rightMark = -2; return; } if (_drop is var (ship, point)) Drop(ship, point); else if (_strikes) TakeStrike(_rightMark >= 0 ? _rightMark : Aims(_pressed), _pressed); else if (_holds) TakeHold(_rightMark >= 0 ? _rightMark : Aims(_pressed), _pressed); else if (!SendLoose(_pressed, b.ShiftPressed) || _chosen.Count > 0) Give(OrdersAt(_pressed, b.ShiftPressed, _drawn ? b.Position : null)); _drop = null; _rightMark = -2; if (_real - _heldSince > 0.7f && !_host.Paused) Did("hold"); return;
         }
@@ -215,6 +217,7 @@ public partial class SpaceCommand
             case Key.L: Do("Launch"); return true;
             case Key.G: if (_chosen.Count > 1) Do("Formation"); else Refuse("Choose several ships first", Pointer); return true;
             case Key.K: Do("Strike"); return true;
+            case Key.Y when CanLetGo: LetThemGo(); return true;
             case Key.Escape when MenuUp: _menu = []; _right = false; _rightMark = -2; return true;
             case Key.Escape: if (_page != null || !_backing && !_turns && !_holds && !_strikes && Nobody) ToggleControls(); else if (_backing || _turns || _holds || _strikes) _backing = _turns = _holds = _strikes = false; else Choose([]); return true;
             case >= Key.Key1 and <= Key.Key9: return Numbered((int)(k - Key.Key1), keep, shift);
