@@ -15,7 +15,7 @@ public partial class SpaceCommand
     public event Action<Rules.SpaceChase> Pursues; public event Action New;
 
     /// <summary>The enemy's head: his grade from the page; a hunted fleet leaves as soon as its drives are cold. rule: m7-pursuit §C4</summary>
-    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { if (Campaign != null) { var his = Campaign.Admiral(1 - Side, Choice.Grade); _hunted = his as Rules.HuntedEnemy; _withdraws = his as Rules.Withdrawal; return his; } var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
+    Rules.ISpaceCommander Leads(Rules.SpaceScene scene) { if (Campaign != null) { var his = Campaign.Admiral(1 - Side, Choice.Grade); _hunted = his as Rules.HuntedEnemy; _withdraws = his as Rules.Withdrawal; return his; } var head = Against ?? Choice?.Enemy(scene, Seed) ?? Rules.SpaceFight.Enemy(scene, 1 - Side, Rules.AdmiralGrade.Normal, Seed); _withdraws = head as Rules.Withdrawal; return Chase == null || HuntsMe ? head : _hunted = new Rules.HuntedEnemy(1 - Side, head); }
     /// <summary>In this chase the player is the one who ran. rule: m7-pursuit §C7</summary>
     /// <summary>The side that is right behind the other from the start, or -1: in the battle after one that somebody fled from, here or on the map.</summary>
     int Hunter => Chase?.Hunter ?? (Arena is { HotSide: >= 0 and int hot } ? 1 - hot : -1); bool Chased => Hunter >= 0;
@@ -33,11 +33,11 @@ public partial class SpaceCommand
     /// <summary>They run from a battle of the campaign: said at once where their jump drives charge, for the light of it lies over the whole field, else as soon as he sees one of them; and who holds him off as soon as he sees that one. rule: m7-campaign-battles §Who runs</summary>
     void TellRuns()
     {
-        if (_withdraws is not { Runs: true } w || _clock < 1) return; var seen = _view.Ships.Where(s => s.Side != Side).ToList();
-        if (!_toldRuns && (seen.Count > 0 || _view.Scene.Charges)) { _toldRuns = true; if (seen.Count != 1 || w.Guard != seen[0].Id) _news.Add((seen.Find(s => s.Id != w.Guard)?.Id ?? -1, _log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "It runs." : "They run.", _clock, false)); }
+        if (Watching || _withdraws is not { Runs: true } w || _clock < 1) return; /* "holds you off": nobody is held off who only watches */ int left = _log.Ships.Count(s => s.Hand != (Side == 0) && !_away.Contains(s.Id) && !StillWaits(s.Id) && _log.Deaths.All(d => d.Ship != s.Id)); var seen = _view.Ships.Where(s => s.Side != Side).ToList();
+        if (!_toldRuns && (seen.Count > 0 || _view.Scene.Charges)) { _toldRuns = true; if (seen.Count != 1 || w.Guard != seen[0].Id) _news.Add((seen.Find(s => s.Id != w.Guard)?.Id ?? -1, left == 1 ? "It runs." : "They run.", _clock, false)); }
         if (w.Jailer >= 0 && w.Jailer != _toldJailer) { _toldJailer = w.Jailer; _toldGuard = true; _news.Add((w.Jailer, $"Your field holds them. They come for the {_log.Ships[w.Jailer].Class}.", _clock, true)); }
         if (_toldGuard) return; if (w.Guard >= 0 && seen.Any(s => s.Id == w.Guard && !s.Leaving)) { _toldGuard = true; _news.Add((w.Guard, $"The {_log.Ships[w.Guard].Class} holds you off while the others run.", _clock, false)); }
-        else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(_log.Ships.Count(s => s.Hand != (Side == 0)) == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
+        else if (w.WingsGuard && _view.Fighters.Any(f => f.Side != Side && f.Motion != null)) { _toldGuard = true; _news.Add((-1, $"Their squadrons hold you off while the {(left == 1 ? "ship runs" : "ships run")}.", _clock, false)); }
     }
     bool _toldRuns, _toldGuard; int _toldJailer = -1;
 
