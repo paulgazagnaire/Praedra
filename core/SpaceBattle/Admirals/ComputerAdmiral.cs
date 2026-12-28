@@ -47,6 +47,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     public ComputerAdmiral(int side, AdmiralDials dials, ulong number) : this(side, AdmiralGrade.Hard, number) => _d = dials;
 
+    /// <summary>Its numbers: those of its grade, or the ones it was made with.</summary>
+    internal AdmiralDials Dials(SpaceData data) => _d ??= data.Admirals[(int)_grade];
+
     public AdmiralPlan Plan { get; private set; }
     public string Story => string.Join(", ", _story);
 
@@ -56,7 +59,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     public IReadOnlyList<SpaceOrder> Think(SpaceView v)
     {
         _orders.Clear();
-        _d ??= v.Data.Admirals[(int)_grade];
+        Dials(v.Data);
         if (v.Broken == _side && _p.View != null && !Done()) // rule: m7-space-battle §30.6 (board order 154)
         {
             if (v.Tick % LookTicks == 1) LastOnes(v);
@@ -136,11 +139,24 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         }
         // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
         if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
+        if (LosesTheLastDuel()) _enough = true;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent && !Takes) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
     }
+
+    /// <summary>
+    /// The last ship of each side have fought each other alone for longer than anybody dances, and it has less left than the enemy: it goes home. Two worn ships pass each other again and again and strike a few times each round;
+    /// one such duel went on for ten minutes, until the time was over (T306). rule: m7-space-battle §30.6 (order 217)
+    /// </summary>
+    private bool LosesTheLastDuel()
+    {
+        if (_p.Own.Count != 1 || _p.Foes.Count != 1 || _stage != Stage.Fight || Cause != null) { _duelAt = -1; return false; }
+        if (_duelAt < 0) _duelAt = _p.Tick;
+        return _p.Tick - _duelAt > DanceTicks && Left(_p.Own[0].Class, _p.Own[0].Hull) * 100 < Left(_p.Foes[0].Class, _p.Foes[0].Hull) * WeakPercent;
+    }
+    private int _duelAt = -1;                     // since when one is left of each
 
     /// <summary>They can hurt nobody: there is nothing to wait for, and whoever waits lets them go. rule: m7-space-battle §30.3</summary>
     private bool Prey => _p.View.Helpless == 1 - _side;
