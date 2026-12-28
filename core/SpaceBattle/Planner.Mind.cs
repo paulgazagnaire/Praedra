@@ -53,8 +53,9 @@ internal sealed partial class Planner
         long reach = target.Class.LongReachMm, deep = reach * DeepPercent / 100;
         Motion Was(int k) => on.Plan.Frames[on.From + k].M;
         int left = on.Plan.Frames.Length - on.From;
-        if (Off(s.Q.From, 0) > deep) return Nearest(now, ticks) < deep && Nearest(Was, left) >= deep;
-        return about && OutAfter(Was, left) is >= 0 and var was && OutAfter(now, ticks) is var soon && (soon < 0 || soon + SoonerShellTicks > was);
+        long here = Off(s.Q.From, 0);
+        if (here > deep && Nearest(now, ticks) < deep && Nearest(Was, left) >= deep) return true;
+        return here <= reach && (about || here > deep) && OutAfter(Was, left) is >= 0 and var was && OutAfter(now, ticks) is var soon && (soon < 0 || soon + SoonerShellTicks > was);
 
         long Off(in Motion m, int k) => target.At(k) is var t ? SpaceMath.Length(m.Xmm - t.Xmm, m.Ymm - t.Ymm) : 0;
         int OutAfter(Func<int, Motion> at, int all) { for (int k = 0; k < all; k += 5) if (Off(at(k), k) > reach) return k; return -1; }

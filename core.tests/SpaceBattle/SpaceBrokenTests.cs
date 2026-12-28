@@ -58,4 +58,40 @@ public class SpaceBrokenTests
         Steps(300);
         Assert.Equal(new[] { SpaceOrderKind.Retreat, SpaceOrderKind.Retreat, SpaceOrderKind.Attack }, new[] { 2, 3, 4 }.Select(i => b.Ships[i].CurrentOrder!.Kind)); // and nobody thinks again
     }
+
+    // m7-space-battle T743: the last ship of each side alone, with shells that do next to nothing: the computer's one with half its hull goes home, four minutes after the duel began and not before; the one that has as much
+    // left as the enemy fights on
+    [Theory, InlineData(true), InlineData(false)]
+    public void TheLoserOfTheLastDuelGoesHome(bool worn)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, At("Warrant", 0, -2500, 0), At("Grudge", 0, 2500, 180));
+        b.Ships[0].Hull /= worn ? 3 : 1; b.Ships[1].Hull /= worn ? 1 : 3;
+        ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(1); int home = -1;
+        while (b.Result == null && b.Tick < 4000 && home < 0)
+        {
+            b.Step();
+            foreach (var o in head.Think(b.View(0))) { if (o.Kind == SpaceOrderKind.Retreat) home = b.Tick; b.Submit(o); }
+            foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+        }
+        if (worn) Assert.InRange(home, 2400, 3000); else Assert.Equal(-1, home);
+    }
+
+    // m7-space-battle T751: the same, but two enemies are left, and it still hurts one of them now and then: the last one of its side goes home too, four minutes after it was alone and not before, when it has less left than both together, with half of its hull and with
+    // a quarter, when its side is broken (30.6); with more than they have it fights on
+    [Theory, InlineData(2, null), InlineData(4, 1), InlineData(1, null)]
+    public void TheLastOneAgainstTwoGoesHome(int hurt, int? broken)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, At("Hauler", 0, 2500, 180), At("Warrant", -1000, -2500, 0), At("Writ", 1000, -2500, 0), At("Wasp", 0, 4500, 180));
+        if (hurt > 1) b.Ships[0].Hull /= hurt; else { b.Ships[1].Hull /= 3; b.Ships[2].Hull /= 3; }
+        ISpaceCommander head = new ComputerAdmiral(1, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(0); int alone = -1, home = -1;
+        while (b.Result == null && b.Tick < 4500 && home < 0)
+        {
+            b.Step();
+            if (b.Tick == 600) { Kill(b, 3); alone = b.Tick; Assert.Equal(broken, b.Broken); }
+            if (b.Tick % 300 == 0) b.Ships[1].Hull -= 1000; // it still strikes now and then, or it would leave because it hurts nobody
+            foreach (var o in head.Think(b.View(1))) { if (o.Kind == SpaceOrderKind.Retreat) home = b.Tick; b.Submit(o); }
+            foreach (var o in foe.Think(b.View(0))) b.Submit(o);
+        }
+        if (hurt > 1) Assert.InRange(home - alone, 2400, 2700); else Assert.Equal(-1, home);
+    }
 }

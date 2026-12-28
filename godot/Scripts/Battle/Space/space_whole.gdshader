@@ -6,7 +6,7 @@ uniform vec4 ball = vec4(0.0, -1600.0, 0.0, 600.0); // middle and radius, units
 uniform vec3 map_x; uniform vec3 map_y;
 uniform float reach = 1.4; // half the picture's width, radii
 uniform sampler2D picture : repeat_disable, filter_linear_mipmap, hint_default_transparent;
-uniform float bright = 1.0;
+uniform float bright = 1.0; uniform float quiet = 1.0;
 uniform float dot_size = 2.0;
 
 void vertex() {
@@ -19,7 +19,7 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = texture(picture, UV); if (t.a < 0.004) discard; float l = dot(t.rgb, vec3(0.3, 0.6, 0.1)); vec3 c = mix(vec3(l), t.rgb, 0.62); c = c * c * sun_colour * 2.3 * bright;
+	vec4 t = texture(picture, UV); if (t.a < 0.004) discard; float l = dot(t.rgb, vec3(0.3, 0.6, 0.1)); vec3 c = mix(vec3(l), t.rgb, 0.62); c = c * c * sun_colour * 2.3 * bright * quiet;
 #ifndef NO_DOTS
 	ALBEDO = dots_stored(c, FRAGCOORD.xy, dot_size, 15.0);
 #else

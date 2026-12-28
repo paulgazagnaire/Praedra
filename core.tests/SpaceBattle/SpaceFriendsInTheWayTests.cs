@@ -10,8 +10,8 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceFriendsInTheWayTests(ITestOutputHelper output)
 {
     // off, nobody waits for a friend (§12.17, T617). And InsideTicks as before order 184: these scenes are about guns that wait while a friend flies along the whole ship that fires, over it or ahead of it in its own line, and
-    // two big friends do not fly like that any more (§6.1, T643)
-    private static readonly SpaceData Real = With(p => p with { Fog = false, FriendsStopShells = true, InsideTicks = -1 });
+    // two big friends do not fly like that any more (§6.1, T643). And the hulls as big as before order 216: a Mandate at 65 of 100 no longer stands in the line of the one behind it
+    private static readonly SpaceData Real = With(p => p with { Fog = false, FriendsStopShells = true, InsideTicks = -1, BoxPercent = 100 });
 
     /// <summary>What one ship did in a scene: shells fired and how many struck a friend, seconds in which it said that a friend stands in the way, and its longest wait in one go.</summary>
     private sealed record Did(string Name, int Turns, int Shells, int Own, double Waits, double Longest, double First, double Last);

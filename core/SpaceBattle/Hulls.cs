@@ -14,7 +14,7 @@ internal readonly struct Hulls
         (_sinA, _cosA, _sinB, _cosB) = (SpaceMath.Sin(noseA), SpaceMath.Cos(noseA), SpaceMath.Sin(noseB), SpaceMath.Cos(noseB));
         int off = SpaceMath.Wrap((long)noseB - noseA);
         long sin = Math.Abs(SpaceMath.Sin(off)), cos = Math.Abs(SpaceMath.Cos(off));
-        long la = a.LengthMm / 2, wa = a.WidthMm / 2, lb = b.LengthMm / 2, wb = b.WidthMm / 2;
+        long la = a.BoxLengthMm / 2, wa = a.BoxWidthMm / 2, lb = b.BoxLengthMm / 2, wb = b.BoxWidthMm / 2;
         _alongA = la + SpaceMath.Scale(lb, cos) + SpaceMath.Scale(wb, sin); _acrossA = wa + SpaceMath.Scale(lb, sin) + SpaceMath.Scale(wb, cos);
         _alongB = lb + SpaceMath.Scale(la, cos) + SpaceMath.Scale(wa, sin); _acrossB = wb + SpaceMath.Scale(la, sin) + SpaceMath.Scale(wa, cos);
     }

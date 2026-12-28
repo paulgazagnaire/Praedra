@@ -115,10 +115,10 @@ internal sealed partial class Planner
     private static List<Circle> RoundHull(Search s, SpaceClass c, in Motion at)
     {
         var rooms = new List<Circle>(s.Rooms);
-        long wide = (c.WidthMm + s.Q.Class.WidthMm) / 2 + BesideMm / 2;
+        long wide = (c.BoxWidthMm + s.Q.Class.BoxWidthMm) / 2 + BesideMm / 2;
         for (int part = -1; part <= 1; part++)
         {
-            var round = new Circle(at.Xmm + SpaceMath.Scale(part * c.LengthMm / 3, SpaceMath.Sin(at.H)), at.Ymm + SpaceMath.Scale(part * c.LengthMm / 3, SpaceMath.Cos(at.H)), wide);
+            var round = new Circle(at.Xmm + SpaceMath.Scale(part * c.BoxLengthMm / 3, SpaceMath.Sin(at.H)), at.Ymm + SpaceMath.Scale(part * c.BoxLengthMm / 3, SpaceMath.Cos(at.H)), wide);
             if (SpaceMath.Length(round.X - s.Q.From.Xmm, round.Y - s.Q.From.Ymm) > wide) rooms.Add(round);
         }
         return rooms;
@@ -302,7 +302,7 @@ internal sealed partial class Planner
             foreach (var w in Ways(s, all))
             {
                 yield return w;
-                if (looked || s.Best != null || s.Turns <= AnyWayTurns || !s.Q.MaySpin || s.OnlyClear || s.Yields) continue;
+                if (looked || s.Best != null || s.Turns <= (s.FliesOn ? FliesOnTurns : AnyWayTurns) || !s.Q.MaySpin || s.OnlyClear || s.Yields) continue;
                 looked = true;
                 foreach (var x in AnyWay(s, all)) yield return x;
             }
@@ -345,7 +345,7 @@ internal sealed partial class Planner
             foreach (var w in PlainWays(s, goal, kind, strict))
             {
                 yield return w;
-                if (looked || s.Best != null || s.Turns <= PlainTurns || s.OnlyClear || s.Inside != null && !s.Through) continue;
+                if (looked || s.Best != null || s.Turns <= (s.FliesOn ? FliesOnTurns : PlainTurns) || s.OnlyClear || s.Inside != null && !s.Through) continue;
                 // nothing after two ticks: from corner to corner first, and on with the search while that is flown
                 looked = true;
                 var was = (s.Bold, s.InTheWay, s.Poor, s.MostWay, s.NoseAlong, s.End);
@@ -361,6 +361,7 @@ internal sealed partial class Planner
     }
 
     private const int PlainTurns = 1;           // after so many ticks without a way it looks for one from corner to corner first
+    private const int FliesOnTurns = 10;        // and one that has a good flight while it looks, after so many. DEFAULT, counted (order 216)
     private static readonly (bool Rolls, int Percent)[] TurnsAtRest = { (true, 50) }, TurnsUnderWay = { (true, 50), (true, 20), (true, 10) }; // how fast it glides, percent of top speed, while it turns first
     private const int CreepPercent = 25;        // of top speed: so slowly it goes on while it lets a friend pass,
     private static readonly int[] CreepTurns = { 0, 30, -30, 60, -60, 90, -90 }, Creeps = { 100, 200, 300, 450, 600 }; // straight at its place, along its nose, or so many degrees to the side, and for so many ticks
@@ -608,7 +609,7 @@ internal sealed partial class Planner
         return new Route(keep.Select(i => r.X[i]).ToArray(), keep.Select(i => r.Y[i]).ToArray(), keep.Select(i => r.Hard[i]).ToArray());
     }
 
-    private static long Easy(long r) => r * EasyPercent / 100 + EasyMm;
+    internal static long Easy(long r) => r * EasyPercent / 100 + EasyMm;
 
     /// <summary>The rooms with some more room, but never more than there is at the start and at the goal.</summary>
     private static List<Circle> Easy(List<Circle> rooms, long x, long y, List<(long X, long Y)> goal, int share = 100) =>
@@ -1032,7 +1033,7 @@ internal sealed partial class Planner
         return best;
     }
 
-    private const long ComesFromMm = 200_000; // over so short a way a ship does not turn its nose: it slides there
+    internal const long ComesFromMm = 200_000; // over so short a way a ship does not turn its nose: it slides there
     private const long LineSpareMm = 100;     // so far outside the shut room a place is looked for, for the rounding
 
     private static bool Free(long x, long y, List<Circle> rooms, long field)

@@ -24,6 +24,7 @@ internal static partial class SpaceCmd
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
         if (who.StartsWith("inside+", StringComparison.Ordinal)) return new Inside(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("aim+", StringComparison.Ordinal)) return new Aims(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("scout+", StringComparison.Ordinal)) return new Scouts(side, Lead(who[6..], side, seed, data)!);
@@ -43,6 +44,7 @@ internal static partial class SpaceCmd
             "tapbig" => new OnceHead(side, AttackManner.Close, big: true),
             "taptwice" => new OnceHead(side, AttackManner.Close, big: true, meanwhile: new OnceHead(side, AttackManner.Close)),
             "flee" => new FleeHead(side),
+            "there" => new AllThere(side),
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
@@ -318,6 +320,44 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
+    /// Leads as the other one does, but one big ship flies to the place that the battle is about and stays there: the Hauler, "a wall of rock", else the one with the most hull left. When it is gone the next one goes.
+    /// The player who came to take a place and has read what for. rule: m7-space-battle §31.9
+    /// </summary>
+    private sealed class Stands(int side, ISpaceCommander? then) : ISpaceCommander
+    {
+        private int _who = -1;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then?.Think(v) ?? Array.Empty<SpaceOrder>(); // stand+idle: only that one ship is sent
+            if (v.Helpless == side || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return orders;
+            var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
+            if (!big.Exists(s => s.Id == _who)) _who = big.OrderByDescending(s => s.Class.Name == "Hauler").ThenByDescending(s => s.Hull).ThenBy(s => s.Id).Select(s => s.Id).DefaultIfEmpty(-1).First();
+            if (big.Find(s => s.Id == _who) is not { } one) return orders;
+            bool goes = one.Order is { Kind: SpaceOrderKind.Move } now && !now.Points.IsEmpty && now.Points[^1] == (place.X, place.Y), there = place.Has(one.Motion.Xmm, one.Motion.Ymm) && one.Order is null or { Kind: SpaceOrderKind.Move };
+            var rest = orders.Where(o => o.Ship != _who);
+            return (goes || there ? rest : rest.Append(SpaceOrder.Move(_who, (place.X, place.Y)))).ToList();
+        }
+    }
+
+    /// <summary>
+    /// One box round the whole fleet and one click on the place that the battle is about, as they stand; then he looks on. The laziest player who has read the line.
+    /// rule: m7-space-battle §25.7, §31.9
+    /// </summary>
+    private sealed class AllThere(int side) : ISpaceCommander
+    {
+        private bool _done;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (_done || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return Array.Empty<SpaceOrder>();
+            _done = true;
+            var own = v.Ships.Where(s => s.Side == side).ToList(); long x = own.Sum(s => s.Motion.Xmm) / own.Count, y = own.Sum(s => s.Motion.Ymm) / own.Count;
+            return Formation.InTurn(v, own.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm - x + place.X, s.Motion.Ymm - y + place.Y))).ToList());
+        }
+    }
+
+    /// <summary>
     /// Leads as the other one does, but knows what the battle is about: every big ship goes for the enemy that has stood longest at the place it guards, for the ship it came to stop or for the one it
     /// came to burn, as soon as it is seen. The plain leader does not look at the task at all. rule: m7-space-battle §31.7 to §31.9
     /// </summary>
@@ -417,6 +457,7 @@ internal static partial class SpaceCmd
             int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
             var f = fights[i / players.Length].On(grade); ulong n = seed + (ulong)k;
             ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
+            if (foe != null) foe = SpaceFight.GoesHome(scene, 1 - f.Side, n + 1_000_003, foe);
             if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
             all[i][k] = BoutOf(scene with { Person = (player is Waits waits ? waits.Then : player is Inside inside ? inside.Then : player is Scouts scouts ? scouts.Then : player) is OnceHead or ClickHead ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
             var one = all[i][k];
