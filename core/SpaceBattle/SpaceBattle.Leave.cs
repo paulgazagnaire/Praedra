@@ -22,9 +22,9 @@ public sealed partial class SpaceBattle
     private SpaceOrder ToEdge(SpaceOrder o, SpacePreview? shown)
     {
         if (shown != null && shown.Shows(o)) return o with { Points = shown.Ship.Order!.Points };
-        var s = _ships[o.Ship];
-        var by = o.Points.IsDefaultOrEmpty ? ImmutableArray<(long X, long Y)>.Empty : o.Points.Select(p => _planner.Reachable(s.Class, p, s.M)).ToImmutableArray();
-        var from = by.IsEmpty ? s.M : new Motion { X = by[^1].X * 1000, Y = by[^1].Y * 1000 };
+        var s = _ships[o.Ship]; var starts = Starts(s);
+        var by = o.Points.IsDefaultOrEmpty ? ImmutableArray<(long X, long Y)>.Empty : o.Points.Select(p => _planner.Reachable(s.Class, p, starts)).ToImmutableArray();
+        var from = by.IsEmpty ? starts : new Motion { X = by[^1].X * 1000, Y = by[^1].Y * 1000 };
         int nose = by.IsEmpty ? s.M.H : by.Length > 1 ? SpaceMath.Direction(by[^1].X - by[^2].X, by[^1].Y - by[^2].Y) : SpaceMath.Direction(by[0].X - s.M.Xmm, by[0].Y - s.M.Ymm);
         long top = Math.Max(1000, Flight.TopSpeed(s.Class, s.EngineHits)), radius = Scene.RadiusMm - EdgeRestMm;
         var rests = _ships.Where(f => f != s && f.Side == s.Side && !f.Gone && f.Order is null or { Goes: true }).Select(f => (At: f.Order is { } go ? go.Points[^1] : (X: f.M.Xmm, Y: f.M.Ymm), Room: Clear(s, f) * EdgeRoomPercent / 100)).ToList(); // where friends lie or will lie

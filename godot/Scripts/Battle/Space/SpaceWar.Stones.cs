@@ -48,7 +48,7 @@ public sealed partial class SpaceWar
     {
         const float Near = 300; float last = line.Leaves, fast = Math.Max(1, line.Speed.Length()); var way = line.Speed / fast; for (int i = 0; i < _f.Length; i++)
         {
-            float t = line.Leaves, wide = (_ships[i].Length + _ships[i].Width) / 2 + Near; for (int n = 0; n < 3; n++) t = Math.Clamp(line.Leaves + (_f[i].Flat(t) - line.From).Dot(way) / fast, line.Leaves, line.Ends);
+            float t = line.Leaves, wide = (Long(i) + Wide(i)) / 2 + Near; for (int n = 0; n < 3; n++) t = Math.Clamp(line.Leaves + (_f[i].Flat(t) - line.From).Dot(way) / fast, line.Leaves, line.Ends);
             if (Stops(line, i, t) && Flat(_f[i].Flat(t) - line.At(t)) < wide) last = Math.Max(last, Math.Min(line.Ends, t + wide / fast));
         }
         return last;

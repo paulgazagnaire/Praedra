@@ -26,12 +26,12 @@ internal static class SpaceRuns
     public static int Off(int a, int b) => Math.Abs(SpaceMath.Delta(a, b));
     /// <summary>How far apart two ships stay at least: friends under way pass over and under one another. rule: m7-space-battle §6.1</summary>
     public static long Room(SpaceShip a, SpaceShip b) => Sheet.Params.PassMm(a.Class, b.Class);
-    /// <summary>The air between two hulls as they lie, length by width; less than 0 = they lie over one another by so much. Worked out here on its own, corner by corner.</summary>
+    /// <summary>The air between two hulls as they lie, length by width of the box the rules keep free, which is as big as the ship is drawn (order 216); less than 0 = they lie over one another by so much. Worked out here on its own, corner by corner.</summary>
     public static long Air(SpaceShip a, SpaceShip b)
     {
         (double X, double Y)[] Corners(SpaceShip s)
         {
-            double h = s.Motion.H * Math.PI / SpaceMath.HalfTurn, l = s.Class.LengthMm / 2.0, w = s.Class.WidthMm / 2.0;
+            double h = s.Motion.H * Math.PI / SpaceMath.HalfTurn, l = s.Class.BoxLengthMm / 2.0, w = s.Class.BoxWidthMm / 2.0;
             return new[] { (l, w), (l, -w), (-l, w), (-l, -w) }.Select(c => (s.Motion.Xmm + c.Item1 * Math.Sin(h) + c.Item2 * Math.Cos(h), s.Motion.Ymm + c.Item1 * Math.Cos(h) - c.Item2 * Math.Sin(h))).ToArray();
         }
         var (p, q) = (Corners(a), Corners(b));

@@ -91,7 +91,7 @@ public class SpaceFrontTests(ITestOutputHelper output)
     [InlineData(7)]
     public void ALostShipHeardAgainFindsNobodyNew(ulong seed)
     {
-        var data = SpaceSpecials.With(p => p with { StartFlyTicks = 300, IdleTicks = 0 });
+        var data = SpaceSpecials.With(p => p with { StartFlyTicks = 300, IdleTicks = 0, BoxPercent = 100 }); // the box of before order 216, on which the circles of the escorts hang; as the game flies: T737
         var scene = SpaceScene.Of(SpaceGround.Load(Design, "shallows"), SpaceFleet.Of("Decree", "Writ"), SpaceFleet.Of("Grudge", "Grudge", "Wasp"), 0, seed, data);
         var b = SB.Create(scene, data, seed, true, true);
         int found = 0, again = 0;
@@ -116,6 +116,21 @@ public class SpaceFrontTests(ITestOutputHelper output)
         output.WriteLine($"{b.Tick}: the last first contact or sight until {found}, others until {again}");
         Assert.True(again > found + 100, "nobody was heard again: this start says nothing");
         Assert.Equal(found + Wait, b.Front!.StartsAt);
+    }
+
+    // m7-space-battle T737: the same three starts as the game flies them, with the box of today and the rule of the three minutes (T276): the edge is due at 1800 at the latest, however often the two escorts see each other
+    // on their circles (the Admiral, 2026-12-28; without that rule, in the last of the three, they do so every 88 s, and it is due at 6389)
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    [InlineData(7)]
+    public void TwoFleetsThatLieStillDoNotSitThere(ulong seed)
+    {
+        var data = SpaceSpecials.With(p => p with { StartFlyTicks = 300 });
+        var b = SB.Create(SpaceScene.Of(SpaceGround.Load(Design, "shallows"), SpaceFleet.Of("Decree", "Writ"), SpaceFleet.Of("Grudge", "Grudge", "Wasp"), 0, seed, data), data, seed, true, true);
+        while (b.Tick < 1800 && b.Front == null) b.Step();
+        Assert.NotNull(b.Front);
+        Assert.InRange(b.Front.StartsAt, 0, 1800);
     }
 
     // m7-space-battle T276: whoever attacks and does nothing gets the edge after 3 minutes, though both sides see each other all the time; with the switch at 0 it never comes

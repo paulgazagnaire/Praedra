@@ -58,7 +58,7 @@ public class SpaceShellsCheckedTests(ITestOutputHelper output)
     private static Count Fought(SB b, ISpaceCommander[] led, int most = int.MaxValue)
     {
         var units = b.Ships.Concat(b.Fighters).OrderBy(u => u.Id).ToArray();
-        var hulls = units.Select(u => new Hull(u.Class.LengthMm / 2000.0, u.Class.WidthMm / 2000.0)).ToArray();
+        var hulls = units.Select(u => new Hull(u.Class.BoxLengthMm / 2000.0, u.Class.BoxWidthMm / 2000.0)).ToArray();
         var died = new int[units.Length];
         Lies[] Now() => units.Select(u => u.Out ? new Lies(true, u.M.X / 1e6, u.M.Y / 1e6, u.M.H * 2 * Math.PI / SpaceMath.Turn) : Hulk(u)).ToArray();
         // a ship that is destroyed burns in one piece, the longer the bigger it is, and glides on to where its wreck will lie: its way dies down over 14 s, its swing over 2.5 s
