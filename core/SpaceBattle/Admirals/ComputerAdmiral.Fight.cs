@@ -89,11 +89,9 @@ public sealed partial class ComputerAdmiral
     private bool OneTarget => _d.OneTarget && !Beginner && _p.Big.Count > 1;
 
     /// <summary>It is on its way to a place beside the fight that the table chose for it. It is called back when it is there and not half way, for big ships that are told something new all the time only turn; but after `AsideTicks` at the latest. rule: m7-space-battle §30.4 (All at one)</summary>
-    private bool StepsAside(ShipView s) => !_strong && !Dry && _p.Tick - _asideSince.GetValueOrDefault(s.Id, _p.Tick) < AsideTicks && s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) > DoneMm && (Bound(s) || _besideAt.TryGetValue(s.Id, out var to) && to == o.Points[^1]);
-    private readonly SortedDictionary<int, (long X, long Y)> _besideAt = new(); // by big ship: where the table sent it last. Its way into the line, from before the fight, is no stepping aside
-
-    private bool Beside(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } o && _besideAt.TryGetValue(s.Id, out var to) && to == o.Points[^1];
-    private readonly SortedDictionary<int, int> _asideSince = new(); // by big ship: when it last turned from the fight to a place
+    private bool StepsAside(ShipView s) => !_strong && !Dry && s.Order is { Kind: SpaceOrderKind.Move } o && Picture.Far(s.Motion, o.Points[^1]) > DoneMm && (Beside(s) ? _p.Tick - _besideAt[s.Id].Since < AsideTicks : Bound(s));
+    private bool Beside(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } o && _besideAt.TryGetValue(s.Id, out var to) && (to.X, to.Y) == o.Points[^1];
+    private readonly SortedDictionary<int, (long X, long Y, int Since)> _besideAt = new(); // by big ship: where the table sent it last, and when. Its way into the line, from before the fight, is no stepping aside
 
     /// <summary>The one enemy that is the best for all big ships together.</summary>
     private IEnumerable<bool> Choose()
@@ -274,11 +272,7 @@ public sealed partial class ComputerAdmiral
         }
         if (_p.Mine(id) is not { } s || Bound(s)) yield break;
         if (pick == null || pick.Kind == SpaceOrderKind.Attack && _p.Foe(pick.Target) is not { Seen: true } || pick.Kind == SpaceOrderKind.Escort && _p.Mine(pick.Target) == null) yield break;
-        if (pick.Kind == SpaceOrderKind.Move)
-        {
-            if (!Beside(s)) _asideSince[id] = _p.Tick; // from one place on to the next: the time runs on
-            _besideAt[id] = pick.Points[^1];
-        }
+        if (pick.Kind == SpaceOrderKind.Move) _besideAt[id] = (pick.Points[^1].X, pick.Points[^1].Y, _p.Tick);
         Give(pick);
     }
 

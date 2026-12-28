@@ -51,8 +51,9 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
         return (two, same, aside, back, backToSame, fire, allFire, longest);
     }
 
-    // m7-space-battle T780: the even fleets of T306, two starts, both seats, four minutes, against the simple leader: whenever two or more of its big ships attack, they attack the same enemy, at least 95 of 100 times; without the rule
-    // it was less than 70. They still step aside, and whoever did goes back to the enemy that the others are at
+    // m7-space-battle T780: the even fleets of T306, two starts, both seats, four minutes, against the simple leader: whenever two or more of its big ships attack and none of them leaves, they attack the same enemy, at least 95 of 100
+    // times; without the rule it was less than 70. They still step aside, none for longer than a minute without a break, and whoever did goes back to the enemy that the others are at. It asks about orders: what the guns hit is printed
+    // (all that fire at one enemy: 54 of 100 without the rule, 59 to 62 with it over 96 battles, four battles are too few to ask for that)
     [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
     public void AllAtOneAndEachMayStepAside(AdmiralGrade grade)
     {
@@ -61,6 +62,7 @@ public class SpaceOneTargetTests(ITestOutputHelper output)
         Assert.True(with.Two > 100 && without.Two > 100);
         Assert.True(with.Same * 100 >= with.Two * 95, $"{with}"); Assert.True(without.Same * 100 < without.Two * 70, $"{without}");
         Assert.True(with.Aside * 4 > without.Aside, $"{with.Aside} of {without.Aside}");
+        Assert.True(with.LongestAside <= 60, $"{with.LongestAside} s aside"); // one was away for 201 s, from place to place
         Assert.True(with.Back >= 5 && with.BackToSame * 100 >= with.Back * 90, $"{with}");
     }
 
