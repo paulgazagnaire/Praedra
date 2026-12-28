@@ -313,10 +313,17 @@ public class SpaceOrderTests
     // m7-space-battle T506 (68 B3): the way shown is the way flown for two points in a row too. The same start and the same way to give the order, 90 lists of two random places: at most two of them are flown
     // more than 300 m beside the way that was shown. Before, one in five was: past the first point the Mandate looked for a sooner way than a makeshift one, and the preview had not
     [Fact]
-    public void TheSecondStretchShownIsFlown()
+    public void TheSecondStretchShownIsFlown() => Assert.True(FlownOtherwise(1, 91) is var off && off.Count <= 2, $"{off.Count}: {string.Join("; ", off)}");
+
+    // m7-space-battle T736: the same for the 360 lists after those, and none of them: with nobody else on the move the ship does not look for some seconds less on another way than the one shown (5 of them before)
+    [Fact]
+    public void WithNobodyAboutItIsFlownAsShown() => Assert.Empty(FlownOtherwise(91, 451));
+
+    /// <summary>The lists of two random places, by number, of which the ship flies one more than 300 m beside what was shown.</summary>
+    private static List<string> FlownOtherwise(int first, int end)
     {
         var off = new System.Collections.Concurrent.ConcurrentBag<string>();
-        Parallel.For(1, 91, n =>
+        Parallel.For(first, end, n =>
         {
             var rng = new GameRng((ulong)n);
             var b = SB.Create(Scene("five-wasps") with { Ships = Scene("five-wasps").About }, SpaceData.Default, 1, false, true);
@@ -331,6 +338,6 @@ public class SpaceOrderTests
             for (int t = 0; t < 6000 && b.Ships[0].CurrentPlan != null; t++) { b.Step(); if (t % 5 == 0) most = Math.Max(most, shown.Min(m => Away(m, b.Ships[0].Motion))); }
             if (most > 300 * M) off.Add($"{n}: {most / M} m, {plan.Kind}");
         });
-        Assert.True(off.Count <= 2, $"{off.Count}: {string.Join("; ", off)}");
+        return off.ToList();
     }
 }

@@ -422,7 +422,7 @@ public sealed partial class SpaceBattle
                 else MakePlan(s, PlanReason.Blocked);
             }
             else if (s.ShutBy >= 0 && s.Plan == null && s.RetryAt < 0) { if (Tick % LookTicks == 0) AskForWay(s, s.ShutBy); }
-            else if (Tick % LingerTicks == 0 && Lingers(s) && Tick - s.ShownAt >= LingerTicks) LookForSooner(s); // the way that was shown is flown first. rule: m7-space-battle §10.11
+            else if (Tick % LingerTicks == 0 && Lingers(s) && Tick - s.ShownAt >= LingerTicks && !AsShown(s)) LookForSooner(s); // the way that was shown is flown first. rule: m7-space-battle §10.11
             else if (Tick % LingerTicks == 0 && LingersAside(s))
             {
                 s.Search = BeginYield(s, s.Order!, PlanReason.Blocked, onlyClear: true);
@@ -460,7 +460,7 @@ public sealed partial class SpaceBattle
             }
         Relieve();
         Look();
-        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); }
+        if (Data.Params.Guns) { FireAll(); LandAll(); CountDamage(); RaiseShields(); CountWeakSides(); FindWorst(); }
         Beams();
         Fields();
         Jumps();
@@ -785,6 +785,12 @@ public sealed partial class SpaceBattle
     /// </summary>
     private bool Lingers(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Goes: true } && s.PlannedTo == s.Leg
         && s.Plan is { } p && (p.Kind != PlanKind.Normal && !p.Bold || p.Anew && s.FoeMet) && p.Arrive - Tick > 2 * SoonerTicks;
+
+    /// <summary>
+    /// It flies the way that was shown when it got this order, and nobody that its side knows of is on the move but its own escorts: nothing has left its way, and whatever is sooner was looked for before it was shown. It is flown as it was
+    /// shown, not some seconds sooner another way. One that stops at every corner still looks. rule: m7-space-battle §7.5, §17.3
+    /// </summary>
+    private bool AsShown(SpaceShip s) => s.ShownAt >= s.ToldAt && s.Plan is { Anew: false, Kind: not PlanKind.LastWay } && _ships.All(x => x == s || x.Gone || x.M.Speed == 0 && x.Plan == null || x.Side != s.Side && !Seen(s.Side, x) || x.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == s.Id);
 
     /// <summary>
     /// The same for the last stretch of a list, while the ship is not there yet: when it passes the waypoint before it, it would look for a sooner way than a makeshift one. A preview does that now.

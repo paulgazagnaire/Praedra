@@ -484,6 +484,7 @@ public sealed partial class SpaceBattle
         t.Tally.ShieldTaken += toll.Shield; t.Tally.HullTaken += toll.Hull;
         if (toll.Hull > 0) NoteBlow(by, t, toll.Hull);
         by.Tally.ShieldDone += toll.Shield; by.Tally.HullDone += toll.Hull;
+        if (by.Side != t.Side) NoteHarm(by, t.Side, toll.Shield + toll.Hull); // rule: m7-space-battle §17.7
     }
 
     /// <summary>How the shells that struck it ended; a hit too weak to count is still a hit.</summary>
