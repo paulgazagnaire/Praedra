@@ -39,6 +39,9 @@ public sealed record AdmiralDials
     /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
     public int HandLeavePercent { get; init; } = 20;
     public int CollectiveLeavePercent { get; init; } = 30;
+    /// <summary>A big ship at which all of them shoot runs behind its friends when so much of its shield is left, percent; it comes back. 0 = never. rule: m7-space-battle §30.14</summary>
+    public int HandRunsPercent { get; init; } = 25;
+    public int CollectiveRunsPercent { get; init; } = 40;
     /// <summary>What the ships a battle is about count together, in percent of all that this side fights with. 0 = it knows nothing of the task. rule: m7-space-battle §30.9</summary>
     public int TaskPercent { get; init; } = 100;
     /// <summary>The beginner: so many seconds after one ship the next one sets out. 0 = they come together. rule: m7-space-battle §30.12</summary>
@@ -53,8 +56,6 @@ public sealed record AdmiralDials
     public bool Charge { get; init; }
     /// <summary>In a battle about a place it wins the fight first and then stands there. rule: m7-space-battle §30.13</summary>
     public bool PlaceLater { get; init; }
-    /// <summary>Trial of order 218.</summary>
-    public int Heap { get; init; }
     /// <summary>For trials.</summary>
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>
@@ -69,7 +70,7 @@ public sealed record AdmiralDials
     public bool Wings { get; init; } = true;
     public bool MannersAlone { get; init; } = true;
 
-    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Heap), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone) };
+    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone) };
 
     private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && !Trials.Contains(x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 

@@ -1,25 +1,29 @@
 namespace Praedra.Core.SpaceBattle;
 
-/// <summary>This part: most of their guns lie on one of its ships, and what the others make of it. rule: m7-space-battle §30.14</summary>
+/// <summary>This part: nearly all of their shells strike one of its ships. She runs behind her friends and comes back, the others close in. rule: m7-space-battle §30.14</summary>
 public sealed partial class ComputerAdmiral
 {
     private const int HeapPercent = 70, HeapOverPercent = 50; // of all that its big ships have lost in the last quarter of a minute: with so much on one of them they all shoot at her, with less than the second it is over. DEFAULT
     private const int HeapLeastPercent = 4;       // of her hull and shield she has lost by then: a scratch is no heap. DEFAULT
-    private const int HeapFades = 30;             // looks: what was lost before counts less and less, half a second a look. DEFAULT
+    private const int HeapFades = 30;             // looks: what was lost before counts less and less. DEFAULT
     private const int HeapForTicks = 80;          // it is over when it has not looked like one for so long. DEFAULT
-    private const int BesideDegrees = 60;         // so far off the bow of one of them a ship is at its side: it turns in. DEFAULT
-    private const int BesideAtPercent = 85;       // of its own good range: so far off it takes its place there. DEFAULT
+    private const long RunsMm = 3_500_000;        // so far she runs. DEFAULT
+    private const int RunsAsideDegrees = 45;      // and no more than this out of the straight way from them, towards her friends. DEFAULT
+    private const int BackPercent = 50;           // of her shield: with so much she comes back (the Admiral, 2026-12-28). DEFAULT
+    private const int AwayTicks = 450;            // she comes back after so long whatever her shield says: nobody hides for the rest of the battle. DEFAULT
+    private const int RunsAgainTicks = 600;       // nobody runs twice within a minute (the Admiral, 2026-12-28)
 
     private int _heaped = -1, _heapSeen;          // the one they all shoot at, and when it looked so last
     private readonly SortedDictionary<int, (long Lost, long Left)> _loses = new(); // by big ship: what it has lost of late, and hull and shield at the last look
-    private readonly SortedDictionary<int, (int At, (long X, long Y) To)> _toSide = new(); // by own ship: at whose side it takes a place, and where
+    private (int Id, int Since, (long X, long Y) To)? _runs; // who runs, since when and whereto: one at a time
+    private readonly SortedDictionary<int, int> _ranAt = new(); // by big ship: when it ran last
 
     /// <summary>
     /// The one of its big ships that nearly all of their shells strike: she alone loses shield and hull, and two of their big ones or more have her in reach. Anybody sees that who looks at the field. -1 = nobody. rule: m7-space-battle §30.14
     /// </summary>
     private int Heaped()
     {
-        long all = 0; ShipView? she = null; long most = 0;
+        long all = 0, most = 0; ShipView? she = null;
         foreach (var s in _p.Big)
         {
             long left = s.Hull + s.Shield, lost = _loses.TryGetValue(s.Id, out var had) ? had.Lost * (HeapFades - 1) / HeapFades + Math.Max(0, had.Left - left) : 0;
@@ -33,81 +37,62 @@ public sealed partial class ComputerAdmiral
     private static bool Reaches(Known f, ShipView s) => !f.Class.Small && Picture.Far(s.Motion, f.M) < f.Class.LongReachMm;
 
     /// <summary>
-    /// They all shoot at one ship: she gives way, bow on them, and draws them along; the others are shot at by nobody and go to the side of whoever is nearest among those that shoot at her. rule: m7-space-battle §30.14
+    /// They all shoot at one ship. When her shield is nearly down she runs as fast as she can, behind her friends; whoever chases her shows them his flank. The others go for whoever is nearest to them among those that shoot at her. A single
+    /// ship runs nowhere, nor does anybody when the fight has gone dry. rule: m7-space-battle §30.14
     /// </summary>
     private void Heap()
     {
-        int now = _d.Heap == 0 || Beginner ? -1 : Heaped();
-        if (_d.Heap == 0 || Beginner || _stage != Stage.Fight || Dry) { _heaped = -1; _toSide.Clear(); return; }
-        if (now >= 0 && now != _heaped) { _heaped = now; _toSide.Clear(); _story.Add($"{_p.Tick / 10} heap {now}"); }
-        if (now >= 0) _heapSeen = _p.Tick;
-        else if (_heaped >= 0 && _p.Tick - _heapSeen > HeapForTicks) { _heaped = -1; _toSide.Clear(); }
-        if (_heaped < 0 || _p.Mine(_heaped) is not { } she || !Free(she)) return;
+        int below = Hand ? _d.HandRunsPercent : _d.CollectiveRunsPercent;
+        if (below == 0) return;
+        int now = Heaped();
+        if (_stage != Stage.Fight || Dry) { _heaped = -1; _runs = null; return; }
+        if (now >= 0) (_heaped, _heapSeen) = (now, _p.Tick);
+        else if (_p.Tick - _heapSeen > HeapForTicks) _heaped = -1;
+        if (_runs is { } run && !Running(run)) _runs = null;
+        if (_heaped < 0 || _p.Mine(_heaped) is not { } she) return;
         var they = _p.Seen.Where(f => Reaches(f, she)).OrderBy(f => Picture.Far(she.Motion, f.M)).ThenBy(f => f.Id).ToList();
         if (they.Count == 0) return;
-        if (_d.Heap is 6 or 7 && she.Shield * 100 < she.Class.ShieldMilli * (long)RunsBelowPercent) { _hunters.Add(she.Id); Off(she, they); }
-        else if (_d.Heap is 1 or 2 or 3 or 5 or 6 && !she.Class.SideOn)
-        {
-            _hunters.Add(she.Id);
-            if (she.Order is not { Kind: SpaceOrderKind.Attack, Manner: AttackManner.KeepAway } o || o.Target != they[0].Id && !they.Exists(f => f.Id == o.Target)) Give(SpaceOrder.Attack(she.Id, they[0].Id, AttackManner.KeepAway));
-        }
-        if (_d.Heap == 1) return;
+        if (_runs == null && MayBeSent(she) && she.Shield * 100 < SpaceDamage.ShieldCap(she.Class, she.Hull) * below && (!_ranAt.TryGetValue(she.Id, out int at) || _p.Tick - at >= RunsAgainTicks)) Run(she, they);
+        if (Plan == AdmiralPlan.Charge) return; // there everybody is at them already
         foreach (var s in _p.Big)
         {
-            if (s.Id == she.Id || !Free(s)) continue;
-            var at = they.OrderBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).First();
+            if (s.Id == _heaped || !MayBeSent(s)) continue;
             _hunters.Add(s.Id);
-            if (_d.Heap is 5 or 7) { if (s.Order is not { Kind: SpaceOrderKind.Attack, Manner: AttackManner.Close } a || !they.Exists(f => f.Id == a.Target)) Give(SpaceOrder.Attack(s.Id, at.Id)); continue; }
-            if (_d.Heap == 3)
-            {
-                if (s.Order is not { Kind: SpaceOrderKind.Attack, Manner: AttackManner.FromBehind } b || !they.Exists(f => f.Id == b.Target)) Give(SpaceOrder.Attack(s.Id, at.Id, AttackManner.FromBehind));
-                continue;
-            }
-            Beside(s, at);
+            if (s.Order is not { Kind: SpaceOrderKind.Attack } o || !they.Exists(f => f.Id == o.Target)) Give(SpaceOrder.Attack(s.Id, they.OrderBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).First().Id));
         }
-
-        bool Free(ShipView s) => !Picture.Drifts(s) && !Grips(s) && !_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && _orders.TrueForAll(o => o.Ship != s.Id || o.Kind != SpaceOrderKind.Retreat);
     }
 
-    /// <summary>To the side of that one, the side on which it is already; once it is there it turns in and attacks. rule: m7-space-battle §30.14</summary>
-    private void Beside(ShipView s, Known at)
+    /// <summary>It flies, it holds nobody in its beam, nobody else has sent it, and it does not leave.</summary>
+    private bool MayBeSent(ShipView s) => !Picture.Drifts(s) && !Grips(s) && !_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && _orders.TrueForAll(o => o.Ship != s.Id || o.Kind != SpaceOrderKind.Retreat);
+
+    /// <summary>
+    /// She goes on running until half of her shield is back; when she is there and is shot at all the same, or has been away for too long, she comes back as well. She goes for whoever is nearest then. rule: m7-space-battle §30.14
+    /// </summary>
+    private bool Running((int Id, int Since, (long X, long Y) To) run)
     {
-        if (_toSide.TryGetValue(s.Id, out var had) && _p.Foe(had.At) is { Seen: true } same) at = same;
-        int off = SpaceMath.Delta(at.M.H, Picture.Way(at.M, s.Motion));
-        long far = s.Class.GoodRangeMm * (long)BesideAtPercent / 100;
-        int h = SpaceMath.Wrap(at.M.H + (off >= 0 ? 1L : -1L) * SpaceMath.QuarterTurn);
-        (long X, long Y) to = (at.M.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(h)), at.M.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(h)));
-        bool there = Math.Abs(off) >= BesideDegrees * SpaceMath.Degree || had.At == at.Id && had.To == default;
-        if (there || !Free(s.Class, to))
-        {
-            _toSide[s.Id] = (at.Id, default);
-            if (s.Order is not { Kind: SpaceOrderKind.Attack } o || o.Target != at.Id) Give(SpaceOrder.Attack(s.Id, at.Id));
-            return;
-        }
-        if (had.At == at.Id && s.Order?.Kind == SpaceOrderKind.Move && SpaceMath.Length(had.To.X - to.X, had.To.Y - to.Y) < NewPlaceMm) return;
-        _toSide[s.Id] = (at.Id, to);
-        Give(SpaceOrder.Move(s.Id, to) with { Facing = SpaceMath.Direction(at.M.Xmm - to.X, at.M.Ymm - to.Y) });
+        if (_p.Mine(run.Id) is not { } she || Picture.Drifts(she) || she.Order?.Kind == SpaceOrderKind.Retreat || _orders.Exists(o => o.Ship == she.Id && o.Kind == SpaceOrderKind.Retreat)) return false;
+        bool there = Picture.Far(she.Motion, run.To) <= DoneMm, hit = _felt.TryGetValue(she.Id, out var had) && _p.Tick - had.HitAt <= LiesTicks;
+        if (she.Shield * 100 < SpaceDamage.ShieldCap(she.Class, she.Hull) * BackPercent && _p.Tick - run.Since < AwayTicks && !(there && hit)) { _hunters.Add(she.Id); _orders.RemoveAll(o => o.Ship == she.Id && o.Kind != SpaceOrderKind.Behaviour); return true; }
+        if (Nearest(she) is { Seen: true } f) Give(SpaceOrder.Attack(she.Id, f.Id));
+        return false;
     }
 
-    private const int RunsBelowPercent = 40;
-    private const long RunsMm = 3_500_000;
-
-    /// <summary>Away from those that shoot at her and towards her friends, as fast as she can, and there her bow turns to them again.</summary>
-    private void Off(ShipView she, List<Known> they)
+    /// <summary>Away from them and towards her friends, and there her strong side turns to them again. Where rocks leave her no place she stays and fights. rule: m7-space-battle §30.14</summary>
+    private void Run(ShipView she, List<Known> they)
     {
-        if (she.Order is { Kind: SpaceOrderKind.Move } o && _toSide.TryGetValue(she.Id, out var had) && had.To == o.Points[^1] && Picture.Far(she.Motion, had.To) > DoneMm) return; // on her way
-        var from = Picture.Middle(they.Select(f => f.M)); var friends = _p.Big.Where(s => s.Id != she.Id).Select(s => s.Motion).ToList();
-        int away = SpaceMath.Direction(she.Motion.Xmm - from.X, she.Motion.Ymm - from.Y);
-        if (friends.Count > 0) { var f = Picture.Middle(friends); int turn = SpaceMath.Delta(away, SpaceMath.Direction(f.X - she.Motion.Xmm, f.Y - she.Motion.Ymm)); away = SpaceMath.Wrap((long)away + Math.Clamp(turn / 2, -45 * SpaceMath.Degree, 45 * SpaceMath.Degree)); }
+        var friends = _p.Big.Where(s => s.Id != she.Id && !Picture.Drifts(s) && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => s.Motion).ToList();
+        if (friends.Count == 0) return;
+        var (from, to) = (Picture.Middle(they.Select(f => f.M)), Picture.Middle(friends));
+        int away = SpaceMath.Direction(she.Motion.Xmm - from.X, she.Motion.Ymm - from.Y), most = RunsAsideDegrees * SpaceMath.Degree;
+        away = SpaceMath.Wrap((long)away + Math.Clamp(SpaceMath.Delta(away, SpaceMath.Direction(to.X - she.Motion.Xmm, to.Y - she.Motion.Ymm)) / 2, -most, most));
         foreach (int off in new[] { 0, 30, -30, 60, -60 })
         {
             int h = SpaceMath.Wrap((long)away + off * SpaceMath.Degree);
             (long X, long Y) p = (she.Motion.Xmm + SpaceMath.Scale(RunsMm, SpaceMath.Sin(h)), she.Motion.Ymm + SpaceMath.Scale(RunsMm, SpaceMath.Cos(h)));
             if (!Free(she.Class, p)) continue;
-            _toSide[she.Id] = (-1, p);
-            Give(SpaceOrder.Move(she.Id, p) with { Facing = SpaceMath.Direction(from.X - p.X, from.Y - p.Y) });
+            Give(SpaceOrder.Move(she.Id, p) with { Facing = Nose(she, p) });
+            _hunters.Add(she.Id); _runs = (she.Id, _p.Tick, p); _ranAt[she.Id] = _p.Tick;
             return;
         }
-        Give(SpaceOrder.Attack(she.Id, they[0].Id, AttackManner.KeepAway));
     }
 }

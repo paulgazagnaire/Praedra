@@ -236,7 +236,9 @@ public sealed partial class ComputerAdmiral
         _off |= Attacks || Prey || left * 100 < _full * WornPercent || _p.Seen.Exists(f => !f.Class.Small && _p.Big.Exists(s => Picture.Far(s.Motion, f.M) < s.Class.LongReachMm));
         if (_off && _stage != Stage.Fight && Contact()) { _stage = Stage.Fight; _foughtAt = v.Tick; } // a scout that comes and goes lures nobody out
         Hurts();
+        _hunters.Clear(); Feel();
         Slip();
+        Heap();
         if (_stage != Stage.Fight || v.Tick - _seenAt <= LostTicks) return true;
         Change(AdmiralPlan.Press);
         return false;
@@ -252,7 +254,7 @@ public sealed partial class ComputerAdmiral
     {
         if (!_off) return _orders.ToArray();
         _slant ??= Attacks ? Slant() : 0;
-        var told = (_charge ??= new SimpleEnemy(_side)).Think(v).Where(o => _orders.TrueForAll(x => x.Ship != o.Ship) && v.Ship(o.Ship)?.Order?.Kind != SpaceOrderKind.Retreat);
+        var told = (_charge ??= new SimpleEnemy(_side)).Think(v).Where(o => _orders.TrueForAll(x => x.Ship != o.Ship) && o.Ship != (_runs?.Id ?? -1) && v.Ship(o.Ship)?.Order?.Kind != SpaceOrderKind.Retreat);
         return _orders.Concat(told.Select(Slanted)).ToArray();
 
         SpaceOrder Slanted(SpaceOrder o) // only its first way, and only while there is nobody to shoot at
