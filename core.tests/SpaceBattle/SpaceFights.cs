@@ -20,6 +20,16 @@ internal static class SpaceFights
     }
     /// <summary>A test that turns all guns up or down means the shells as well, unless it says otherwise.</summary>
     public static SpaceParams Dialled(SpaceParams p) => p.DamagePercent == Numbers.DamagePercent || p.ShellDamagePercent != Numbers.ShellDamagePercent ? p : p with { ShellDamagePercent = p.DamagePercent };
+    /// <summary>
+    /// The same numbers with the hulls that these four had until every row took the size of its model (T742): for scenes that were built round them to the metre. Beside each of those scenes stands one
+    /// that asks the same of today's hulls.
+    /// </summary>
+    public static SpaceData OldHulls(SpaceData data) => data.With("Mandate", c => Hull(data, c, 900, 216)).With("Rake", c => Hull(data, c, 480, 175)).With("Decree", c => Hull(data, c, 600, 191)).With("Grudge", c => Hull(data, c, 700, 195));
+    private static SpaceClass Hull(SpaceData data, SpaceClass c, int length, int width) => c with
+    {
+        LengthMm = length * 1000, WidthMm = width * 1000, BoxLengthMm = length * 10 * data.Params.BoxPercent, BoxWidthMm = width * 10 * data.Params.BoxPercent,
+        StartRoomMm = length * 500 + data.Params.RockMarginM * 1000, RockRoomMm = length * 5 * data.Params.BoxPercent + data.Params.RockMarginM * 1000, OverStoneMm = c.OverStoneMm == 0 ? 0 : length * 10 * data.Params.OverStonePercent,
+    };
     /// <summary>Everybody sees everybody.</summary>
     public static readonly SpaceData Clear = With(p => p with { Fog = false });
     /// <summary>And every gun does all of its damage: for tests that weigh a single hit, or time a weapon by what it takes away. How much of it counts in a battle is `DamagePercent` (T520). rule: m7-space-battle §12.6</summary>
