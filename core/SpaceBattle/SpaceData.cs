@@ -243,7 +243,11 @@ public sealed class SpaceData
 }
 
 /// <summary>A circle on the field, millimetres.</summary>
-public readonly record struct Circle(long X, long Y, long R);
+public readonly record struct Circle(long X, long Y, long R)
+{
+    /// <summary>Free as yet: a big enemy under way will come to lie there. A way is bent round it, but no flight is held against it: that is held against the enemy's own flight. rule: m7-space-battle §7.5 (T748)</summary>
+    public bool Later { get; init; }
+}
 
 /// <summary>A rock or a gas cloud: all its circles together. rule: m7-space-battle §2.2</summary>
 public sealed record SpaceShape(int Id, string Size, ImmutableArray<Circle> Circles)

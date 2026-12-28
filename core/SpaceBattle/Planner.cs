@@ -822,14 +822,14 @@ internal sealed partial class Planner
         long v = from.Speed, slide = Flight.Slide(c, v), x = from.Xmm, y = from.Ymm;
         long ex = v == 0 ? x : x + from.VX * slide / v, ey = v == 0 ? y : y + from.VY * slide / v;
         // a little more room than the battle asks for, but never more than there is right now
-        void Add(long cx, long cy, long r, long more) => rooms.Add(new Circle(cx, cy, Math.Min(r + more, Math.Max(r, Routes.Near(x, y, ex, ey, cx, cy)))));
+        void Add(long cx, long cy, long r, long more, bool later = false) => rooms.Add(new Circle(cx, cy, Math.Min(r + more, Math.Max(r, Routes.Near(x, y, ex, ey, cx, cy)))) { Later = later });
         foreach (var r in _scene.InTheWay(c)) Add(r.X, r.Y, r.R + c.RockRoomMm, spare ? RockSpareMm : 0);
         foreach (var o in movers)
         {
             if (!o.Settled && !o.WillStand) continue;
             var m = o.Rest;
             long least = _p.PassMm(c, o.Class);
-            if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0); // else that ship comes here once this one is gone
+            if (Routes.Near(x, y, ex, ey, m.Xmm, m.Ymm) >= least) Add(m.Xmm, m.Ymm, least, spare ? KeepOffMm : 0, !o.Settled); // else that ship comes here once this one is gone
         }
         return rooms;
     }
@@ -1044,7 +1044,14 @@ internal sealed partial class Planner
     }
 
     /// <summary>Whole ways through all points: every choice at the first blocked leg, the shortest way for the others.</summary>
-    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0) => OnOneSide(s, from, points, rooms, EveryRoute(s, from, points, rooms, kind));
+    private List<Route> AllRoutes(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind = 0)
+    {
+        var found = OnOneSide(s, from, points, rooms, EveryRoute(s, from, points, rooms, kind));
+        if (found.Count > 0 || !rooms.Exists(c => c.Later)) return found;
+        var now = rooms.FindAll(c => !c.Later); // no way round them, or the place itself lies in one: they are free as yet. rule: m7-space-battle §7.5 (T748)
+        return OnOneSide(s, from, points, now, EveryRoute(s, from, points, now, kind + ThroughLater));
+    }
+    private const int ThroughLater = 1000; // such ways are kept apart from the others
 
     private List<Route> EveryRoute(Search? s, in Motion from, List<(long X, long Y)> points, List<Circle> rooms, int kind)
     {

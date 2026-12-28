@@ -112,7 +112,7 @@ internal sealed class Mover
     public bool Settled { get; }
     /// <summary>It lies still and will not move by itself.</summary>
     public bool Standing { get; }
-    /// <summary>A big enemy under way: a way is laid round the spot where the flight it is taken to fly ends, as round a ship that lies there. rule: m7-space-battle §7.5</summary>
+    /// <summary>A big enemy under way: ways are bent round the spot where the flight it is taken to fly ends, but that spot is free until it is there. rule: m7-space-battle §7.5</summary>
     public bool WillStand { get; private set; }
     /// <summary>One of our own: it tells where it goes.</summary>
     public bool Friend { get; private init; }
@@ -142,8 +142,8 @@ internal sealed class Mover
         return new Mover(id, c, now, null, 0, false, g);
     }
 
-    /// <summary>The same, and where its flight ends no way leads through. rule: m7-space-battle §7.5</summary>
-    public Mover ShutsItsEnd() { WillStand = true; return this; }
+    /// <summary>The same, and ways are bent round the spot where its flight ends. rule: m7-space-battle §7.5</summary>
+    public Mover ComesToStand() { WillStand = true; return this; }
 
     /// <summary>A ship without engines, of either side.</summary>
     public static Mover Drifting(int id, SpaceClass c, in Motion now) => new(id, c, now, null, 0, now.Speed == 0, null) { Drifts = now.Speed > 0 };

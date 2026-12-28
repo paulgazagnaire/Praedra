@@ -38,6 +38,7 @@ internal struct Lookout
 
     public Lookout(SpaceClass c, List<Circle> rooms, IReadOnlyList<Mover> movers, in Motion from, long field, SpaceParams p, long spare = Planner.KeepOffMm, bool theyBrake = false, IReadOnlyList<Mover>? friends = null)
     {
+        if (rooms.Exists(r => r.Later)) rooms = rooms.FindAll(r => !r.Later); // rule: m7-space-battle §7.5 (T748)
         _c = c; _rooms = rooms; _field = field;
         foreach (var o in movers) if (!(o.Standing && o.Settled)) _movers.Add(o);
         if (friends is { Count: > 0 })
