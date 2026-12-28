@@ -24,11 +24,24 @@ public partial class SpaceCommand
     void WriteFoe(SpacePane p)
     {
         var s = _view.Ship(_foeShown); var c = s.Class; float right = Wide.X - 40, wide = Math.Max(156, SpacePane.Wide(c.Name, 32)), x = right - wide; var icon = SpaceIcons.Class(c.Name, "enemy"); p.Picture(x - 14 - icon.GetWidth() * 2, 20, icon, 2, 1, true); p.Words(x, 12, c.Name, Bright, 32); if (HasStar(s.Id)) Star(p, x - 26 - icon.GetWidth() * 2, 26, Ui.Enemy); if (IsAbout(s.Id)) Star(p, x - (HasStar(s.Id) ? 39 : 26) - icon.GetWidth() * 2, 26, Ui.Enemy, About);
-        p.Bar(x, 52, wide, 4, s.Hull / (float)c.HullMilli, s.Hull < c.HullMilli * Weak1 ? Red : Look.Text); if (c.ShieldMilli > 0) p.Bar(x, 58, wide, 3, s.Shield / (float)c.ShieldMilli, Ui.Enemy); string good = _screen.ClassWords.GetValueOrDefault(c.Name, ""), now = Now(s); float y = 72;
+        p.Bar(x, 52, wide, 4, s.Hull / (float)c.HullMilli, s.Hull < c.HullMilli * Weak1 ? Red : Look.Text); if (c.ShieldMilli > 0) p.Bar(x, 58, wide, 3, s.Shield / (float)c.ShieldMilli, Ui.Enemy); string good = _screen.ClassWords.GetValueOrDefault(c.Name, ""), now = Now(s) ?? (LoneBreaker() == s.Id ? "The only one here that can break a shield" : null); float y = 72;
         float widest = wide; foreach (string line in Broken(good, 396)) { widest = Math.Max(widest, SpacePane.Wide(line)); p.Words(right, y, line, Look.Muted, right: true); y += High1; } if (now != null) { p.Words(right, y, now, Amber, right: true); y += High1; } FoeSays = $"{c.Name}. {good} {now}".Trim();
         p.Box = FoeRoom; _foeWords = new Rect2(right - widest, 12, widest, y - 12 - (High1 - 16)); p.Dark = new Rect2(right - widest - 16, -10, widest + 76, y + 14); p.Fades = new Vector4(130, 0, 0, 50); // dark to the foot of the last line: a blast behind it is as white as the letters
     }
     const float High1 = 20;
+
+    /// <summary>Of all the enemy has here the one ship whose guns break a shield, while two or more others are left that cannot: it decides the fight, and five Wasps make more noise (65-first-fight-without-fighters, C3).
+    /// -1: there is none, or somebody he has not met yet may be another, or squadrons fly. rule: m7-space-battle §12.10</summary>
+    int LoneBreaker()
+    {
+        if (Watching || Chased) return -1; var left = _log.Ships.Where(s => !Yours(s.Id) && !_away.Contains(s.Id) && !_log.Deaths.Any(d => d.Ship == s.Id)).ToArray(); if (left.Length < 3 || left.Any(s => !Met(s.Id) || !_view.Scene.Ships[s.Id].Squadrons.IsDefaultOrEmpty) || Own().All(s => s.Class.ShieldMilli == 0)) return -1;
+        var those = left.Where(s => _view.Data[s.Class].Batteries.Any(b => !_view.Data.Weapon(b.Gun).Light)).ToArray(); return those.Length == 1 ? those[0].Id : -1;
+    }
+    string _sightStops = "", _sightOf = ""; // what the stop for an enemy in sight says, and which class it names
+    /// <summary>The same under the clock, before the battle starts and when it stops for the first of them: "The Rake is in sight. None of the others can break a shield."</summary>
+    string BreakerSays() => (_begun && (_sightStops == "" || _stopFor != _sightStops)) || LoneBreaker() is not (>= 0 and var one) ? "" : !_begun ? $"Only the {_log.Ships[one].Class} out there can break a shield." : _sightOf == _log.Ships[one].Class ? "None of the others can break a shield." : $"Only the {_log.Ships[one].Class} can break a shield.";
+    /// <summary>For the check.</summary>
+    public string BreakerSaid { get; private set; } = "";
     /// <summary>What is happening to an enemy at this moment, the gravest first.</summary>
     string Now(Rules.ShipView s)
     {
