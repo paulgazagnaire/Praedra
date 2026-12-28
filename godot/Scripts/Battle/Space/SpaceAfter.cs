@@ -13,7 +13,7 @@ namespace PraedraViewer.Battle.Space;
 public sealed partial class SpaceAfter : Control
 {
     /// <summary>Title, why, what it cost: one line each; the last one may be empty.</summary>
-    public string Title = "", Why = "", More = ""; public bool Lesson; /* what decided it, not a count */ public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
+    public string Title = "", Why = "", More = ""; public bool Lesson; /* what decided it, not a count */ public bool Beaten; /* he has lost: then the skull stands at the enemy that hurt him most (order 209) */ public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
     /// <summary>"Two ran. You come out right behind them, and for 2 min they cannot jump.": then there is somebody to go after. Empty: nobody.</summary>
     public string Runs = ""; /// <summary>What the button says that leads there: "Pursue", or "Fight on" when it is they who come after him.</summary>
     public string Go = "Pursue";
@@ -70,7 +70,7 @@ public sealed partial class SpaceAfter : Control
         var size = GetViewportRect().Size; float mid = MathF.Round(size.X / 2), y = MathF.Round(size.Y - High + 24 * MathF.Pow(1 - _pop, 3)); p.Box = new Rect2(0, y, size.X, High); p.Dark = new Rect2(-10, y + 26, size.X + 20, High + 40); p.Fades = new Vector4(0, 110, 0, 0);
         p.Words(mid, y, Title, Ink, 32, middle: true); p.Words(mid, y + 40, Why, Lesson ? Look.Muted : Look.Text, middle: true); if (More != "") p.Words(mid, y + 60, More, Lesson ? Look.Text : Look.Muted, middle: true);
         // the ship that decided it, first and larger; then both fleets, the enemy above and the player below, as on the page before the battle
-        int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float who = Victor == null ? 0 : Winning, slot = Math.Min(Slot, (size.X - 80 - who - (told ? Deciding + 40 : 0) - 110) / most), wide = who + (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (Victor is var (name, line)) { Winner(p, x, y + 96, name, line); x += who; } if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
+        int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float who = Victor == null ? 0 : Winning, slot = Math.Min(Slot, (size.X - 80 - who - (told ? Deciding + 40 : 0) - 110) / most), wide = who + (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (Victor is var (name, line)) { Winner(p, x, y + 96, name, line); x += who; } SkullsDrawn.Clear(); if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
         NamesDrawn.Clear(); PicturesDrawn.Clear(); Row(p, 1 - Side, x, y + 92, slot * most); Row(p, Side, x, y + 172, slot * most);
         // what to do now
         float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Foretells || Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays, Runs != "" && Urges ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
@@ -93,6 +93,10 @@ public sealed partial class SpaceAfter : Control
     {
         p.Picture(x, y, LeaderArt.For(name, LeaderArt.Setting.ShipWindow) as ImageTexture); y += LeaderArt.H + 6; p.Words(x, y, name, Bright); foreach (string part in SpaceCommand.Broken(line, Winning - 24)) p.Words(x, y += 20, part, Look.Muted);
     }
+    /// <summary>The enemy that hurt him most in a battle he has lost; null: he has not, or nobody did.</summary>
+    public SpaceDeed Hurt => Beaten ? Account.Worst : null; /// <summary>For the check: where the skull stands in this picture, in its row and at the name of the one that decided it.</summary>
+    public readonly List<Vector2> SkullsDrawn = [];
+    void SkullBy(SpacePane p, float x, float y) { SpaceCommand.Star(p, MathF.Round(x), MathF.Round(y), new Color("e98181"), SpaceCommand.Skull); SkullsDrawn.Add(new(MathF.Round(x), MathF.Round(y))); }
     void Decider(SpacePane p, float x, float y)
     {
         var d = Account.Best; bool own = d.Side == Side; p.Words(x, y, "It decided the battle", Look.Muted); var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); p.Picture(x, y + 26, of, 3, 1, !own); float under = y + 34 + of.GetHeight() * 3; p.Words(x, under, d.Class, own ? Ui.You : Ui.Enemy, 32); under += 38;
@@ -104,13 +108,13 @@ public sealed partial class SpaceAfter : Control
     /// <summary>One side in a row: who is there with a bar of what is left of it, dim when it is destroyed, with an arrow when it got away. Each side has the whole width for its own ships: with eight of his against fourteen of theirs "Decree" and "Injunction" stood in one another. A name that would still touch the one before it stands a little lower.</summary>
     void Row(SpacePane p, int side, float x, float y, float room)
     {
-        bool own = side == Side; var ink = own ? Ui.You : Ui.Enemy; var all = Account.Ships.Select((d, i) => (d, i)).Where(q => q.d.Side == side).ToArray(); p.Words(x, y + 6, own ? Sides.Own : Sides.Other, ink); int lost = all.Count(q => q.d.Gone); p.Words(x, y + 26, lost == 0 ? "none lost" : $"{lost} of {all.Length} lost", Look.Muted); x += 110; float each = Math.Min(Slot, room / Math.Max(1, all.Length)), end = float.MinValue;
+        bool own = side == Side; var ink = own ? Ui.You : Ui.Enemy; var all = Account.Ships.Select((d, i) => (d, i)).Where(q => q.d.Side == side).ToArray(); p.Words(x, y + 6, own ? Sides.Own : Sides.Other, ink); int lost = all.Count(q => q.d.Gone); p.Words(x, y + 26, lost == 0 ? "none lost" : $"{lost} of {all.Length} lost", Look.Muted); if (!own && Hurt != null) { SpaceCommand.Star(p, MathF.Round(x), MathF.Round(y + 48), new Color("e98181"), SpaceCommand.Skull); p.Words(x + 14, y + 46, "hurt you most", Look.Muted); } /* what the skull means: between dead ships it read as "this one is dead" */ x += 110; float each = Math.Min(Slot, room / Math.Max(1, all.Length)), end = float.MinValue;
         // Fourteen ships in a row: a Barricade and four Arks hung together like one chain, nobody could count them (the critic). So whoever is long gets more room than a Wasp, and where that is not enough their pictures are half as big.
         float needs(string cls, int times) => Math.Max(SpaceIcons.Class(cls, own ? "you" : "enemy").GetWidth() * times, SpacePane.Wide(cls)); int big = all.Sum(q => needs(q.d.Class, 2) + Apart) <= each * all.Length ? 2 : 1; bool same = all.All(q => needs(q.d.Class, big) + Apart <= each); float spare = (each * all.Length - all.Sum(q => needs(q.d.Class, big))) / Math.Max(1, all.Length);
 
         foreach (var (d, i) in all)
         {
-            float slot = same ? each : needs(d.Class, big) + spare; bool over = _over == "ship" && _overOf == i; var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); float mid = x + slot / 2, dark = d.Gone ? 0.26f : d.Away || d.Stayed ? 0.7f : 1; int w = of.GetWidth() * big, h = of.GetHeight() * big; p.Picture(mid - w / 2f, y + 16 - h / 2f, of, big, dark, !own); PicturesDrawn.Add(new(mid - w / 2f, y + 16 - h / 2f, w, h)); if (d.Away) Arrow(p, mid + 30, y - 2, own ? Look.Text : Escapes(d) ? Lost : Amber);
+            float slot = same ? each : needs(d.Class, big) + spare; bool over = _over == "ship" && _overOf == i; var of = SpaceIcons.Class(d.Class, own ? "you" : "enemy"); float mid = x + slot / 2, dark = d.Gone ? 0.26f : d.Away || d.Stayed ? 0.7f : 1; int w = of.GetWidth() * big, h = of.GetHeight() * big; if (d == Hurt) SkullBy(p, mid - 4.5f, y + 16 - h / 2f - 12); p.Picture(mid - w / 2f, y + 16 - h / 2f, of, big, dark, !own); PicturesDrawn.Add(new(mid - w / 2f, y + 16 - h / 2f, w, h)); if (d.Away) Arrow(p, mid + 30, y - 2, own ? Look.Text : Escapes(d) ? Lost : Amber);
             float bar = Math.Min(64, MathF.Floor(slot / 2 - 7) * 2) /* fourteen ships in a row: their bars ran into one line (What the Hand Left, the Computer admiral lead's critic) */; if (!d.Gone) p.Bar(mid - bar / 2, y + 38, bar, 4, d.Hull, d.Hull < 0.35f ? new Color("e98181") : ink); else p.Fill(mid - bar / 2, y + 39, bar, 1, Look.Line); string name = d.Class; float half = SpacePane.Wide(name) / 2; bool low = mid - half < end + 4; if (!low) end = mid + half; NamesDrawn.Add(new(mid - half, y + (low ? 57 : 44), half * 2, 13)); p.Words(mid, y + (low ? 57 : 44), name, over ? Bright : d.Gone ? Look.Dim : Look.Text, middle: true); p.Spots.Add(new(new Rect2(x, y - 6, slot, 72), "ship", i)); x += slot;
         }
     }
@@ -121,7 +125,7 @@ public sealed partial class SpaceAfter : Control
 
     void WriteTag(SpacePane p, SpaceDeed d)
     {
-        string first = $"{d.Class}, {d.State}{(Outlook == null || !d.Away ? "" : Outlook.Turn && Outlook.Beaten ? ", it will turn round and fight" : Escapes(d) ? Outlook.Turn ? ", you will hardly destroy it" : ", you will hardly catch it" : Outlook.Sure.Contains(d.Id) ? ", you will probably catch it" : ", you may catch it")}", then = char.ToUpperInvariant(d.Says()[0]) + d.Says()[1..], wings = d.Wings == 0 ? "" : $"{d.WingsLeft} of {d.Wings} squadrons left"; float wide = 16 + new[] { first, then, wings }.Max(t => SpacePane.Wide(t)), high = wings == "" ? 48 : 68; var size = GetViewportRect().Size; var at = (_mouse + new Vector2(16, -high - 12)).Round(); if (at.X + wide > size.X - 4) at.X = size.X - 4 - wide;
+        string first = $"{d.Class}, {d.State}{(d == Hurt ? ", hurt you most" : "")}{(Outlook == null || !d.Away ? "" : Outlook.Turn && Outlook.Beaten ? ", it will turn round and fight" : Escapes(d) ? Outlook.Turn ? ", you will hardly destroy it" : ", you will hardly catch it" : Outlook.Sure.Contains(d.Id) ? ", you will probably catch it" : ", you may catch it")}", then = char.ToUpperInvariant(d.Says()[0]) + d.Says()[1..], wings = d.Wings == 0 ? "" : $"{d.WingsLeft} of {d.Wings} squadrons left"; float wide = 16 + new[] { first, then, wings }.Max(t => SpacePane.Wide(t)), high = wings == "" ? 48 : 68; var size = GetViewportRect().Size; var at = (_mouse + new Vector2(16, -high - 12)).Round(); if (at.X + wide > size.X - 4) at.X = size.X - 4 - wide;
         p.Fill(at.X, at.Y, wide, high, new Color(Look.Band, 0.96f)); p.Fill(at.X, at.Y, 2, high, d.Side == Side ? Ui.You : Ui.Enemy); p.Words(at.X + 10, at.Y + 4, first, Bright); p.Words(at.X + 10, at.Y + 24, then, Look.Text); if (wings != "") p.Words(at.X + 10, at.Y + 44, wings, Look.Muted); p.Box = new Rect2(at, new Vector2(wide, high));
     }
 }

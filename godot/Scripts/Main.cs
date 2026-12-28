@@ -47,6 +47,7 @@ public partial class Main : Control
         if (_args.Contains("--space-before")) { ShowSpaceDoor(); return; } // the page before the new battle
         if (Arg("--space-after") is string after) { AddChild(new Battle.Space.SpaceAfterCheck { Main = this, Path = after, Show = (choice, seed, start) => ShowSpaceBattle(choice.Name, seed, start, choice) }); return; }
         if (Arg("--first-moment") is string first) { Home.FirstLight.TakeFirst(this, first); return; } // the picture the engine shows before the game is there (tools/home-screen/first-moment.py)
+        if (_args.Contains("--shader-check")) { GetTree().Quit(ShaderCheck.Run()); return; } // every shader there is, with each of its switches
         if (Arg("--home-check") is string homes) { ShowMenu(); AddChild(new Home.HomeCheck { Dir = homes }); return; } // the home screen's pages, with a real pointer and real keys
         if (Arg("--space-door") is string door) { ShowMenu(); AddChild(new Battle.Space.SpaceDoorCheck { Main = this, Path = door }); return; }
         if (Arg("--space-trial") is string trial) { Swap(new Battle.Space.SpaceFilm { Trial = trial }); return; }
@@ -131,7 +132,7 @@ public partial class Main : Control
 
     /// <summary>Why Godot 4.7.1 stays open (caught with a debugger, 4 of 4 times after a battle in the campaign): its workers are told to stop while shaders of the last battle still wait in the queue of its low tasks. A worker that finds something in the queue goes back to sleep
     /// without having said that it is done, somebody else takes the task, and nobody wakes the first one again. So the queue is emptied while the engine is still whole: low tasks are taken in their order, and when this one is done, all before it have been taken.</summary>
-    static void Drain() => WorkerThreadPool.WaitForTaskCompletion(WorkerThreadPool.AddTask(Callable.From(() => { })));
+    internal static void Drain() => WorkerThreadPool.WaitForTaskCompletion(WorkerThreadPool.AddTask(Callable.From(() => { })));
 
     const int ClosesWithin = 5; // seconds
     /// <summary>Godot 4.7.1 sometimes never comes to an end: its main thread waits for its own workers while they all sleep (a race in WorkerThreadPool, "pre exit languages", seen three times in one night). A player would have a dead window that only a forced quit takes away.
