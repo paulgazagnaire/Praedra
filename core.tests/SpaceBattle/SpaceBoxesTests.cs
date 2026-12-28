@@ -52,6 +52,39 @@ public class SpaceBoxesTests
         Assert.True(struck > 400 && passed > 100, $"{struck} struck, {passed} passed");
     }
 
+    // m7-space-battle T735 (§6.1, order 217): every gun aims at the ship one sees. A ship of any class lies still with its side to a gunner who makes no mistake: each shell of his heavy and pulse guns crosses the drawn hull within three
+    // tenths of its length from the middle, and strikes it
+    [Fact]
+    public void EveryGunAimsAtTheShipThatIsDrawn()
+    {
+        var steady = With(p => p with { Fog = false, DamagePercent = 0, AimErrorMilliDegrees = 0, PulseAimErrorMilliDegrees = 0 }); var guns = new SortedDictionary<(int, GunKind), int>();
+        foreach (var c in Real.Classes.Where(c => c.Fighter == null).OrderBy(c => c.Name, StringComparer.Ordinal))
+        {
+            var b = Fight(steady, 1, Open, At(c.Name, 0, 2200, 90), At(c.Side == 0 ? "Rake" : "Mandate", 0, 0, 0)); var all = Nailed(b, 200); var shells = all.OfType<TurnFired>().Where(f => f.Ship == 1).SelectMany(f => f.Ways.Select(w => (f.Gun, Way: w))).ToList();
+            foreach (var (gun, w) in shells)
+            {
+                Assert.InRange((w.X + (b.Ships[0].M.Ymm - w.Y) * (double)w.VX / w.VY - b.Ships[0].M.Xmm) / M, c.LengthMm / M * -0.195 - 5, c.LengthMm / M * 0.195 + 5);
+                guns[(c.Side, gun)] = guns.GetValueOrDefault((c.Side, gun)) + 1;
+            }
+            Assert.InRange(all.OfType<TurnLanded>().Where(l => l.Target == 0).Sum(l => l.Strikes.Length), shells.Count - 40, shells.Count); // the last of them are still on their way
+        }
+        foreach (int side in new[] { 0, 1 }) foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse }) Assert.True(guns.GetValueOrDefault((side, gun)) > 50, $"{side} {gun}: {string.Join(" ", guns)}");
+    }
+
+    // m7-space-battle T735: a rock hides the whole ship that is drawn, and not the ends of the hull of 100: nobody fires, for there is nothing to be seen; with the rock out of the way he does
+    [Fact]
+    public void NobodyFiresAtAnEndThatIsNotDrawn()
+    {
+        var harmless = With(p => p with { Fog = false, DamagePercent = 0, HoldsBeforeRocks = false }); // the turret itself must see that it has nothing to aim at, not the rule that spares a rock
+        foreach (int aside in new[] { 0, 4000 })
+        {
+            var b = Fight(harmless, 1, Open with { Rocks = [new SpaceShape(1, "medium", [new Circle(aside * M, 1100 * M, 265 * M)])] }, At("Mandate", 0, 0, 0), At("Barricade", 0, 2200, 90)); var (by, at) = (b.Ships[0], b.Ships[1]);
+            bool Seen(SpaceTurret t, Func<int, (long X, long Y)> place) => Sight.HullPoints.Any(k => place(k) is var p && b.Scene.Open(by.M.Xmm + t.OutAcrossMm, by.M.Ymm + t.OutAlongMm, by.Class.OverStoneMm, p.X, p.Y, at.Class.OverStoneMm));
+            Assert.Equal(aside > 0, by.Class.Turrets.Any(t => Seen(t, k => Sight.OnTarget(at.Class, at.M, k)))); Assert.True(by.Class.Turrets.Count(t => Seen(t, k => Sight.OnHull(at.Class, at.M, k))) > 4);
+            Assert.Equal(aside > 0, Nailed(b, 200).OfType<TurnFired>().Any(f => f.Ship == 0));
+        }
+    }
+
     // m7-space-battle T734 (§6.1, order 217): what strikes a ship is what one sees. Ships are drawn at 65 of 100: a shell that crosses any class at 30 of 100 of its true length or width from its middle strikes it, one at 35 flies by,
     // before the bow, behind the stern and on both sides; a squadron is as big as it was. The place it is shot at, and the turrets that fire, lie on the drawn ship too
     [Fact]
