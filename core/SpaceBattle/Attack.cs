@@ -55,10 +55,10 @@ internal sealed class AttackFlights
     }
 
     /// <summary>The attack's next flight. rule: m7-space-battle §10.3</summary>
-    public Search Begin(PlanRequest q, int target, int side, int flow, PlanReason why, bool onlyClear = false)
+    public Search Begin(PlanRequest q, int target, int side, int flow, PlanReason why, bool onlyClear = false, bool onlyRound = false)
     {
         var t = q.To(target);
-        var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear };
+        var s = new Search { Q = q, Rooms = _planner.Rooms(q.Class, q.Movers, q.From), Since = q.Tick, Why = why, Target = t, OnlyClear = onlyClear, OnlyRound = onlyRound };
         s.Attack.PassSide = side; s.Attack.Flow = flow;
         s.Work = _planner.NotInside(s, () => GetsAway(s, _planner.RoundTheGas(s, () => Ways(s)))).GetEnumerator();
         return s;
@@ -275,7 +275,7 @@ internal sealed class AttackFlights
         // with the target in reach it turns, creeps on with its flank on it and fights. It leaves only by a way on which it fires as soon and nearly as much; from a crawl only by one that is free for a while
         bool stands = _planner.Reaches(s.Q.Class, s.Q.From, s.Target!.Class, s.Target.At(0));
         foreach (var w in _planner.Round(s, stands && Planner.Crawls(s.Q))) yield return w;
-        if (s.Best != null) yield break;
+        if (s.Best != null || s.OnlyRound) yield break;
         if (_planner.NeverStands(s.Q.Class) && !s.OnlyClear)
         {
             // an enemy that flies at it brakes as well: the safe stop sees to that. With that in mind there is mostly a way round, and else a lively flight. rule: m7-space-battle §10.7 (order 174)

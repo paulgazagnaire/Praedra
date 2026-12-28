@@ -340,6 +340,7 @@ internal sealed class Search
     public bool Later { get; init; }
     /// <summary>The old plan stays unless a way is found that keeps clear of everybody. rule: m7-space-battle §7.6 (dodge)</summary>
     public bool OnlyClear { get; init; }
+    public bool OnlyRound { get; init; } // no creep and no place instead of a way round: it still has one. rule: m7-space-battle §10.3 (T752)
     /// <summary>The best slow flight comes to a rock within ten seconds under way. rule: m7-space-battle §10.6</summary>
     public bool Hemmed { get; set; }
     /// <summary>What the guns of a side-on ship would do in the next minute if it stayed and turned; 0 = it cannot fire from here. rule: m7-space-battle §10.11</summary>

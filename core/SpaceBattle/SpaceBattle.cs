@@ -1059,6 +1059,7 @@ public sealed partial class SpaceBattle
     {
         s.DodgeAt = Tick + DodgeTicks;
         if (forFriend && s.Order!.Kind == SpaceOrderKind.Attack && s.Attack.Lost) s.Search = _planner.Look(Request(s, s.Order), PlanReason.Blocked, true); // it hunts, and flies on as it does when there is no better flight. rule: m7-space-battle §6.1 (order 184)
+        else if (s.Plan is { } p && GoesRound(s, Math.Min(p.Arrive, s.MeetsAt))) LookRound(s, PlanReason.Blocked);
         else if (s.Order!.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Escort) { int at = s.MeetsAt; MakePlan(s, PlanReason.Blocked); s.MeetsAt = at; }
         else { s.FoeMet = !forFriend; s.Search = _planner.Begin(Request(s, s.Order), PlanReason.Blocked, onlyClear: true, forFriend); }
     }
@@ -1368,6 +1369,7 @@ public sealed partial class SpaceBattle
             if (s.Attack.Holding && Planner.Crawls(s.Class, s.EngineHits, s.M) && !Strayed(s, t, d) && (s.Attack.Pressing ? !RunsOut(s.Plan, PressOnTicks) && s.Plan.Frames[^1].M.Speed * 10 >= s.Class.TopSpeed : s.Plan.Arrive - Tick > PressOnTicks))
                 s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true);
             else if (s.Attack.Holding && !s.Attack.Pressing && KeepsSpot(s, t)) s.Search = _attacks.Begin(Request(s, s.Order!), t.Id, s.Attack.PassSide, 0, PlanReason.Target, onlyClear: true);
+            else if (GoesRound(s, s.Plan.Arrive)) LookRound(s, PlanReason.Target);
             else MakePlan(s, PlanReason.Target);
             return;
         }
@@ -1381,8 +1383,20 @@ public sealed partial class SpaceBattle
         {
             if (!s.B.Main || s.B.MainTicks >= Data.Params.MinBurnTicks) { s.Plan = null; Landfall(s); }
         }
+        else if (GoesRound(s, s.Plan.Arrive)) { s.LookAt = Tick + HoldThinkTicks; LookRound(s, PlanReason.Target); }
         else MakePlan(s, PlanReason.Target);
     }
+
+    /// <summary>
+    /// A big ship on its way round a target it sees, with ten seconds of that way or more still free: it flies on while it looks for the next one, and does not brake to creep as long as none is
+    /// found. rule: m7-space-battle §10.3 (T752)
+    /// </summary>
+    private bool GoesRound(SpaceShip s, int until) => Data.Params.RealShells && s.Class.SideOn && !s.Class.Small && until - Tick >= FliesOnTicks && s.Order is { Kind: SpaceOrderKind.Attack } o && Seen(s.Side, _ships[o.Target])
+        && s.Attack is { Holding: false, Approaching: false, Lost: false, Fights: false, Post.Kind: PostKind.Beside } && HasWay(s);
+
+    private void LookRound(SpaceShip s, PlanReason why) => s.Search = _attacks.Begin(Request(s, s.Order!), s.Order!.Target, s.Attack.PassSide, 0, why, onlyClear: true, onlyRound: true);
+
+    private const int FliesOnTicks = 100;
 
     /// <summary>It kept its way when the target flew elsewhere than expected, and by now that way leads away from it: it looks for a new one. rule: m7-space-battle §10.12</summary>
     private bool HoldsOnTooLong(SpaceShip s, SpaceShip t) => HasWay(s) && s.Attack.ExpectedFrom > s.Plan!.Start && _planner.Leaves(s.Flies, s.Plan, _done - s.Plan.Start, AsSeenBy(s, t));

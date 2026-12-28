@@ -1460,7 +1460,7 @@ internal sealed partial class Planner
         }
         if (s.Stays > 0 && k - shot > SilentTicks) { k = shot; _frames.RemoveRange(k, _frames.Count - k); _burners.RemoveRange(k, _burners.Count - k); } // no further than to where its guns fall silent for long
         if (NeverStands(c) && StandsStill(c, _frames)) return false; // rule: m7-space-battle §10.7 (order 174)
-        if (!fires || k < least || soon * 100 < s.Stays * LeavesPercent) return false; // no shell on the whole way, or where it is it fires sooner and more
+        if (!fires || k < least || soon * 100 < s.Stays * (_p.RealShells && !c.Small && !Crawls(q) ? LeavesAtSpeedPercent : LeavesPercent)) return false; // no shell on the whole way, or where it is it fires sooner and more
         bool free = k == RoundTicks;
         score /= 100;
         if (s.Best != null && score <= (s.Fresh ? s.Best.Score : s.Best.Score * (100 + _p.TieTicksPercent) / 100)) return free;
@@ -1477,6 +1477,7 @@ internal sealed partial class Planner
     // ---- a ship that can fire stays and turns. rule: m7-space-battle §10.11
 
     private const int SoonTicks = 600;         // what counts is the fire of the next minute, the sooner the more
+    private const int LeavesAtSpeedPercent = 50; // the same for a big ship that is not creeping yet: braking hard to creep costs it more than some shells. rule: m7-space-battle §10.11 (T752)
     private const int LeavesPercent = 85;      // of the fire it would give from where it is: a way round that gives less in that minute is not flown
     private const int SilentTicks = 400;       // nor one on which its guns are silent for longer than this in one go
 
