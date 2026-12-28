@@ -507,7 +507,6 @@ public sealed partial class ComputerAdmiral
         }
     }
 
-    private readonly SortedSet<int> _found = new(); // small ships that were shot at where they looked round a corner: nobody sends them there a second time
 
     private void Beside(ShipView s, ShipView friend)
     {
