@@ -16,7 +16,7 @@ cd "$here"; dotnet build -v q --nologo PraedraViewer.csproj -p:RestoreAdditional
 # started from another folder and with an empty home, as on a machine that has never seen the project
 cd "$work"; code=0; XDG_DATA_HOME="$work/home" timeout 300 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --home-check "$pictures/home" > "$pictures/home.txt" 2>&1 || code=$?
 grep -E 'FAIL|HOME CHECK' "$pictures/home.txt" || true
-XDG_DATA_HOME="$work/home" timeout 300 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --shader-check > "$pictures/shaders.txt" 2>&1 || code=$?; grep -E '^(ok|no) ' "$pictures/shaders.txt" || code=1 # every shader in the pack, with each of its switches
+XDG_DATA_HOME="$work/home" timeout 600 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --shader-check > "$pictures/shaders.txt" 2>&1 || code=$?; grep -E '^(ok|no) ' "$pictures/shaders.txt" || code=1 # every shader in the pack, with each of its switches
 # closing must not kill it: three times over a heap of thrown-away things (Main._ExitTree). And where the engine never ends (the fourth time it is made to), the game ends itself after five seconds and says so in its log
 for n in 1 2 3 stuck; do
   left=0; XDG_DATA_HOME="$work/home" timeout 60 "$work/game/Praedra.x86_64" --headless -- --close-check $n > "$pictures/close-$n.txt" 2>&1 || left=$?
@@ -28,5 +28,5 @@ done
 XDG_DATA_HOME="$work/home" timeout 900 xvfb-run -a -s "-screen 0 1440x900x24" "$work/game/Praedra.x86_64" --rendering-method mobile --resolution 1440x900 -- --space-door "$pictures/page.png" > "$pictures/log.txt" 2>&1 || code=$?
 grep -E '^(ok|no) ' "$pictures/log.txt" || true; XDG_DATA_HOME="$work/home" GAME="$work/game/Praedra.x86_64" "$here/check-places.sh" "$pictures/places" || code=1; if grep -hm5 "Exception:\|SHADER ERROR\|SCRIPT ERROR" "$pictures/home.txt" "$pictures/shaders.txt" "$pictures/log.txt"; then code=1; fi
 # what the engine itself complains about (a machine without sound is no fault)
-if grep -h '^ERROR' "$pictures/home.txt" "$pictures/log.txt" "$pictures"/places/*.txt | grep -v '"status < 0"' | sort | uniq -c | head -5 | grep .; then code=1; fi
+if grep -h '^ERROR' "$pictures/home.txt" "$pictures/shaders.txt" "$pictures/log.txt" "$pictures"/places/*.txt | grep -v '"status < 0"' | sort | uniq -c | head -5 | grep .; then code=1; fi
 exit $code

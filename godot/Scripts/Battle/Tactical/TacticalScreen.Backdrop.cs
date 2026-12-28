@@ -76,7 +76,7 @@ public partial class TacticalScreen
             _planet = new PlanetLive(look, false, PlanetLive.Dots);
             AddChild(_planet);
         }
-        _sky = new ShaderMaterial { Shader = new Shader { Code = SkyCode } };
+        _sky = new ShaderMaterial { Shader = SkyShader() };
         _sky.SetShaderParameter("level", BackdropLevel);
         if (_planet != null) _sky.SetShaderParameter("planet", _planet.GetTexture());
         env.Sky = new Sky { SkyMaterial = _sky, ProcessMode = Sky.ProcessModeEnum.Realtime };
@@ -113,6 +113,7 @@ public partial class TacticalScreen
     // cells empty; a few brighter ones. The planet: the Planet Maker's live picture on a disc below the plane, off toward the
     // upper left of the opening view (Admiral: never under the field's centre), 16 degrees across, softened and at a sixth of its
     // brightness with a thin lit rim, and fading out as the camera closes in, so the grid and the ships always win. Background stays the screen's near-black.
+    internal static Shader SkyShader() => new() { Code = SkyCode };
     const string SkyCode = @"shader_type sky;
 uniform float level = 1.0;
 uniform bool has_planet = false;
