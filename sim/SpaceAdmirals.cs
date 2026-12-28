@@ -26,6 +26,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("inside+", StringComparison.Ordinal)) return new Inside(side, Lead(who[7..], side, seed, data)!);
         if (who.StartsWith("aim+", StringComparison.Ordinal)) return new Aims(side, Lead(who[4..], side, seed, data)!);
+        if (who.StartsWith("look+", StringComparison.Ordinal)) return new Looks(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("scout+", StringComparison.Ordinal)) return new Scouts(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("rush+", StringComparison.Ordinal)) return new Rushed(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("quit", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var join) return new Quits(side, Lead(who[(join + 1)..], side, seed, data)!, int.Parse(who[4..join]));
@@ -314,6 +315,33 @@ internal static partial class SpaceCmd
             if (_sent) return [];
             _sent = true;
             return v.Ships.Where(s => s.Side == side).Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm, s.Motion.Ymm + (side == 0 ? 1 : -1) * 1_800_000))).ToList();
+        }
+    }
+
+    /// <summary>
+    /// Leads as the other one does, but looks up now and then: a big ship whose target has been out of the reach of its guns for five seconds, while another big enemy is in reach, takes that one. The plain leader and the two clicks both
+    /// chase whoever they took first until it is gone: 88 to 100 of 100 seconds all of their big ships are at one and the same enemy (order 218)
+    /// </summary>
+    private sealed class Looks(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private const int AfterTicks = 50;
+        private readonly SortedDictionary<int, int> _out = new(); // by own ship: since when its target is out of reach
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (v.Helpless == side) return orders;
+            var more = new List<SpaceOrder>();
+            foreach (var s in v.Ships)
+            {
+                if (s.Side != side || s.Class.Small || s.Order is not { Kind: SpaceOrderKind.Attack } o) continue;
+                long Far(ShipView e) => SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm);
+                if (v.Ship(o.Target) is { } at && Far(at) <= s.Class.LongReachMm) { _out.Remove(s.Id); continue; }
+                if (!_out.TryGetValue(s.Id, out int since)) { _out[s.Id] = v.Tick; continue; }
+                if (v.Tick - since < AfterTicks || v.Ships.Where(e => e.Side != side && !e.Class.Small && Far(e) <= s.Class.LongReachMm).OrderBy(Far).ThenBy(e => e.Id).FirstOrDefault() is not { } near) continue;
+                _out.Remove(s.Id); more.Add(SpaceOrder.Attack(s.Id, near.Id));
+            }
+            return more.Count == 0 ? orders : orders.Where(o => !more.Exists(m => m.Ship == o.Ship)).Concat(more).ToList();
         }
     }
 
