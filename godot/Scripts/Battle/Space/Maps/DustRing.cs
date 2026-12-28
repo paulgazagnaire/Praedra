@@ -27,6 +27,7 @@ public sealed class DustRing : SpaceMap
     static readonly float Side = Mathf.DegToRad(-19); static readonly Vector3 Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side)), North = new(Mathf.Sin(Side), 0, -Mathf.Cos(Side));
     const float Bend = 21; // kilometres: the banks swing round a middle that is much nearer than the planet, or they would lie there as straight walls
     public override Func<Vector3, float> Dusk(Basis sky) => Ground.In(SpaceLook.Span > 20000).Night(sky, 0.11f);
+    public override Vector3 StonesAtNight => new(0.62f, 0.51f, 0.59f);
     public override Func<Vector3, float> DuskOnClouds(Basis sky) => Ground.In(SpaceLook.Span > 20000).Night(sky, 0.055f);
 
     public override void Sky(SpaceSky sky)
