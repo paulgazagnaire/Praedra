@@ -19,7 +19,7 @@ public sealed class SpaceShip
     public Transform3D? Stands; public float Comes, Goes = 1; /// <summary>It is on its way through the ring of light, out of the battle or into it.</summary>
     public bool Leaves;
     /// <summary>How long it is drawn: metres.</summary>
-    public float Long => Kind.Length * (Flight?.Scale ?? 1);
+    public float Long => Kind.Length * (Flight?.Scale ?? SpaceShipSize.Share);
     public Vector3 Forward => -Node.Basis.Z.Normalized();
     public Vector3 World(Vector3 local) => Node.Transform * local;
     /// <summary>Pose at a moment: it slides forward and back again at no more than its speed, so that everything in the scene moves and nothing leaves it.</summary>
@@ -27,7 +27,7 @@ public sealed class SpaceShip
     {
         if (Flight != null) { Node.Visible = Flight.There(t); Node.Transform = Flight.Pose(t); return; }
         var b = Basis.FromEuler(new Vector3(0, Mathf.DegToRad(Yaw - 90 + sway * 6 * Mathf.Sin(t * 0.11f + Phase)), 0)) * new Basis(Vector3.Back, Mathf.DegToRad(-Bank - sway * 4 * Mathf.Sin(t * 0.17f + Phase * 2)));
-        Node.Transform = new Transform3D(b, Home - b.Z * (sway * 600 * Mathf.Sin(t * 0.13f + Phase)));
+        Node.Transform = new Transform3D(b.Scaled(Vector3.One * SpaceShipSize.Share), Home - b.Z * (sway * 600 * Mathf.Sin(t * 0.13f + Phase)));
     }
 }
 
