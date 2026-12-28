@@ -108,7 +108,10 @@ public partial class SpaceCommand
         foreach (int ship in struck)
         {
             if (_view.Ships.Any(s => s.Side == Side && Escorts(s, ship))) continue; var there = _s.Ships[ship].Node.Position; var could = Own().Where(s => s.Class.Small && s.Id != ship && HasCiws(s) && !Retreats(s.Id)).OrderBy(s => Place(s.Motion).DistanceTo(there)).ThenBy(s => s.Id).FirstOrDefault(); if (could == null) continue;
-            _toldAlone = true; string cls = could.Class.Name; Put(_view.Ship(ship) == null ? -1 : ship, $"Torpedoes hit your {Which(ship)}. {("AEIOU".Contains(cls[0]) ? "An" : "A")} {cls} that escorts it shoots them down.", true); return;
+            _toldAlone = true; string cls = could.Class.Name, a = $"{("AEIOU".Contains(cls[0]) ? "An" : "A")} {cls}"; bool gone = _view.Ship(ship) == null;
+            // over a ship that is gone "a Writ that escorts it shoots them down" sent him to a wreck: then it is about the next big one that he has, and without one it is what it would have been
+            var next = !gone ? null : Own().Where(s => !s.Class.Small && !Retreats(s.Id)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault();
+            Put(gone ? next?.Id ?? -1 : ship, !gone ? $"Torpedoes hit your {Which(ship)}. {a} that escorts it shoots them down." : next != null ? $"Torpedoes hit your {Which(ship)}, and nobody escorted it. {a} that escorts your {Which(next.Id)} shoots them down." : $"Torpedoes hit your {Which(ship)}, and nobody escorted it. {a} beside it would have shot at them.", true); return;
         }
     }
 
