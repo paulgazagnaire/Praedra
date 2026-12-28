@@ -183,8 +183,9 @@ public sealed partial class ComputerAdmiral
 
         SpaceOrder Slanted(SpaceOrder o) // only its first way, and only while there is nobody to shoot at
         {
-            if (_slant == 0 || _p.Seen.Count > 0 || o.Kind != SpaceOrderKind.Move || o.Points.Length != 1 || v.Ship(o.Ship) is not { Class.Small: false } s || !_slanted.Add(o.Ship)) return o;
-            return o with { Points = o.Points.Insert(0, Aside(s, _slant.Value)) };
+            if (!Attacks || _p.Seen.Count > 0 || o.Kind != SpaceOrderKind.Move || o.Points.Length != 1 || v.Ship(o.Ship) is not { Class.Small: false } s || !_slanted.Add(o.Ship)) return o;
+            // straight on: side by side to where they stood, in the order they lie in now. The simple head sends each to a post of its own to look for somebody, and a gap that it just fits through leads one of them there alone
+            return o with { Points = _slant == 0 ? [Abreast(s)] : o.Points.Insert(0, Aside(s, _slant.Value)) };
         }
     }
 
@@ -199,6 +200,13 @@ public sealed partial class ComputerAdmiral
             var needs = _p.Big.Where(s => !Picture.Drifts(s)).Select(s => Needs(s, WayIn(s, Aside(s, to)))).ToList();
             return needs.Count > 0 && needs.Max() - needs.Min() <= SplitTicks;
         }
+    }
+
+    /// <summary>The place of a big ship in the line over there when the charge comes straight. rule: m7-space-battle §30.13</summary>
+    private (long X, long Y) Abreast(ShipView s)
+    {
+        var line = _p.Big.OrderBy(x => Where((x.Motion.Xmm, x.Motion.Ymm)).Aside).ThenBy(x => x.Id).Select(x => x.Id).ToList();
+        return Spot(s, Off(_way, (2 * line.IndexOf(s.Id) - line.Count + 1) * BesideMm / 2));
     }
 
     /// <summary>Where a big ship turns in when the charge comes from this side.</summary>
@@ -492,7 +500,8 @@ public sealed partial class ComputerAdmiral
         int nth = 0, scouts = _p.Small.Count > 1 ? Math.Min(most, (_p.Small.Count + 1) / 2) : 0;
         foreach (var s in _p.Small)
         {
-            if (nth < scouts) Send(s, Spot(s, Off(Math.Min(_way, along + ScoutAheadMm), (2 * nth - scouts + 1) * ScoutBesideMm)), null);
+            if (Lies(s)) _vain[s.Id] = _p.Tick; // whoever looks out from a place where it is being hit goes back to a big friend, also while those lie quiet, and does not come again soon. rule: m7-space-battle §30.5 (T645)
+            if (nth < scouts && !(_vain.TryGetValue(s.Id, out int hit) && _p.Tick - hit < VainTicks)) Send(s, Spot(s, Off(Math.Min(_way, along + ScoutAheadMm), (2 * nth - scouts + 1) * ScoutBesideMm)), null);
             else if (_p.Big.Count > 0) Beside(s, _p.Big[nth % _p.Big.Count]);
             nth++;
         }

@@ -49,6 +49,7 @@ public sealed partial class SpaceBattle
         long least = long.MaxValue;
         foreach (int round in new[] { nose, -nose })
         {
+            if (turning && round != nose) continue; // it has begun to turn in: turning back among stones takes longer than straight on to the edge. rule: m7-pursuit §C12
             long danger = Danger(round) + (round == nose || !there && !turning ? 0 : TurnsBackMm);
             foreach (int percent in RunPercents)
             {
