@@ -6,7 +6,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>"Let them go": who has won ends the battle when all that are left run. Rule sheet: m7-space-battle §19.11 (board order 219).</summary>
+/// <summary>"Let them go": who has won ends the battle when all that are left run. Rule sheet: m7-space-battle §19.11 (board order 220).</summary>
 public class SpaceLetGoTests
 {
     /// <summary>A Mandate and a Writ of the Hand in the south; a Rake, a Dodger and an Ox with its squadrons of the Collective in the north, 9 km apart; nobody hurts anybody but the test.</summary>
