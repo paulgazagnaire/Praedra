@@ -3,10 +3,9 @@ namespace Praedra.Core.SpaceBattle;
 /// <summary>This part: the fight, ship by ship on the sand table. rule: m7-space-battle §30.4</summary>
 public sealed partial class ComputerAdmiral
 {
-    private const int TogetherTicks = 40;         // so often it asks whether all of them should go for one enemy
+    private const int TogetherTicks = 40;         // so often it calls whoever is at something else back to the one enemy that all of them are at
     private const int GoOnPercent = 60;           // of the enemy's big ships: with so much the others go on without one that leaves. DEFAULT. rule: m7-space-battle §30.6
     private const int StayPercent = 200;          // of the time its way out takes: a badly hurt ship that would not live so long if it stayed goes. With 100 it saw no danger until it was too late: an enemy needs longer than one way out since the shells are weaker. DEFAULT. rule: m7-space-battle §30.6
-    private const int UrgeMargin = 2;             // for that it must be so many times the margin better
     private static readonly long[] FarMm = { 1_500_000, 3_500_000 }; // the places it weighs lie so far off
     private const int StrongPercent = 150, StillStrongPercent = 120; // of what it knows of the enemy: with so much it goes straight in. rule: m7-space-battle §30.4 (board order 130)
     private const long EdgeSpareMm = 300_000;     // and so far from the edge of the field
@@ -49,25 +48,16 @@ public sealed partial class ComputerAdmiral
             _strong = true; _at = quarry.Id; // nobody turns aside for another one
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
         }
-        else if (Strong())
+        else if (Strong() || OneTarget)
         {
             if (_p.Foe(_at) is not { } at || !at.Seen && tick - at.SeenAt > LostTicks || at.Class.Small && _p.Foes.Exists(f => f.Seen && !f.Class.Small)) _at = -1; // a small one is only for as long as no big one is there
             if (_at < 0 && _p.Foes.Exists(f => f.Seen)) return Choose();
             if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
         }
-        else if (_d.Heap > 0 && _p.Big.Count > 1)
-        {
-            if (_p.Foe(_at) is not { } at || !at.Seen && tick - at.SeenAt > LostTicks || at.Class.Small && _p.Foes.Exists(f => f.Seen && !f.Class.Small)) _at = -1;
-            if (_at < 0 && _p.Foes.Exists(f => f.Seen)) return Choose();
-            if (_d.Heap is 3 or 4 && tick - _chosenAt >= 100) return Choose();
-            if (tick - _togetherAt >= TogetherTicks) { _togetherAt = tick; Join(); }
-        }
-        else if (_p.Big.Count > 1 && _d.Targets > 0 && tick - _togetherAt >= Math.Max(TogetherTicks, _d.ThinkTicks)) { _togetherAt = tick; return Together(); }
-        if (_d.HeapSmall > 0) Smalls();
         ShipView? next = null; int since = int.MaxValue;
         foreach (var s in _p.Own)
         {
-            if (Bound(s) || _hunters.Contains(s.Id) || _d.HeapSmall > 0 && s.Class.Small && _p.Big.Count > 0) continue;
+            if (Bound(s) || _hunters.Contains(s.Id)) continue;
             int at = _weighedAt.TryGetValue(s.Id, out int t) ? t : -1_000;
             if (tick - at >= _d.ThinkTicks && at < since) (next, since) = (s, at);
         }
@@ -76,9 +66,9 @@ public sealed partial class ComputerAdmiral
         return Weigh(next.Id);
     }
 
-    // ---- the stronger side: all at one, until it is dead
+    // ---- all at one, until it is dead
 
-    private int _at = -1, _chosenAt; private bool _strong;
+    private int _at = -1; private bool _strong;
 
     /// <summary>What it has left is worth clearly more than what it knows of the enemy: then nobody flies about. rule: m7-space-battle §30.4 (board order 130)</summary>
     private bool Strong()
@@ -88,10 +78,18 @@ public sealed partial class ComputerAdmiral
         return _strong = _p.Big.Count > 0 && foes > 0 && own >= foes * (_strong ? StillStrongPercent : StrongPercent);
     }
 
+    /// <summary>
+    /// Every big ship at the same enemy: two that shoot at two targets in turn let both shields come back. But each is still weighed by itself, and may step aside for a moment when the fire falls on it; then it goes back to the enemy that
+    /// the others are at. One of the two without the other is worth nothing. rule: m7-space-battle §30.4 (All at one, board order 219)
+    /// </summary>
+    private bool OneTarget => _d.OneTarget && !Beginner && _p.Big.Count > 1;
+
+    /// <summary>It is on its way to a place that it was sent to a moment ago, and is not being hit there. rule: m7-space-battle §30.4 (All at one)</summary>
+    private bool StepsAside(ShipView s) => !_strong && s.Order?.Kind == SpaceOrderKind.Move && !Lies(s) && Bound(s);
+
     /// <summary>The one enemy that is the best for all big ships together.</summary>
     private IEnumerable<bool> Choose()
     {
-        _chosenAt = _p.Tick;
         var (own, foes, jobs) = Lay();
         long best = long.MinValue; int on = -1;
         var free = own.Select(s => !s.Class.Small).ToArray();
@@ -100,7 +98,7 @@ public sealed partial class ComputerAdmiral
         {
             var trial = (Job[])jobs.Clone();
             for (int i = 0; i < own.Count; i++) if (free[i]) trial[i] = new Job(Errand.Attack, own.Count + foes.IndexOf(f));
-            long v = _table!.Play(trial, _d.AheadS) + (f.Id == _at ? Margin * _d.HeapGain / 100 : 0);
+            long v = _table!.Play(trial, _d.AheadS);
             if (v > best) (best, on) = (v, f.Id);
             yield return true;
         }
@@ -111,7 +109,7 @@ public sealed partial class ComputerAdmiral
     {
         if (_p.Foe(_at) is not { Seen: true }) return;
         foreach (var s in _p.Big)
-            if (!(_d.Heap is 2 or 4 && !_strong && s.Order?.Kind == SpaceOrderKind.Move && !Lies(s) && Bound(s)) && !_hunters.Contains(s.Id) && s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { } way && StillComes(s, way)) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
+            if (!_hunters.Contains(s.Id) && !StepsAside(s) && s.Order?.Kind != SpaceOrderKind.Retreat && !Grips(s) && !(s.Order is { } way && StillComes(s, way)) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == _at)) Give(SpaceOrder.Attack(s.Id, _at));
     }
 
     /// <summary>It flies an order that is too young to be changed, or it leaves.</summary>
@@ -217,43 +215,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>It lay down in vain not long ago, and an enemy still reaches it: that one would come along to the next place as well. rule: m7-space-battle §30.5 (T645)</summary>
     private bool NoRest(ShipView s) => _vain.TryGetValue(s.Id, out int at) && _p.Tick - at < VainTicks && _p.Seen.Exists(f => Picture.Far(s.Motion, f.M) < f.Class.LongReachMm);
 
-    private void Smalls()
-    {
-        if (_p.Tick % 10 != 0 || _p.Big.Count == 0) return;
-        foreach (var s in _p.Small)
-        {
-            if (_hunters.Contains(s.Id) || s.Order?.Kind == SpaceOrderKind.Retreat || Picture.Drifts(s)) continue;
-            int now = s.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
-            int prey = SmallShips.Goes(s.Motion, now, false, _p.Seen.Select(e => new Foe(e.Id, e.Class, e.M, e.Shield, e.EngineHits >= 4)).ToList());
-            if (prey >= 0) { if (prey != now) Give(SpaceOrder.Attack(s.Id, prey)); continue; }
-            var lead = _p.Big.OrderBy(b => Picture.Far(b.Motion, s.Motion)).ThenBy(b => b.Id).First();
-            if (s.Order is { Kind: SpaceOrderKind.Escort } o && _p.Mine(o.Target) != null) continue;
-            Give(SpaceOrder.Escort(s.Id, lead.Id, Place(s, lead)));
-        }
-    }
-
     private long Margin => _d.Margin * 10L;       // the table counts in thousandths of a point of cost
-
-    /// <summary>All big ships at one enemy, or as it is. rule: m7-space-battle §30.4</summary>
-    private IEnumerable<bool> Together()
-    {
-        var (own, foes, jobs) = Lay();
-        long best = _table!.Play(jobs, _d.AheadS) + Margin * UrgeMargin;
-        Known? on = null;
-        yield return true;
-        var free = own.Select(s => !s.Class.Small && !Bound(s) && !_hunters.Contains(s.Id)).ToArray();
-        foreach (var f in Near(_p.Big[0], foes))
-        {
-            var trial = (Job[])jobs.Clone();
-            for (int i = 0; i < own.Count; i++) if (free[i]) trial[i] = new Job(Errand.Attack, own.Count + foes.IndexOf(f));
-            long v = _table.Play(trial, _d.AheadS);
-            if (v > best) (best, on) = (v, f);
-            yield return true;
-        }
-        if (on == null || _p.Foe(on.Id) is not { Seen: true }) yield break;
-        for (int i = 0; i < own.Count; i++)
-            if (free[i] && _p.Mine(own[i].Id) is { } s && !Bound(s) && !(s.Order is { Kind: SpaceOrderKind.Attack } o && o.Target == on.Id)) Give(SpaceOrder.Attack(s.Id, on.Id));
-    }
 
     /// <summary>The enemies in sight, the nearest first, as many as the grade weighs.</summary>
     private IEnumerable<Known> Near(ShipView s, List<Known> foes) => foes.Where(f => f.Seen).OrderBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).Take(_d.Targets).ToList();
@@ -284,7 +246,7 @@ public sealed partial class ComputerAdmiral
             }
             yield return true;
         }
-        if ((_strong || _d.Heap is 1 or 3 && _p.Big.Count > 1) && !ship.Class.Small) yield break; // they are all at one
+        if (_strong && !ship.Class.Small) yield break; // they are all at one
         foreach (var (job, order) in Options(ship, own, foes))
         {
             if (job == had || (vain || noRest) && order.Kind == SpaceOrderKind.Move) continue; // not to the same place again, nor to the next one
@@ -300,7 +262,7 @@ public sealed partial class ComputerAdmiral
 
     private IEnumerable<(Job, SpaceOrder)> Options(ShipView s, List<ShipView> own, List<Known> foes)
     {
-        foreach (var f in Near(s, foes)) if (_d.Heap == 0 || s.Class.Small || _at < 0 || f.Id == _at) yield return (new Job(Errand.Attack, own.Count + foes.IndexOf(f)), SpaceOrder.Attack(s.Id, f.Id));
+        foreach (var f in Near(s, foes)) if (s.Class.Small || !OneTarget || _at < 0 || f.Id == _at) yield return (new Job(Errand.Attack, own.Count + foes.IndexOf(f)), SpaceOrder.Attack(s.Id, f.Id)); // a big one only at the enemy that all are at
         if (Picture.Drifts(s) || Dry) yield break;
         // the other manners only at the one it is at already, or at the nearest: they are ways to go about it, not other targets. rule: m7-space-battle §23
         if (_d.Manners && !s.Class.Small && Lonely(s, own))
@@ -318,7 +280,6 @@ public sealed partial class ComputerAdmiral
             for (int j = 0; j < own.Count; j++) if (!own[j].Class.Small) yield return (new Job(Errand.Follow, j), SpaceOrder.Escort(s.Id, own[j].Id, Place(s, own[j])));
             yield break;
         }
-        if (_d.Heap > 0 && _d.HeapBack < 100 && s.Order?.Kind != SpaceOrderKind.Move && s.Shield * 100 > SpaceDamage.ShieldCap(s.Class, s.Hull) * _d.HeapBack) yield break;
         for (int far = 0; far < (_d.Ways > 0 ? FarMm.Length : 0); far++)
             for (int w = 0; w < _d.Ways; w++)
             {
