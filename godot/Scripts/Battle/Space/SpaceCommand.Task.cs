@@ -150,7 +150,7 @@ public sealed partial class SpaceCommand
         return _below = Mathf.MoveToward(_below, to > FarBelow * Tall ? 0 : to, Slips * Tall * (float)GetProcessDeltaTime());
     }
 
-    Rules.SpaceRollCall _called; const float NameComes = 0.35f, NameGoes = 0.5f, LastFrom = 0.8f, LastTo = 3.4f, RollEnds = 5.6f; // seconds; the last name once more over the lit wreck, from when to when after the battle has ended; and then a moment of nothing before the card and what Old Debt says on it (the Lore Master: "about three seconds of nothing")
+    Rules.SpaceRollCall _called; const float NameComes = 0.35f, NameGoes = 0.5f, LastFrom = 0.8f, LastTo = 3.4f, RollEnds = 6.4f; // seconds; the last name once more over the lit wreck, from when to when after the battle has ended; and then a moment of nothing before the card and what Old Debt says on it (the Lore Master: "about three seconds of nothing")
     /// <summary>
     /// The Roll Call: while a ship of theirs stands at the wreck, the names of those who died in it are read out, one after the other, each as long as every other, and from the first one again when the ship has left. No name was ever heard in a fight that is called after them (its critic).
     /// They always stand in the same place, under the line that says how long it takes: at the wreck they lay across the ships that fight there, and nobody could read them (the critic). In the film, where that line is not, they stand beside the wreck. rule: m7-space-battle §31.9
@@ -168,13 +168,16 @@ public sealed partial class SpaceCommand
     }
     /// <summary>The last name has been read and the card is not up yet: no ship is named, no news is told, only this name stands below the wreck.</summary>
     bool LastRead => AllRead && _card is not { Visible: true }; bool AllRead => Over && _view.Result is { } r && Called1(r);
-    void LastName()
+    float LastLit => !LastRead || _page != null ? 0 : _clock - _view.Result.Tick * SpaceLog.Tenth is var since ? Math.Clamp(Math.Min((since - LastFrom) / NameComes, (LastTo - since) / NameGoes), 0, 1) : 0;
+    /// <summary>Twice as tall as every other word on the picture: this once there is nothing else to read.</summary>
+    void LastName(Overlay on)
     {
-        float since = _clock - _view.Result.Tick * SpaceLog.Tenth, lit = Math.Clamp(Math.Min((since - LastFrom) / NameComes, (LastTo - since) / NameGoes), 0, 1); if (lit > 0) Say(GetViewportRect().Size * new Vector2(0.5f, Bursts + 0.21f), _called.Names[^1], new Color(Bright, lit));
+        float lit = LastLit; if (lit <= 0) return; var f = Ui.WinFace; int size = 2 * Mathf.RoundToInt(Letters * Tall); string name = _called.Names[^1]; var at = (GetViewportRect().Size * new Vector2(0.5f, Bursts + 0.23f) - new Vector2(SpacePane.Wide(name, size) / 2, 0)).Round();
+        on.DrawStringOutline(f, at, name, HorizontalAlignment.Left, -1, size, Mathf.RoundToInt(16 * Tall), new Color(0, 0.01f, 0.02f, 0.9f * lit)); on.DrawString(f, at, name, HorizontalAlignment.Left, -1, size, new Color(Bright, lit));
     }
     const float RollWide = 1.7f; bool Called1(Rules.SpaceResult r) => _called != null && DutyIs == Rules.SpaceTaskKind.Hold && r is { Winner: >= 0, Reason: Rules.SpaceEndReason.Task } && r.Winner != Duty.Side;
     /// <summary>For the check: the name that is being read, and "" while nobody stands there.</summary>
-    public string CalledNow => Called().Name; public string[] Names => [.. _called.Names]; public bool LastNameShows => LastRead && !_wire.On && _texts.Any(t => t.Text == _called.Names[^1] && t.Ink.A > 0.9f);
+    public string CalledNow => Called().Name; public string[] Names => [.. _called.Names]; public bool LastNameShows => LastLit > 0.9f && !_wire.On && !_balance.On;
     /// <summary>On the card: how far whoever stood there longest has got. No praise beside it (the Lore Master).</summary>
     string NamesRead(Rules.SpaceBattle ended)
     {
@@ -192,7 +195,7 @@ public sealed partial class SpaceCommand
             if (was >= 0 && !Lost(was) && stood >= 5) { Put(_holder, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is out of {Place2}, its {Clocked(before)} are gone. {who} has been there for {Clocked(stood)}: {Clocked(HoldLeft)} more, {then}", OnGuard); return; }
             Put(_holder, stood < 5 ? $"{who} is at {Place2}: {HoldsFor}, {then}{(OnGuard && !_view.Data.Params.HoldGuardStops ? " A ship of yours beside it does not stop that: destroy it." : "")}" : $"{who} has been at {Place2} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
         }
-        if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place2}. The count begins again.", false);
+        if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place2}{(Yours(was) && before >= 5 ? $", its {Clocked(before)} are gone" : "")}. The count begins again.", Yours(was)); /* his own count: kept as long as a loss, "Enemy Statute: shield down" had pushed it out after two seconds (its critic) */
     }
 
     string _placeWords = ""; const float NotJustNow = 3, NotSoSoon = 10, LastMinute = 60; int _lastFor = -1; /* seconds of the battle after another stop, and at a place that takes more than a minute: two stops within four seconds are one too many, and there ten seconds cost nothing; seconds to go: said once more, in a line of news, and of whom that was said last */ /// <summary>For the check: so often it has stopped because they take the place.</summary>

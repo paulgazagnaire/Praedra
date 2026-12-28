@@ -30,7 +30,7 @@ public partial class SpaceCommand
     {
         float points = GetWindow().Size.X / Math.Max(1, Wide.X), dt = _step; bool there = !Over && _page == null && !Opening && !_films && Filmed == null; _side = null; if (there && _overPanel && _ship.At(Pointer) is { Name: "side" } side) _side = (Rules.GunArc)side.Of;
         _rowOver = there && _overPanel && _fleet.At(Pointer) is { Name: "ship" } row ? row.Of : -1; _flockOver = there && _overPanel && _fleet.At(Pointer) is { Name: "flock" } line ? (Flock)line.Of : null; _onTop = there && (_balance.At(Pointer) is { Name: "clock" or "help" or "follow" } || _wire.At(Pointer) is { Name: "fire" });
-        CountBombs(); /* the row and the line of news from the same count: "13 bombers, 9 s" stood over "10 bombers, 11 s" (the critic of build 32, where a picture took two seconds) */ _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && Filmed == null && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || AsksRest || _loose.Count > 0 || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
+        CountBombs(); /* the row and the line of news from the same count: "13 bombers, 9 s" stood over "10 bombers, 11 s" (the critic of build 32, where a picture took two seconds) */ _fleet.Tell(there, dt, points, WriteFleet); _balance.Tell(_page == null && !Opening && !_films && Filmed == null && !AllRead && _card is not { Visible: true }, dt, points, WriteBalance); _ship.Tell(there && _chosen.Any(i => _view.Ship(i) != null), dt, points, WriteShip); _orderBar.Tell(there && (Watching || AsksRest || _loose.Count > 0 || _chosen.Any(i => _view.Ship(i) != null)), dt, points, WriteBar);
         LayNews(); _wire.Tell(Filmed == null && _news.Count > 0 && _page == null && !Opening && !AllRead && (!_films || _clock < NewsStays), dt, points, WriteNews); var foe = there ? FoeShown() : -1; if (foe >= 0) _foeShown = foe; _foe.Tell(foe >= 0, dt, points, WriteFoe); var tag = there ? AtPointer() : null; _tagSays = tag is var (verb, rest, _) ? $"{verb} {rest}".Trim() : ""; _tag.Tell(tag != null && Speaks(tag.Value), _tag.On ? dt : 1, points, p => WriteTag(p, tag.Value)); _ringPane.Tell(MenuUp, 1, points, WriteMenu); ShowFace(dt, points); Stars(); /* last: it keeps clear of what is written in this picture, not in the last one */ ShineThrough(); _shade.Lay(points);
     }
 
@@ -138,7 +138,7 @@ public partial class SpaceCommand
         if (!_ready) return; if (!Over && _page == null) { DrawBombs(on); DrawCrafts(on); DrawFar(on); DrawHurt(on); DrawFighterWords(on); }
         foreach (var (at, text, ink, middle) in _texts) { Words(at, text, ink, middle); if (Duty?.Place != null && text == _aboutPlace || _lost.Any(l => l.Text == text && l.Ships.Any(IsAbout))) { var box = Covers(at, text, middle); Stamp(on, About, new Vector2(box.Position.X - 15, at.Y - 8).Round(), ink); } } foreach (var at in _turning) on.DrawArc(at, 8, _real * 7, _real * 7 + 4.4f, 20, Colors.White, 1, true); _turning.Clear();
         if (_left && _drawn && _grip == Grip.Box && !Over) { var r = new Rect2(_pressed, _mouse - _pressed).Abs(); on.DrawRect(r, new Color(Ui.You, 0.10f)); on.DrawRect(r, new Color(Ui.You, 0.9f), false, 1); }
-        DrawStars(on);
+        DrawStars(on); LastName(on);
         DrawEdge(on);
         void Words(Vector2 at, string text, Color ink, bool middle)
         {
