@@ -72,7 +72,7 @@ public class SpaceOneSideTests(ITestOutputHelper output)
             for (ulong n = 1; n <= 100; n++)
             {
                 var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); int side = 1 - fight.Side;
-                var foe = (ComputerAdmiral)SpaceFight.Enemy(scene, side, grade, n);
+                var foe = (ComputerAdmiral)SpaceFight.Head(scene, side, grade, n);
                 b.Step(); foe.Think(b.View(side));
                 string way = foe.Way.ToString(); ways[way] = ways.GetValueOrDefault(way) + 1;
             }

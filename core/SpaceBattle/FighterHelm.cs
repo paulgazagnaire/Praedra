@@ -144,7 +144,7 @@ internal sealed class FighterHelm
             Step(c, ref next, other, slow);
             if (Safe(c, next, ref side)) return next;
         }
-        // a ship has turned into the circle that was free: the way that stays farthest from the ships for the next while, as long as it leaves a circle between the rocks
+        // a ship has turned into the circle that was free: the way that stays farthest from the ships for the next while, straight on, in a curve or with one bend, as long as it leaves a circle between the rocks. rule: m7-space-battle §14.2
         var best = m; long most = long.MinValue;
         foreach (int other in turns)
             for (int fast = 0; fast < 2; fast++)
@@ -154,6 +154,9 @@ internal sealed class FighterHelm
                 Step(c, ref next, other, Toward(c, m.Speed, pace));
                 if (!Circles(c, next, side, ships: false) && !Circles(c, next, -side, ships: false)) continue;
                 long far = Clear(c, next, other, pace);
+                foreach (int after in BendsAfter)
+                    foreach (int then in turns)
+                        if (then != other) far = Math.Max(far, Clear(c, next, other, pace, after, then));
                 if (far > most) { most = far; best = next; }
             }
         if (most > long.MinValue) return best;
@@ -162,15 +165,20 @@ internal sealed class FighterHelm
         return next;
     }
 
-    /// <summary>How near it comes to a ship when it turns on like this, up to the time it would look ahead.</summary>
-    private long Clear(SpaceClass c, Motion m, int turn, long speed)
+    private static readonly int[] BendsAfter = { 5, 10, 15 }; // ticks: so late it may turn another way when it is caught between a ship and a rock. DEFAULT
+    private const long RockCostsMm = 1_000_000_000; // any way that is free of rocks is better than one that is not
+    private const int CaughtTicks = 35;             // so far ahead it looks then: past the hull and not only up to it. DEFAULT
+
+    /// <summary>How near it comes to a ship when it turns on like this, or after so many ticks like that; less than nothing where that leads into a rock.</summary>
+    private long Clear(SpaceClass c, Motion m, int turn, long speed, int after = int.MaxValue, int then = 0)
     {
         long near = long.MaxValue;
         for (int k = 1; ; k++)
         {
             foreach (var h in _hulls) { var (ax, ay, bx, by) = h.After(k); near = Math.Min(near, Routes.Near(ax, ay, bx, by, m.Xmm, m.Ymm)); }
-            if (k > LookTicks) return near;
-            Step(c, ref m, turn, Toward(c, m.Speed, speed));
+            if (k > CaughtTicks) return near;
+            Step(c, ref m, k > after ? then : turn, Toward(c, m.Speed, speed));
+            if (!Free(m, k, ships: false)) return near - RockCostsMm;
         }
     }
 

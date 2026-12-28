@@ -13,7 +13,7 @@ public class SpaceTogetherTests
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Quiet = With(p => p with { Guns = false });
     private static readonly SpaceData Clear = With(p => p with { Guns = false, Fog = false });
-    private static readonly SpaceData Street100 = With(p => p with { Guns = false, Fog = false, BoxPercent = 100 }); // the street below is as wide as the whole hulls need it (order 216 made their box smaller)
+    private static readonly SpaceData Street100 = OldHulls(With(p => p with { Guns = false, Fog = false, BoxPercent = 100 })); // the street below is as wide as the whole hulls need it (order 216 made their box smaller)
 
     /// <summary>One rock of 1,200 m half in the middle, and these ships south of it. A person leads the first side.</summary>
     private static SB Rock(SpaceData data, params SpaceStart[] ships)
@@ -166,11 +166,11 @@ public class SpaceTogetherTests
     }
 
     // m7-space-battle T571: but it does not wait for ever: a Grudge comes to rest at the mouth of the street, and for ten seconds the Decree finds no way at all with the Mandate on the left: it takes the one on the right.
-    // This scene hangs on one moment and on the flying of before orders 162, 183 and 184 (`RealShells` off, InsideTicks -1): since then both find room on the left there, 50 s sooner. The one below asks the same as the game has it
+    // This scene hangs on one moment and on the hulls of before order 217 (`OldHulls`) and the flying of before orders 162, 183 and 184 (`RealShells` off, InsideTicks -1): since then both find room on the left there, 50 s sooner. The one below asks the same as the game has it
     [Fact]
     public void ABlockedShipLeavesTheOthersWhenTheirSideIsShut()
     {
-        var b = Fight(With(p => p with { Guns = false, Fog = false, RealShells = false, InsideTicks = -1, BoxPercent = 100 }), 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = Street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
+        var b = Fight(OldHulls(With(p => p with { Guns = false, Fog = false, RealShells = false, InsideTicks = -1, BoxPercent = 100 })), 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = Street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
         b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
         var passed = new int[2];
         for (int k = 0; k < 4000 && passed.Contains(0); k++)

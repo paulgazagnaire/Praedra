@@ -155,8 +155,8 @@ public sealed record SpaceParams
     /// <summary>And comes back when the target's shield is back to this percent. rule: m7-space-battle §19.7</summary>
     public int RaidBackPercent { get; init; } = 33;
     /// <summary>The raid is given up when a big ship of it is below this percent of its hull and fewer than three engines are dead. rule: m7-space-battle §19.7</summary>
-    public int RaidGiveUpPercent { get; init; } = 47;
-    public int RaidEscortPercent { get; init; } = 5;
+    public int RaidGiveUpPercent { get; init; } = 52;
+    public int RaidEscortPercent { get; init; } = 0;
     /// <summary>The small raiders set out for the stern of their target when its shield is below this percent, and are there when it falls; 0 = they wait until it has fallen. rule: m7-space-battle §19.7 (a)</summary>
     public int RaidGoPercent { get; init; } = 50;
     /// <summary>With one small ship left the raid goes on as long as its big ship has at least this percent of its hull; above 100 = it is given up. rule: m7-space-battle §19.7 (d)</summary>
@@ -242,6 +242,12 @@ public sealed record SpaceParams
     public int DogfightPercent { get; init; } = 100;
     /// <summary>CIWS at a squadron never does less than this, percent: order 192 made battles longer, not bombers safer. rule: m7-space-battle §12.6 (order 192, T130)</summary>
     public int CiwsAtSquadronPercent { get; init; } = 60;
+    /// <summary>CIWS shoots at torpedoes that fly at the ship it was told to escort, or at itself, before anything else. Off = they always get through. Admiral, order 201. rule: m7-space-battle §14.19</summary>
+    public bool CiwsAtTorpedoes { get; init; } = true;
+    /// <summary>One turn of CIWS takes a pair of torpedoes down in so many of 100. rule: m7-space-battle §14.19 (order 201)</summary>
+    public int CiwsAtTorpedoPercent { get; init; } = 90;
+    /// <summary>No CIWS strikes a torpedo farther off than this, however far it reaches at a ship: four Wasps, whose guns reach 2.5 km, stopped a whole wave. DEFAULT. rule: m7-space-battle §14.19 (2)</summary>
+    public int CiwsAtTorpedoM { get; init; } = 1700;
     /// <summary>How much of a ship's lost hull its guns feel: 100 = half the hull, half the damage (Today); 0 = only broken guns fall silent. Admiral (36). rule: m7-space-battle §12.3</summary>
     public int HullWeakensFirePercent { get; init; } = 100;
     /// <summary>But no ship hits weaker than with this percent of its hull: else two that are nearly dead need minutes to end it. rule: m7-space-battle §12.3</summary>
