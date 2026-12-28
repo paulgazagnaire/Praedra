@@ -32,6 +32,7 @@ uniform float grown = 1.0;              // how many times life it is drawn: 1 fo
 uniform float clear = 0.0;               // how much further its light and its dark plates are pushed apart, around clear_at: small things need it to be seen
 uniform float clear_at = 0.1;
 uniform float edge_shine = 4.4;         // what the edge of a plate sees more of sky and engine light than the plate
+uniform float from_ring = 0.0;          // in the wide shadow of a planet: so much more light from all round, off the ring that lies in the sun
 #ifdef WAR
 uniform vec4 scars[20];                 // where shells tore it open (units, in the ship) and how wide
 uniform vec2 scar_heat[20];             // of a shell's mark: 1 fresh, 0 cold and black. Second number 1: no mark but a great wound (order 141), where a whole patch of plates is gone; below 0: a field of soot (Admiral 2026-12-26: between hurt and dying), and how black
@@ -58,7 +59,6 @@ uniform float picked = 0.0;             // the pointer rests on it: it tints in 
 #endif
 #endif
 #if defined(WAR) || defined(WRECK)
-uniform float from_ring = 0.0;          // in the wide shadow of a planet: so much more light from all round, off the ring that lies in the sun
 uniform vec3 moon_ink = vec3(0.0);     // a weak light on the side the sun does not reach, most of it along the edges, and where it comes from (as on built things, space_built)
 uniform vec3 moon_way = vec3(0.0, -1.0, 0.0);
 #endif
