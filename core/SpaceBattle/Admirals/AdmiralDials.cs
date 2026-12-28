@@ -45,6 +45,8 @@ public sealed record AdmiralDials
     public int HomeSpread { get; init; } = 15;
     /// <summary>So many small ships stay beside a big one and shoot torpedoes down for it. 0 = none. rule: m7-space-battle §30.15</summary>
     public int Escorts { get; init; } = 2;
+    /// <summary>They go over to the big ship whose shield is down, where the next torpedoes strike; else they stay with the dearest one as long as it lives. rule: m7-space-battle §30.15</summary>
+    public bool EscortsGo { get; init; } = true;
     /// <summary>What the ships a battle is about count together, in percent of all that this side fights with. 0 = it knows nothing of the task. rule: m7-space-battle §30.9</summary>
     public int TaskPercent { get; init; } = 100;
     /// <summary>The beginner: so many seconds after one ship the next one sets out. 0 = they come together. rule: m7-space-battle §30.12</summary>
