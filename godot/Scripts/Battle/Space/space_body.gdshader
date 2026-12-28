@@ -10,6 +10,8 @@ uniform sampler2D grain : repeat_enable, filter_linear_mipmap; // SpaceGrain: sl
 uniform vec3 tone_dark = vec3(0.055);
 uniform vec3 tone_pale = vec3(0.17);
 uniform vec3 tone_dust = vec3(0.13);
+uniform vec3 at_night = vec3(1.0); // what the wide shadow of a planet leaves of a stone's own colour (SpaceMap.StonesAtNight)
+uniform vec3 sky_at_night = vec3(0.17, 0.20, 0.25); // and of the light from all round
 uniform float dusty = 0.35;
 uniform float edge_light = 0.7;
 uniform float bump = 1.0;
@@ -98,7 +100,7 @@ void vertex() {
 	v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz / UNIT;
 	v_kind = COLOR; v_fire.rgb = fire_at(v_world, normalize(had * (NORMAL / s)));
 #ifdef PLAIN
-	v_fire.w = shade_at(v_world);
+	v_fire.w = shade_on_stone(v_world);
 #else
 	v_fire.w = clamp(0.03 + (length(CAMERA_POSITION_WORLD / UNIT - v_world) - fog_from) * fog_far, 0.0, 0.42);
 #endif
@@ -127,9 +129,9 @@ float sun_at(vec3 p, vec3 n, float coarse) {
 #ifdef NO_SHADE
 	return 1.0;
 #else
-	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz); if (facing < -0.35) return 0.0;
+	float up = p.y - gas_y, facing = dot(n, sun_dir); if (up < 0.0) return shade_on_gas(p.xz) * planet_leaves(p); if (facing < -0.35) return 0.0;
 	vec2 size = vec2(textureSize(shade_top, 0)), u = ((p.xz - sun_dir.xz * (up / sun_dir.y)) / shade_span + 0.5) * size - 0.5, at = floor(u), f = u - at;
-	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return 1.0;
+	if (min(at.x, at.y) < 1.0 || max(at.x, at.y) > size.x - 3.0) return under_clouds((u + 0.5) / size, up); // beyond the picture no rock throws a shadow, but a planet does
 	float free = min(0.10 + 1.6 * shade_span / size.x * length(n.xz) * sun_dir.y / max(facing, 0.04), 3.0) + coarse;
 	vec4 sees = step(textureGather(shade_top, (at + 1.0) / size) * shade_high, vec4(up + free));
 	return mix(mix(sees.w, sees.z, f.x), mix(sees.x, sees.y, f.x), f.y) * under_clouds((u + 0.5) / size, up);
@@ -183,6 +185,10 @@ void fragment() {
 #endif
 	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
 #endif
+#if defined(ICE) && !defined(PLAIN)
+	// where the planet takes the sun, white frost and old clear ice lie in the same dim light and are nearly one: else the line between them is a second edge of the shadow, in the wrong place
+	if (dusky > 0.0) { vec3 both = 0.24 * dot(mix(tone_pale, tone_dust, 0.25), vec3(0.30, 0.59, 0.11)) * vec3(0.50, 1.02, 1.12) * (0.7 + 0.6 * tone) * mix(0.55, 1.0, crack); c = mix(mix(c, both, 0.88), c, planet_leaves(v_world)); }
+#endif
 	v_albedo = c; v_rest.z = v_kind.b;
 #ifdef ICE
 	v_rest.w = swept;
@@ -222,6 +228,12 @@ void fragment() {
 #endif
 	v_sky += vec3(0.056, 0.202, 0.308) * smoothstep(0.62, 0.20, wide_n.y) * v_kind.a * band * mix(0.35, 1.0, crack) * (1.0 - 0.8 * v_rest.x * smoothstep(0.0, 0.5, dot(wide_n, sun_dir)));
 #endif
+	if (dusky > 0.0) { // in the wide shadow of a planet the sky has less light too, else great pale stones shine in it as if they lay in the sun
+		float lit = planet_leaves(v_world); v_sky *= mix(sky_at_night, vec3(1.0), lit); v_albedo *= mix(at_night, vec3(1.0), smoothstep(0.12, 0.62, lit)); // a stone turns dark where the ring under it does, and into the ring's own colour
+#ifdef ICE
+		v_rest.w = 1.0 - (1.0 - v_rest.w) * mix(0.45, 1.0, lit);
+#endif
+	}
 #ifdef GLOW
 	float hot = v_form.w * mix(1.0, 0.45, smoothstep(0.28, 0.60, low)); hot *= hot * hot; v_sky += glow * hot + vec3(1.6, 0.95, 0.42) * glow.r * 0.60 * hot * hot; // dark red, and nearly white where a crack is deepest
 	vec3 on_line = ember_b - ember_a; on_line = ember_a + on_line * clamp(dot(v_form.xyz - ember_a, on_line) / max(dot(on_line, on_line), 1e-4), 0.0, 1.0); vec3 to = on_line - v_form.xyz; float away = length(to);
