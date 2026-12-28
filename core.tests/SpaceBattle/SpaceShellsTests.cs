@@ -336,6 +336,35 @@ public class SpaceShellsTests
         Assert.True(crossing * 3 <= still * 2, $"{crossing:F0} of 100 crossing, {still:F0} lying still");
     }
 
+    // m7-space-battle T739 (§12.15, order 217): the gunner errs by the ship he sees. With ships, targets and both errors at 65 of 100 as many shells are reckoned to strike as with all of them at 100, for every class from ahead and from the
+    // side, near and far, still and moving, within 1 of 100; and as many do strike a ship that lies still. With `ErrorByDrawnSize` off a small ship is struck clearly less often
+    [Fact]
+    public void HeErrsByTheShipHeSees()
+    {
+        var whole = With(p => p with { Fog = false, BoxPercent = 100 }); var off = With(p => p with { Fog = false, ErrorByDrawnSize = false }); Assert.Equal(65, Usual.Params.BoxPercent);
+        foreach (var c in Usual.Classes.OrderBy(c => c.Name, StringComparer.Ordinal))
+            foreach (var gun in new[] { GunKind.Heavy, GunKind.Pulse })
+                foreach (long gap in new[] { 1_500_000L, 2_500_000L, 4_000_000L })
+                    foreach (int turned in new[] { 0, 45, 90 })
+                        foreach (long across in new[] { 0L, c.TopSpeed / 200 })
+                        {
+                            var line = new ShotLine(gap, turned * SpaceMath.Degree, across); int now = ShellOdds.Milli(Usual.Params, gun, c, line), then = ShellOdds.Milli(whole.Params, gun, whole[c.Name], line);
+                            Assert.True(Math.Abs(now - then) <= 10, $"{c.Name} {gun} {gap / M} m, {turned} degrees, {across} mm/s: {now} and {then} of 1000");
+                        }
+        double Struck(SpaceData data, string name)
+        {
+            int fired = 0, hits = 0;
+            for (ulong k = 1; k <= 40; k++)
+            {
+                var all = Lasting(Fight(data, k, Open, At("Mandate", 0, 0, 0), At(name, 0, 2700, 90)), 150); var turns = all.OfType<TurnFired>().Where(f => f is { Ship: First, Gun: GunKind.Heavy or GunKind.Pulse } && f.Tick < 110).ToDictionary(f => f.N, f => f.Ways.Length);
+                fired += turns.Values.Sum(); hits += all.OfType<TurnLanded>().Where(l => l.Target == Second && turns.ContainsKey(l.N)).Sum(l => l.Hits);
+            }
+            Assert.True(fired > 500, $"{fired} shells"); return 100.0 * hits / fired;
+        }
+        double wasp = Struck(Usual, "Wasp"), wholeWasp = Struck(whole, "Wasp"), rake = Struck(Usual, "Rake"), wholeRake = Struck(whole, "Rake"), without = Struck(off, "Wasp");
+        Assert.True(Math.Abs(wasp - wholeWasp) <= 8 && Math.Abs(rake - wholeRake) <= 8 && without <= wasp - 10, $"of 100 shells: Wasp {wasp:F0}, at full size {wholeWasp:F0}, without the rule {without:F0}; Rake {rake:F0}, at full size {wholeRake:F0}");
+    }
+
     // m7-space-battle T596: what a shell does is settled where it strikes. At a bare Edict as many of 100 as `glance_percent` says do nothing, drawn for each shell when it strikes, and from behind every one bites (§12.11)
     [Theory]
     [InlineData(0, true)]

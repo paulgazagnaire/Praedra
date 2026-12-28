@@ -53,7 +53,7 @@ public sealed partial class SpaceBattle
     private const int IgnoredLeastTicks = 300;      // a shorter pause is the turrets swinging
     private const long AloneLeastMm = 2_500_000;    // a friend nearer than this was there
     private const int EngineHitPercent = 8;         // of what the ship is worth: four hits, and a third of it is gone
-    private const int TogetherTicks = 1600;         // from the first hit to the end, or it was no single blow. As long as two big ships need for one that fights back: 900 while the guns did 60 of 100, 1200 with 45 (order 192), a third more since shells strike the ship that is seen (order 217: 24 of 24 within it, 4 within 1200)
+    private const int TogetherTicks = 1200;         // from the first hit to the end, or it was no single blow; 900 while the guns did 60 of 100 (order 192: 45)
     private const int TheirsPercent = 50;           // their good work more than this side's mistake (Swarmed, Bombed): one of its own that cost as much comes first
     private const int NextTicks = 50;               // a player needs so long to say who is next (order 179)
     private const int KeptPercent = 200;            // small ships do little damage: what they keep away counts double
