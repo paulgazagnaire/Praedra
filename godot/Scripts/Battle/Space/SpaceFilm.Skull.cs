@@ -10,17 +10,18 @@ public partial class SpaceFilm
 {
     IEnumerable<int> Skulls()
     {
-        string setup = Opt("setup", "what-the-hand-left"); foreach (int i in Fresh(setup, (ulong)F("seed", 1), true, true)) yield return i; if (_c.Paused) Hit(Key.Space); yield return 0; foreach (int i in All1()) yield return i; int asked = 0, quiet = 0, other = 0, ring = 0; bool Says() => _c.FoeSays.Contains("Hurts you most") || _c.FoeSays.Contains("Heaviest guns");
+        string setup = Opt("setup", "what-the-hand-left"); foreach (int i in Fresh(setup, (ulong)F("seed", 1), true, true)) yield return i; if (_c.Paused) Hit(Key.Space); yield return 0; foreach (int i in All1()) yield return i; int asked = 0, quiet = 0, other = 0, ring = 0; Draws(false); bool Says() => _c.FoeSays.Contains("Hurts you most") || _c.FoeSays.Contains("Heaviest guns");
         while (View.Result == null && _c.Clock < 300 && asked < 6)
         {
             if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(8)) yield return i; if (View.Worst < 0 || View.Result != null) continue; if (!_c.Paused) Hit(Key.Space); Draws(true); foreach (int i in Go(FreeSpot, 0.1f)) yield return i; yield return 0; yield return 0;
             if (_c.Pointed < 0) { quiet++; Check("nobody asks: no skull", !_c.SkullStands && !_c.MostHarm(View.Worst) && !_c.TakesSays.Contains("skull"), $"{_c.Clock:0.0} s: {_c.TakesSays}"); }
-            foreach (int foe in Foes().Where(f => Clear(Spot(f))).OrderBy(f => f != View.Worst).Take(2).ToArray())
+            foreach (int foe in Foes().OrderBy(f => f != View.Worst).ThenBy(f => f).Take(2).ToArray())
             {
+                for (int k = 0; k < 2; k++) { Over(_c.Scene.Ships[foe].Flight.Place(_c.Clock), 9000, 0); yield return 0; yield return 0; } if (!Clear(Spot(foe))) continue;
                 foreach (int i in Go(() => Spot(foe), 0.1f)) yield return i; yield return 0; yield return 0; if (_c.Pointed != foe) continue; bool worst = foe == View.Worst; string at = $"{_c.Clock:0.0} s, pointer on {View.Ship(foe)?.Class.Name}, most harm {View.Ship(View.Worst)?.Class.Name}: {_c.FoeSays}";
                 if (worst) { asked++; if (_c.SkullStands) ring++; Check("the pointer on the one that hurts most: its card says so", Says(), at); Check("with the right words", _c.FoeSays.Contains(View.WorstHarm > 0 ? "Hurts you most" : "Heaviest guns"), at); if (asked == 2) foreach (int i in Keep($"skull-{setup}")) yield return i; } else { other++; Check("the pointer on another one: nothing", !_c.SkullStands && !Says(), at); }
             }
-            if (_c.Paused) Hit(Key.Space); Draws(Opt("shots", "") != "");
+            if (_c.Paused) Hit(Key.Space); Draws(false);
         }
         GD.Print($"     {setup}: asked {asked} times, in the ring {ring}, on others {other}, nowhere {quiet}"); Check("all three were tried", asked > 1 && quiet > 1, $"{asked}, {other}, {quiet}"); Check("in the ring too, but for a corner full of words", ring * 3 >= asked * 2, $"{ring} of {asked}");
         // the end card
