@@ -183,6 +183,10 @@ void fragment() {
 #endif
 	wn = normalize(wn + out_of * (0.7 * smoothstep(0.70, 0.50, r) * smoothstep(0.28, 0.42, r) - 1.3 * smoothstep(0.34, 0.24, r) * smoothstep(0.03, 0.12, off)));
 #endif
+#if defined(ICE) && !defined(PLAIN)
+	// where the planet takes the sun, white frost and old clear ice lie in the same dim light and are nearly one: else the line between them is a second edge of the shadow, in the wrong place
+	if (dusky > 0.0) { vec3 both = 0.24 * dot(mix(tone_pale, tone_dust, 0.25), vec3(0.30, 0.59, 0.11)) * vec3(0.50, 1.02, 1.12) * (0.7 + 0.6 * tone) * mix(0.55, 1.0, crack); c = mix(mix(c, both, 0.88), c, planet_leaves(v_world)); }
+#endif
 	v_albedo = c; v_rest.z = v_kind.b;
 #ifdef ICE
 	v_rest.w = swept;
