@@ -12,35 +12,51 @@ public class SpaceOneSideTests(ITestOutputHelper output)
 
     private const int LineM = 800; // from ship to ship in its line, sheet 30.3
 
-    /// <summary>How far to starboard (+) or to port (-) of the way to the other fleet each of its big ships is after 30 s, in metres. Nobody leads the others: they lie still.</summary>
-    private static List<long> Asides(SpaceFight fight, ulong n, AdmiralDials dials)
+    /// <summary>One minute of its way in against a fleet that lies still: how far to starboard (+) or to port (-) of the way to that fleet each of its big ships is after 30 s, and their middle after 60 s, in metres; and who stood for 10 s and turned on the spot by 45 degrees and more.</summary>
+    private static (List<long> Asides, long Later, List<string> Spun) WayIn(SpaceFight fight, ulong n, AdmiralDials dials)
     {
         int side = 1 - fight.Side; var b = SB.Create(fight.Scene(Design, Real, n), Real, n, false, true); var foe = new ComputerAdmiral(side, dials, n);
-        (long X, long Y) Middle(int of) { var all = b.Ships.Where(s => s.Side == of && !s.Class.Small && !b.Scene.Ships[s.Id].Waits).ToList(); return (all.Sum(s => s.M.Xmm) / all.Count, all.Sum(s => s.M.Ymm) / all.Count); }
+        List<SpaceShip> Big(int of) => b.Ships.Where(s => s.Side == of && !s.Class.Small && !s.Gone && !b.Scene.Ships[s.Id].Waits).ToList();
+        (long X, long Y) Middle(int of) { var all = Big(of); return (all.Sum(s => s.M.Xmm) / all.Count, all.Sum(s => s.M.Ymm) / all.Count); }
         var (from, to) = (Middle(side), Middle(fight.Side)); int way = SpaceMath.Direction(to.X - from.X, to.Y - from.Y);
-        while (b.Tick < 300 && b.Result == null) { b.Step(); foreach (var o in foe.Think(b.View(side))) b.Submit(o); }
-        return b.Ships.Where(s => s.Side == side && !s.Class.Small && !s.Gone && !b.Scene.Ships[s.Id].Waits)
-            .Select(s => (SpaceMath.Scale(s.M.Xmm - from.X, SpaceMath.Cos(way)) - SpaceMath.Scale(s.M.Ymm - from.Y, SpaceMath.Sin(way))) / 1000).ToList();
+        List<long> Asides() => Big(side).Select(s => (SpaceMath.Scale(s.M.Xmm - from.X, SpaceMath.Cos(way)) - SpaceMath.Scale(s.M.Ymm - from.Y, SpaceMath.Sin(way))) / 1000).ToList();
+        var asides = new List<long>(); long later = 0; var spun = new List<string>(); var still = new SortedDictionary<int, (int Ticks, long Turned)>(); var bow = b.Ships.ToDictionary(s => s.Id, s => s.M.H);
+        while (b.Tick < 600 && b.Result == null)
+        {
+            b.Step(); foreach (var o in foe.Think(b.View(side))) b.Submit(o);
+            if (b.Tick == 300) asides = Asides();
+            if (b.Tick <= 600 && Asides() is { Count: > 0 } now) later = now.Sum() / now.Count;
+            foreach (var s in Big(side))
+            {
+                var (ticks, turned) = s.M.Speed * 10 < s.Class.TopSpeed && b.Tick > 50 ? still.GetValueOrDefault(s.Id) : (-1, 0);
+                still[s.Id] = (ticks + 1, turned + (ticks < 0 ? 0 : Math.Abs((long)SpaceMath.Delta(bow[s.Id], s.M.H)))); bow[s.Id] = s.M.H;
+                if (still[s.Id] is { Ticks: 100 or > 100 } was && was.Turned >= SpaceMath.Turn / 8 && !spun.Exists(x => x.StartsWith($"{s.Class.Name} {s.Id} "))) spun.Add($"{s.Class.Name} {s.Id} after {b.Tick / 10} s");
+            }
+        }
+        return (asides, later, spun);
     }
 
     // m7-space-battle T706: on Normal, twelve starts of each fight in which it knows one plan only and has room beside the straight way, against the same start without the rule. Some come, or wait, exactly as before, some to port and some
-    // to starboard, by 300 m and more in the middle after 30 s; and its big ships stay together: they are spread no wider than side by side in a line, or than without the rule, and 800 m
+    // to starboard, by 300 m and more in the middle after a minute, when the first of them comes into sight; its big ships stay together: they are spread no wider than side by side in a line, or than without the rule, and 800 m; and none of
+    // them stands for ten seconds at the corner and turns on the spot (six of seven times in The Convoy, before it asked whether the way on from there is open)
     [Theory, InlineData("the-convoy"), InlineData("burn-the-books"), InlineData("white-lie"), InlineData("no-cover"), InlineData("rose-weather"), InlineData("black-morning"), InlineData("two-lamps")]
     public void ItComesFromAheadFromTheLeftAndFromTheRight(string id)
     {
         var fight = SpaceFight.All(Design).Single(f => f.Id == id); var normal = Real.Admirals[(int)AdmiralGrade.Normal];
         Assert.True(normal.FromOneSide); Assert.True(Real.Admirals[(int)AdmiralGrade.Hard].FromOneSide); Assert.False(Real.Admirals[(int)AdmiralGrade.Easy].FromOneSide); // a beginner sends them one after another
-        var by = new long[12]; var alone = new List<string>();
+        var by = new (bool AsBefore, long Aside)[12]; var alone = new List<string>(); var spun = new List<string>();
         Parallel.For(0, by.Length, i =>
         {
             ulong n = (ulong)i + 1;
-            var (with, without) = (Asides(fight, n, normal), Asides(fight, n, normal with { FromOneSide = false }));
-            var apart = with.Zip(without, (a, z) => a - z).ToList(); by[i] = apart.Sum() / apart.Count;
-            if (with.Max() - with.Min() > Math.Max(LineM * (with.Count - 1), without.Max() - without.Min()) + 800) lock (alone) alone.Add($"start {n}: {string.Join(" ", with)} metres beside the way, without the rule {string.Join(" ", without)}");
+            var (with, without) = (WayIn(fight, n, normal), WayIn(fight, n, normal with { FromOneSide = false }));
+            by[i] = (with.Asides.SequenceEqual(without.Asides), with.Later - without.Later);
+            if (with.Asides.Max() - with.Asides.Min() > Math.Max(LineM * (with.Asides.Count - 1), without.Asides.Max() - without.Asides.Min()) + 800) lock (alone) alone.Add($"start {n}: {string.Join(" ", with.Asides)} metres beside the way, without the rule {string.Join(" ", without.Asides)}");
+            if (with.Spun.Count > 0) lock (spun) spun.Add($"start {n}: {string.Join(", ", with.Spun)}");
         });
-        output.WriteLine($"{id}: {string.Join(" ", by)}");
-        Assert.True(by.Count(m => m == 0) >= 2 && by.Count(m => m <= -300) >= 2 && by.Count(m => m >= 300) >= 2, string.Join(" ", by));
+        string all = string.Join(" ", by.Select(m => m.AsBefore ? "as-before" : m.Aside.ToString())); output.WriteLine($"{id}: {all}");
+        Assert.True(by.Count(m => m.AsBefore) >= 2 && by.Count(m => !m.AsBefore && m.Aside <= -300) >= 2 && by.Count(m => !m.AsBefore && m.Aside >= 300) >= 2, all);
         Assert.Empty(alone);
+        Assert.Empty(spun);
     }
 
     // m7-space-battle T707: a hundred numbers of each fight on Normal: it knows three ways to come, or to wait, at least, and takes none of them more often than 60 times. A way is a plan and a side. Before the rule eleven of the sixteen

@@ -22,7 +22,9 @@ public sealed partial class ComputerAdmiral
     private static readonly ImmutableArray<int> BendsAt = ImmutableArray.Create(45, 42, 48, 39, 51, 36, 54, 33, 30, 27); // of the way: there it bends, the first of these with room for all of them. At 35 the turn is so sharp that the innermost ship stands for half a minute, so the near ones come last. DEFAULT
     private static readonly ImmutableArray<int> SidesM = ImmutableArray.Create(2_500, 2_000, 1_500); // so far to one side they come: the first of these with room for all of them. With 3.5 km whoever leads his ships simply lost two of three battles. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private const int WaitsAsideM = 1_500;         // who waits stands no further aside: they would sail past him and show him their flank. DEFAULT. rule: m7-space-battle §30.3 (From one side)
-    private static readonly ImmutableArray<int> TurnsAt = ImmutableArray.Create(25, 30, 35, 40, 45); // of the way: there whoever stops nowhere turns in, the first of these with room. DEFAULT. rule: m7-space-battle §30.3 (From one side)
+    private static readonly ImmutableArray<int> TurnsAt = ImmutableArray.Create(25, 30, 35, 40, 45, 50, 55, 60); // of the way: there whoever stops nowhere turns in, the first of these with room. DEFAULT. rule: m7-space-battle §30.3 (From one side)
+    private const int SwingMost = (int)(SpaceMath.Turn * 80L / 360); // no corner at which one of them would turn further than 80 degrees. DEFAULT. rule: m7-space-battle §30.3 (From one side)
+    private const int SwingAtWorst = (int)(SpaceMath.Turn * 100L / 360); // nor than 100 where no corner of that side is better. DEFAULT
     private const long UnevenMm = 1_000_000;       // the two starts of a place do not lie across from each other by more than this. DEFAULT
     private const long AboutMm = 700_000;          // so near to its place in that line a ship must have room. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private const int SlantPercent = 35;           // the Hand, when it attacks, does not stand there: it flies out on a slant to so far along the way, and from there straight in. The Collective loses with that. DEFAULT
@@ -139,16 +141,55 @@ public sealed partial class ComputerAdmiral
     private long OneSide()
     {
         int side = _rng.NextInt(-1, 1);
-        if (side == 0) return 0;
-        var line = _p.Big.Where(s => !Picture.Drifts(s)).ToList();
+        var line = (_p.Big.Count > 0 ? _p.Big : _p.Small).Where(s => !Picture.Drifts(s)).ToList();
+        if (side == 0 || line.Count == 0) return 0;
         foreach (int to in new[] { side, -side })
-            foreach (int at in TurnsAt)
-                foreach (int m in SidesM.Where(m => !Defends || m <= WaitsAsideM))
+        {
+            // the first corner of this side where none of them turns sharply or is there long before the others; else the first without a sharp turn; else the first with one that is not too sharp; else the other side
+            (long Aside, int At)? second = null, third = null;
+            foreach (int m in SidesM.Where(m => !Defends || m <= WaitsAsideM))
+                foreach (int at in TurnsAt)
                 {
-                    _turnsAt = at;
-                    if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(TurnsInAt(to * m * 1000L), to * m * 1000L + (2 * i - line.Count + 1) * BesideMm / 2)))) return to * m * 1000L;
+                    _turnsAt = at; long aside = to * m * 1000L;
+                    if (!Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(TurnsInAt(aside), aside + (2 * i - line.Count + 1) * BesideMm / 2)))) continue;
+                    if (Defends) return aside; // it stays there
+                    var corners = Corners(line, aside);
+                    int swing = corners.Max(c => Swing(c.Ship, c.At, c.On));
+                    if (swing <= SwingMost && (Forms || Spread(corners, true) <= Math.Max(SplitTicks, Spread(corners, false)))) return aside;
+                    if (swing <= SwingMost) second ??= (aside, at); else if (swing <= SwingAtWorst) third ??= (aside, at);
                 }
+            if ((second ?? third) is { } found) { _turnsAt = found.At; return found.Aside; }
+        }
         return 0;
+    }
+
+    /// <summary>Where each of them turns in when they come so far aside, and where it flies from there.</summary>
+    private List<(ShipView Ship, (long X, long Y) At, (long X, long Y) On)> Corners(List<ShipView> ships, long aside)
+    {
+        long Beside(int i) => (2 * i - ships.Count + 1) * BesideMm / 2;
+        return ships.OrderBy(s => Where((s.Motion.Xmm, s.Motion.Ymm)).Aside).ThenBy(s => s.Id).Select((s, i) => (s, Spot(s, Off(TurnsInAt(aside), aside + Beside(i))), Off(_way, Beside(i)))).ToList();
+    }
+
+    /// <summary>So many ticks after the first of them the last one is there, by way of these corners or straight on.</summary>
+    private long Spread(List<(ShipView Ship, (long X, long Y) At, (long X, long Y) On)> corners, bool round)
+    {
+        var needs = corners.Select(c => Needs(c.Ship, WayIn(c.Ship, round ? c.At : null))).ToList();
+        return needs.Max() - needs.Min();
+    }
+
+    /// <summary>
+    /// How far it turns at that corner, round the rocks before and behind it. Where rocks close the way on from there it stood at the corner, turned on the spot and came back to the straight way, six of seven times in The Convoy.
+    /// rule: m7-space-battle §30.3 (From one side)
+    /// </summary>
+    private int Swing(ShipView s, (long X, long Y) by, (long X, long Y) to)
+    {
+        long lines = 0;
+        List<Circle> Rooms((long X, long Y) p) => _p.View.Scene.InTheWay(s.Class).Select(r => new Circle(r.X, r.Y, r.R + s.Class.RockRoomMm)).Where(r => SpaceMath.Length(r.X - p.X, r.Y - p.Y) >= r.R).ToList();
+        var far = _p.View.Scene.RadiusMm - EdgeSpareMm;
+        var there = Routes.Find(s.Motion.Xmm, s.Motion.Ymm, by.X, by.Y, Rooms(by), far, RoundRocksPercent, true, ref lines, true).FirstOrDefault();
+        var on = Routes.Find(by.X, by.Y, to.X, to.Y, Rooms(to), far, RoundRocksPercent, true, ref lines, true).FirstOrDefault();
+        (long X, long Y) last = there is { X.Length: > 1 } ? (there.X[^2], there.Y[^2]) : (s.Motion.Xmm, s.Motion.Ymm), next = on is { X.Length: > 0 } ? (on.X[0], on.Y[0]) : to;
+        return Math.Abs(SpaceMath.Delta(SpaceMath.Direction(by.X - last.X, by.Y - last.Y), SpaceMath.Direction(next.X - by.X, next.Y - by.Y)));
     }
 
     /// <summary>It finds a free place there, or so near that the line is still a line.</summary>
@@ -171,12 +212,15 @@ public sealed partial class ComputerAdmiral
         if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(FlankAlong, -_round * FlankAsideMm + (2 * i - line.Count + 1) * BesideMm / 2)))) _round = -_round;
     }
 
+    /// <summary>There the line stands on its way in, or begins to roll. rule: m7-space-battle §30.3</summary>
+    private long StandsAt => Defends ? FormsAt : TurnsIn;
+
     /// <summary>On its way in it stands or rolls for a while, so that the fast ones over there come into its line first. rule: m7-space-battle §30.3</summary>
     private bool Forms => !_changed && Goal == null && !_strong && !Prey && !Hunts && !AllAtOnce;
 
     /// <summary>So far along the way they are when they are furthest to one side: who waits does it there, no further from home than on the straight way, who forms up too, and who stops nowhere turns in there.</summary>
     private long TurnsIn => TurnsInAt(_aside);
-    private long TurnsInAt(long aside) => Defends ? SpaceMath.Root(Math.Max(0, _way * HomePercent / 100 * (_way * HomePercent / 100) - aside * aside)) : Forms ? FormsAt : Math.Max(FormsAt, _way * _turnsAt / 100);
+    private long TurnsInAt(long aside) => Defends ? SpaceMath.Root(Math.Max(0, _way * HomePercent / 100 * (_way * HomePercent / 100) - aside * aside)) : aside == 0 ? FormsAt : Math.Max(FormsAt, _way * _turnsAt / 100);
 
     /// <summary>
     /// Where they came out of the Deep, before anybody has been seen: across from where it stands itself. Not in a place whose two starts lie at different distances from the middle (The Ice Ring): there both know the other start from
@@ -333,14 +377,14 @@ public sealed partial class ComputerAdmiral
         long to = _way;
         if (!_changed && Goal == null && !_strong && !Prey && !Hunts)
         {
-            long stand = FormsAt;
+            long stand = StandsAt;
             if (Hand && _p.Tick < StandWaitS * 10) to = Math.Min(_way, stand + Math.Max(0, _p.Tick / 10 - RollFromS) * RollMps * 1000L);
             else if (!Hand && !AllAtOnce && _p.Tick < GatherS * 10) to = stand;
         }
         if (back > _gotTo + GotOnMm || _gotAt == 0) (_gotTo, _gotAt) = (back, _p.Tick);
         if (_aside != 0 && !_changed && to == _way && _sentTo.Count == 0) TurnIn(line);
         if (AllAtOnce && _pace.Count == 0) Paces();
-        long aside = to < _way && _aside != 0 ? _aside * (_way - to) / Math.Max(1, _way - FormsAt) : 0; // a line that rolls on comes in on a slant
+        long aside = to < _way && _aside != 0 ? _aside * (_way - to) / Math.Max(1, _way - StandsAt) : 0; // a line that rolls on comes in on a slant
         Line(line, to, aside, _p.Tick - _gotAt > StuckTicks, Towards(to, aside));
         if (_p.Big.Count > 0) Screen(to < _way ? to : back); // while it stands or rolls the scouts are ahead of its place at once, not of its slowest ship
         if (Goal == null && back > _way - ThereMm) { _stage = Stage.Search; _quietSince = Math.Max(1, _seenAt); } // it stands where they stood
