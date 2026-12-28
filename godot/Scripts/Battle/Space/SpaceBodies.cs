@@ -57,7 +57,7 @@ public partial class SpaceBodies : Node3D
         }
         foreach (var s in p.Strewn)
         {
-            var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), s.At.Length > 20 ? ["STREWN", "PLAIN"] : ["STREWN"]); mat.Put("haze_from", s.Haze.From); mat.Put("haze_gone", s.Haze.Gone); if (s.HazeInk is Vector3 ink) mat.Put("haze_ink", ink);
+            var mat = Mat(s.Stuff, s.Look ?? BodyLook.Of(s.Stuff), Many(s)); mat.Put("haze_from", s.Haze.From); mat.Put("haze_gone", s.Haze.Gone); if (s.HazeInk is Vector3 ink) mat.Put("haze_ink", ink);
             float wide = s.At.Length == 0 ? 0 : s.At.Max(t => Math.Max(MathF.Abs(t.Origin.X), MathF.Abs(t.Origin.Z))), Patch = Math.Max(5000, wide / 2.5f);
             foreach (var part in s.At.GroupBy(t => (X: (int)MathF.Floor(t.Origin.X / Patch), Z: (int)MathF.Floor(t.Origin.Z / Patch))).OrderBy(g => g.Key)) // in patches: what is out of the picture costs nothing
             {
@@ -80,12 +80,17 @@ public partial class SpaceBodies : Node3D
     /// <summary>Lets what drifts drift: t seconds since the battle began.</summary>
     public void Move(float t) { foreach (var (node, drift) in _drifting) node.Position = drift * t; }
 
+    public static string[] Many(StrewnLook s) => s.At.Length > 20 ? ["STREWN", "PLAIN"] : ["STREWN"];
     ShaderMaterial Mat(BodyStuff stuff, BodyLook l, params string[] also) { var m = Paint(stuff, l, also); _mats.Add(m); if (!also.Contains("STREWN")) _walls.Add(m); return m; }
+    /// <summary>The parts of its shader that this look needs (ShaderCheck asks too).</summary>
+    public static string[] How(BodyStuff stuff, BodyLook l, params string[] also)
+    {
+        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Burst) how.Add("BURST"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero || l.Ember != null) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS"); if (l.Mirrored != Vector3.Zero) how.Add("GLASS"); return how.ToArray();
+    }
     /// <summary>The skin of a stuff with this look, still without the light of the place.</summary>
     public static ShaderMaterial Paint(BodyStuff stuff, BodyLook l, params string[] also)
     {
-        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Burst) how.Add("BURST"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero || l.Ember != null) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS"); if (l.Mirrored != Vector3.Zero) how.Add("GLASS");
-        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", how.ToArray()) };
+        var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", How(stuff, l, also)) };
         m.Put("grain", SpaceGrain.Of(stuff, l)); m.Put("tone_dark", l.Dark); m.Put("tone_pale", l.Pale); m.Put("tone_dust", l.Dust); m.Put("dusty", l.Dusty); m.Put("edge_light", l.Edge); m.Put("bump", l.Bump);
         m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers); m.Put("mirrored", l.Mirrored);
         if (l.Ember is var (a, b, ink, reach)) { m.Put("ember_a", a); m.Put("ember_b", b); m.Put("ember_ink", ink); m.Put("ember_reach", reach); } return m;

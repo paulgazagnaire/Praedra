@@ -136,7 +136,7 @@ public sealed partial class SpaceBattle
         {
             // where it may turn it needs no berth: a place like any other, or a few metres beside it
             var free = _planner.Reachable(c, (b.X, b.Y), starts);
-            return SpaceMath.Length(free.X - b.X, free.Y - b.Y) <= BerthWorthMm ? To(free) : In(b);
+            return SpaceMath.Length(free.X - b.X, free.Y - b.Y) <= BerthWorthMm ? To(free) with { Facing = b.Heading } : In(b); // the place was tried with this heading: with the nose it arrives with it may lie over the rock's foot after all (T750)
         }
         SpaceOrder In(Berth b) => To((b.OutX, b.OutY)) with { Facing = b.Heading, Berth = b };
         if (shown != null && shown.Shows(told) && shown.Ship.Order is { Points.IsDefaultOrEmpty: false } was) return was.Berth is { } known ? In(known) : To(was.Points[^1]); // what was shown is what is flown. rule: m7-space-battle §17.3

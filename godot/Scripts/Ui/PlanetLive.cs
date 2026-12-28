@@ -160,7 +160,7 @@ public partial class PlanetLive : SubViewport
     /// <summary>This planet's material with every number in it: the space battle paints its large picture of the same planet with it (Battle/Space/SpaceSkin).</summary>
     internal ShaderMaterial Paint => _mat;
 
-    static Shader Variant(string key)
+    internal static Shader Variant(string key)
     {
         if (_variants.TryGetValue(key, out var s)) return s;
         var defs = string.Concat(key.Select(c => c switch
