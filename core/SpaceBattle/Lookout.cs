@@ -25,6 +25,8 @@ internal struct Lookout
     // rule: m7-space-battle §6.1 (order 184): two big friends may pass over one another; they do not fly inside one another
     private const int OutTicks = 150;                   // so soon two get out of one another that lie so already
     private readonly int _insideTicks;                  // for so long their hulls may lie over one another in one go
+    private const int AirMmPerGapM = 750;               // with less air than three quarters of what two that lie side by side keep, a flight counts as inside: at the least turn of the other one it would be
+    private readonly long _air;
     private const int InsideEvery = 3;                  // ticks between two looks
     private readonly List<(Mover M, long Far)>? _friends;
     private readonly int[]? _over, _nextFriend, _most;     // the tick since which the hulls lie over one another, 0 = they do not; the tick of the next look; for how long they may
@@ -41,7 +43,7 @@ internal struct Lookout
         if (friends is { Count: > 0 })
         {
             _friends = friends.Select(o => (o, (SpaceMath.Length(c.LengthMm, c.WidthMm) + SpaceMath.Length(o.Class.LengthMm, o.Class.WidthMm)) / 2)).ToList();
-            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _most = new int[_friends.Count]; _insideTicks = p.InsideTicks;
+            _over = new int[_friends.Count]; _nextFriend = new int[_friends.Count]; _most = new int[_friends.Count]; _insideTicks = p.InsideTicks; _air = Math.Max(0, p.HullGapM) * AirMmPerGapM;
         }
         _next = new int[rooms.Count + _movers.Count + 1];
         var end = from;
@@ -139,7 +141,7 @@ internal struct Lookout
             var at = o.At(tick);
             long dx = m.Xmm - at.Xmm, dy = m.Ymm - at.Ymm, d = SpaceMath.Length(dx, dy);
             _nextFriend[j] = tick + Math.Max(InsideEvery, (int)((d - far) * 1000 / (_c.TopSpeed + o.Class.TopSpeed)));
-            if (d >= far || new Hulls(_c, m.H, o.Class, at.H).Air(dx, dy) >= 0) { _over![j] = 0; continue; }
+            if (d >= far || new Hulls(_c, m.H, o.Class, at.H).Air(dx, dy) >= _air) { _over![j] = 0; continue; }
             if (_over![j] == 0) { _over[j] = tick; _most![j] = Math.Max(MostInside(_c, m, o.Class, at, _insideTicks), o.Over > 0 && tick <= InsideEvery ? OutTicks : 0); }
             if (tick - _over[j] <= _most![j]) continue;
             Met = (at.Xmm, at.Ymm); Inside = (o, at);

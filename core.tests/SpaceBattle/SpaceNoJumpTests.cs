@@ -31,13 +31,13 @@ public class SpaceNoJumpTests(Xunit.Abstractions.ITestOutputHelper output)
         return all;
     }
 
-    // m7-space-battle T721: a big ship is sent from behind at an Ark that lies still among the rocks of The Canyon. It gets there by flying: before the cure it jumped 377, 306, 282 and 134 m in these four starts
+    // m7-space-battle T721: a big ship is sent from behind at an Ark that lies still among the rocks of The Canyon. It does not jump on its way: before the cure it did, by 377, 306, 282 and 134 m in these four starts
     [Theory]
     [InlineData("Decree II", 4000, 2000, 315)]
     [InlineData("Mandate", 4000, 0, 315)]
     [InlineData("Decree II", 2000, 2000, 315)]
     [InlineData("Mandate", 0, 0, 315)]
-    public void AShipFliesToItsPlaceBehindAnEnemyAtRest(string who, long xM, long yM, int heading)
+    public void AShipSentBehindAnEnemyAtRestDoesNotJump(string who, long xM, long yM, int heading)
     {
         var data = With(p => p with { Guns = false, Fog = false, GoInShieldPercent = 0 });
         var b = Fight(data, 1, Led.Single(f => f.Id == "the-canyon").Scene(Design, data, 1) with { Task = null }, At("Ark", xM, yM, heading), At(who, -5500, -3000, 0));
@@ -46,7 +46,7 @@ public class SpaceNoJumpTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     // m7-space-battle T722: nobody jumps in any fight of the list, led by the simple leader, whose big ships attack from behind or as they always do. The start with which it was found is in it: The Canyon, number 5, from behind,
-    // where the battle stopped after 178 s. Before the cure somebody jumped in 9 of the 17 fights from behind, 656 m at most, and in none of the others
+    // where the battle stopped after 178 s. Before the cure somebody jumped in 9 of the 16 fights from behind (Five Wasps has no fleets and is not in it), first by up to 656 m, and in none of the others
     [Fact, Trait("Category", "Play")]
     public void NobodyJumpsInTheFightsOfTheList()
     {
