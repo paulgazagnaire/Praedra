@@ -69,6 +69,14 @@ vec3 heap(vec2 at, float seed, float up_wall, float torn) {
 	return best;
 }
 
+// The machine at work: every drum along its front throws up what it tears off, a pale fan over the old ground before it, and where the teeth bite the lamps make it bright. q: as the first cut lies (km)
+vec3 at_work(vec3 c, vec3 q, float on_floor) {
+	float whole = machine_at.w / 0.165, ahead = machine_at.y - 0.205 * whole - q.z, side = abs(q.x - machine_at.x) / machine_at.z; if (machine_at.w <= 0.0 || side > 2.0 || ahead < -4.0 || ahead > 9.0) return c;
+	vec2 p = vec2(q.x * 0.13, q.z * 0.075 + drift * 0.006); vec4 big = textureLod(grain, p, 1.5); float puffs = smoothstep(0.30, 0.68, 0.45 * big.r + 0.30 * texture(grain, p * 2.7 + big.xy * 0.12).r + 0.25 * texture(grain, p * 7.3 + big.yx * 0.2).r), row = 0.80 + 0.20 * cos((q.x - machine_at.x) / whole * 125.7), far = max(ahead, 0.0), reach = 0.9 + 2.6 * smoothstep(0.35, 0.65, textureLod(grain, vec2(q.x * 0.070, 0.3), 1.0).r);
+	float thrown = smoothstep(1.75, 0.95, side + 0.50 * (big.g - 0.5)) * smoothstep(mix(-3.6, -1.9, on_floor), mix(-0.4, -0.3, on_floor), ahead) * exp(-far / reach) * mix(0.45 + 0.75 * puffs, 1.0, exp(-far / 0.5)) * mix(1.0, row, exp(-far / 1.5));
+	return mix(c, mix(vec3(0.080, 0.062, 0.038), vec3(0.49, 0.385, 0.230), exp(-far / 1.1)) * (0.22 + 1.15 * puffs * puffs), clamp(thrown * 1.4, 0.0, 0.94));
+}
+
 void fragment() {
 	vec3 eye = CAMERA_POSITION_WORLD / UNIT / KM, d = normalize(v_dir), to = middle - eye;
 	float along = dot(to, d), near2 = dot(to, to) - along * along, near = sqrt(near2), over = near - radius, px = max(length(fwidth(d)) * along * 0.7, 1e-5), disc = clamp(0.5 - over / px, 0.0, 1.0);
@@ -109,7 +117,9 @@ void fragment() {
 			float mist = 1.0 - exp(-(a1 - t) * 0.020); c = mix(c, sulphur * 0.16 * (0.25 + sun_side), mist * 0.22); air = 0.0;
 		}
 		if (gone) { // here was the world: only the thin air still lies where its edge ran, and dust that the heat below lights
-			float in_ = -over; halo = sulphur * (exp(-in_ * 1.6) * 0.09 + exp(-in_ * 0.6) * 0.03) * (0.10 + 1.15 * sun_side * sun_side) + vec3(0.115, 0.032, 0.014) * smoothstep(0.3, 8.5, in_) * smoothstep(0.10, 0.80, textureLod(gas_map, folded(on_map(rim_n) * vec2(0.03, 0.05) + in_ * 0.012), 1.5).x); ALBEDO = world_out(halo, FRAGCOORD.xy); ALPHA = clamp(max(halo.r, halo.g) * 14.0, 0.0, 1.0);
+			float in_ = -over; halo = sulphur * (exp(-in_ * 1.6) * 0.09 + exp(-in_ * 0.6) * 0.03) * (0.10 + 1.15 * sun_side * sun_side) + vec3(0.115, 0.032, 0.014) * smoothstep(0.3, 8.5, in_) * smoothstep(0.10, 0.80, textureLod(gas_map, folded(on_map(rim_n) * vec2(0.03, 0.05) + in_ * 0.012), 1.5).x); // and deeper in the pit is full of its own dust: no star shines through what was the world, and its steps go down into something
+			float full = smoothstep(0.6, 4.5, in_), billow = 0.6 * textureLod(gas_map, folded(on_map(rim_n) * vec2(0.05, 0.09) + 0.3), 1.0).x + 0.4 * textureLod(gas_map, folded(on_map(rim_n) * 0.21 + in_ * 0.03), 1.0).x; halo += mix(vec3(0.013, 0.0105, 0.0075), vec3(0.040, 0.0140, 0.0080), smoothstep(2.5, 9.0, in_)) * full * (0.15 + 1.75 * billow);
+			ALBEDO = world_out(halo, FRAGCOORD.xy); ALPHA = max(clamp(max(halo.r, halo.g) * 14.0, 0.0, 1.0), 0.96 * full);
 		} else {
 			if (!cut) {
 				float rim = -rim_of(n * radius); vec2 p = on_map(n); vec4 a = texture(grain, p * 0.043), b = texture(grain, p * 0.27 + a.xy * 0.08), g = texture(gas_map, folded(p * 0.019 + 0.3)), far = texture(gas_map, folded(p * 0.0085 + 0.4));
@@ -123,6 +133,7 @@ void fragment() {
 				vec2 blow = vec2(drift * 0.012, -drift * 0.004); vec2 wind = vec2(dot(p + blow, vec2(0.8, 0.6)), dot(p + blow, vec2(-0.6, 0.8)) + 0.7 * (g.x - 0.5)); float dust = smoothstep(0.46, 0.70, 0.62 * texture(grain, vec2(wind.x * 0.010, wind.y * 0.034) + 0.11).r + 0.38 * texture(grain, vec2(wind.x * 0.030, wind.y * 0.150) + 0.57).r) * (0.45 + 0.55 * b.r);
 				c = mix(c, sulphur * vec3(1.0, 0.92, 0.85) * 0.26 * scatter * smoothstep(-0.05, 0.5, nl), clamp(dust * 0.42, 0.0, 0.62));
 			}
+			if (!cut || which == 0) c = at_work(c, (o + d * (cut ? a1 : t)) * cut_as[0], cut ? 1.0 : 0.0);
 			c = mix(c, sulphur * (0.05 + 1.15 * pow(sun_side, 3.0)), air);
 			ALBEDO = world_out(mix(halo, dusty(c, eye, d, smoothstep(0.55, 0.74, INV_VIEW_MATRIX[2].y) * (cut ? 0.35 : 1.0)), disc), FRAGCOORD.xy); ALPHA = 1.0;
 		}
