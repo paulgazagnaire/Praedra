@@ -17,7 +17,7 @@ public sealed partial class SpaceBattle
     {
         if (Goal == null) return;
         bool stops = GuardStops;
-        foreach (var s in _ships) s.Holds = s.Gone || s.Class.Small || !Trespasses(s) ? 0 : stops ? s.Holds : s.Holds + 1;
+        foreach (var s in _ships) s.Holding(s.Gone || s.Class.Small || !Trespasses(s) ? 0 : stops ? s.Holds : s.Holds + 1);
     }
 
     /// <summary>The one that has stood there longest, by id where two have, and since how many ticks; (-1, 0) when nobody has.</summary>

@@ -79,7 +79,7 @@ public class SpaceOneSideTests(ITestOutputHelper output)
             string all = $"{fight.Id}: {string.Join(", ", ways.Select(w => $"{w.Key} {w.Value}"))}"; output.WriteLine(all);
             if (ways.Count < 3 || ways.Values.Max() > 60) wrong.Add(all);
         }
-        Assert.Equal(16, fights);
+        Assert.Equal(17, fights); // sixteen, and The Roll Call
         Assert.Empty(wrong);
     }
 }
