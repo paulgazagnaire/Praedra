@@ -39,12 +39,18 @@ public sealed record AdmiralDials
     /// <summary>A ship this badly hurt, percent of its hull, leaves when its side can spare it. 0 = never.</summary>
     public int HandLeavePercent { get; init; } = 20;
     public int CollectiveLeavePercent { get; init; } = 30;
+    /// <summary>The whole fleet goes home when what is left of it is worth less than this share of the enemies it knows of, or up to <see cref="HomeSpread"/> less, as is drawn for the battle. 0 = never. rule: m7-space-battle §30.14</summary>
+    public int HandHomePercent { get; init; } = 45;
+    public int CollectiveHomePercent { get; init; } = 55;
+    public int HomeSpread { get; init; } = 15;
     /// <summary>What the ships a battle is about count together, in percent of all that this side fights with. 0 = it knows nothing of the task. rule: m7-space-battle §30.9</summary>
     public int TaskPercent { get; init; } = 100;
     /// <summary>The beginner: so many seconds after one ship the next one sets out. 0 = they come together. rule: m7-space-battle §30.12</summary>
     public int OneByOneS { get; init; }
     /// <summary>When the Collective attacks, all its big ships arrive in one moment, the toughest first. rule: m7-space-battle §30.3 (All at once)</summary>
     public bool AllAtOnce { get; init; } = true;
+    /// <summary>With one plan it comes, or waits, straight ahead or to one side, as is drawn. rule: m7-space-battle §30.3 (From one side)</summary>
+    public bool FromOneSide { get; init; } = true;
     /// <summary>So many seconds after that one all others are there: whoever lies still and has everybody fire at the first one in sight then fires at the one that can take it.</summary>
     public int BehindS { get; init; } = 20;
     /// <summary>It knows the charge: straight in, everybody at once, no line. rule: m7-space-battle §30.13</summary>
