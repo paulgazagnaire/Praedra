@@ -38,7 +38,7 @@ public class SpaceInsideTests(ITestOutputHelper output)
     {
         (int Long, int Middle) Fly(int insideTicks)
         {
-            var data = With(p => p with { Fog = false, DamagePercent = 0, InsideTicks = insideTicks });
+            var data = With(p => p with { Fog = false, DamagePercent = 0, InsideTicks = insideTicks, BoxPercent = 100 }); // with the smaller box of order 216 these two never lie over one another, rule or no rule
             var said = new (int Long, int There)[24];
             Parallel.For(0, said.Length, k =>
             {

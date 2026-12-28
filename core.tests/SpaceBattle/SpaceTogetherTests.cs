@@ -13,6 +13,7 @@ public class SpaceTogetherTests
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Quiet = With(p => p with { Guns = false });
     private static readonly SpaceData Clear = With(p => p with { Guns = false, Fog = false });
+    private static readonly SpaceData Street100 = With(p => p with { Guns = false, Fog = false, BoxPercent = 100 }); // the street below is as wide as the whole hulls need it (order 216 made their box smaller)
 
     /// <summary>One rock of 1,200 m half in the middle, and these ships south of it. A person leads the first side.</summary>
     private static SB Rock(SpaceData data, params SpaceStart[] ships)
@@ -169,7 +170,7 @@ public class SpaceTogetherTests
     [Fact]
     public void ABlockedShipLeavesTheOthersWhenTheirSideIsShut()
     {
-        var b = Fight(With(p => p with { Guns = false, Fog = false, RealShells = false, InsideTicks = -1 }), 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = Street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
+        var b = Fight(With(p => p with { Guns = false, Fog = false, RealShells = false, InsideTicks = -1, BoxPercent = 100 }), 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = Street }, At("Mandate", 500, -3500, 0), At("Decree", -200, -5900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180));
         b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
         var passed = new int[2];
         for (int k = 0; k < 4000 && passed.Contains(0); k++)
@@ -191,7 +192,7 @@ public class SpaceTogetherTests
     public void ItGoesRoundWhenTheGapIsShutBehindTheFirst(int shutAt, int side)
     {
         var rocks = Street.Add(new SpaceShape(3, "large", ImmutableArray.Create(new Circle(-6300 * M, 0, 2500 * M))));
-        var b = Fight(Clear, 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = rocks }, At("Mandate", 500, -3500, 0), At("Decree", -200, -8900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180), At("Rake", -2900, 2600, 180));
+        var b = Fight(Street100, 1, Open with { Person = 0, RadiusMm = 40_000 * M, Rocks = rocks }, At("Mandate", 500, -3500, 0), At("Decree", -200, -8900, 0), At("Grudge", 200, 1800, 180), At("Ark", 0, 6000, 180), At("Rake", -2900, 2600, 180));
         b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
         var passed = new int[2];
         int first = 0, without = 0;

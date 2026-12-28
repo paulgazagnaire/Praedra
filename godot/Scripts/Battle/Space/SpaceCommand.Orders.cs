@@ -271,7 +271,7 @@ public partial class SpaceCommand
     readonly List<Vector2> _turning = new(); // where the small turning marks stand in this picture
     static HashSet<Rules.GunArc> Fires(IReadOnlyList<Rules.FireLine> lines) => lines == null ? [] : lines.Where(l => l.With != null).Select(l => l.With.Value).ToHashSet();
 
-    static Transform3D Pose(Vector3 at, float nose) => new(new Basis(Vector3.Up, -Mathf.DegToRad(nose)), at);
+    static Transform3D Pose(Vector3 at, float nose) => new(new Basis(Vector3.Up, -Mathf.DegToRad(nose)).Scaled(Vector3.One * SpaceShipSize.Share), at); // as big as the ship is drawn (order 216)
     void Edge(SpaceShip s, Vector3 colour, float wide) { var pose = s.Node.Transform; _over.Line(SpaceOutline.Of(s.Kind, pose, Towards(pose.Origin), 3 * Pixel(), s.Long > FineFrom * Pixel()), colour, wide, true); } const float FineFrom = 250; // pixels: a ship as long as that in the picture shows the corners of its hull
 
     /// <summary>What a ship is doing: the way it is on, its waypoints, its target. While the player looks for a new one, the old one steps back.</summary>
@@ -328,7 +328,7 @@ public partial class SpaceCommand
     readonly List<(int Ship, Vector3 At)> _lying = new();
     /// <summary>For the checks: the outlines of this picture, whose and where.</summary>
     public IReadOnlyList<(int Ship, Vector3 At)> Lying => _lying;
-    string Arrives(Rules.Plan plan) => $"{Math.Max(0, (plan.Arrive - _view.Tick) / 10)} s";
+    string Arrives(Rules.Plan plan) => $"{Math.Max(0, (plan.There - _view.Tick) / 10)} s";
     /// <summary>A ship's outline, the chevron at its bow, and in how many seconds it is there or gone.</summary>
     void Lies(int ship, Vector3 at, float nose, string when, bool full, float strong)
     {
