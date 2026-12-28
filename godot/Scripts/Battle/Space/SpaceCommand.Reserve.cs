@@ -33,6 +33,11 @@ public partial class SpaceCommand
     {
         int more = Campaign != null || Chase != null ? 0 : _view.Scene.Ships.Count(s => s.Waits && _view.Data[s.Class].Side != Side); return more == 0 ? "" : $" {Ui.NumberWord(more, true)} more of theirs {(more == 1 ? "waits" : "wait")} in the Deep. One comes for each that they lose.";
     }
+    /// <summary>" Your Mandate and Decree wait in the Deep. One comes for each ship you send home or lose.", the player's own, in a fight of the list: without it nobody learns that a ship he sends home brings another one in. rule: m7-space-battle §31.1, §32.2</summary>
+    string MoreOfYours()
+    {
+        if (Campaign != null || Chase != null || Watching || _view.Reserve.IsDefaultOrEmpty) return ""; bool one = _view.Reserve.Length == 1; return $" Your {Counted(_view.Reserve.Select(i => _log.Ships[i].Class))} {(one ? "waits" : "wait")} in the Deep. {(one ? "It comes as soon as" : "One comes for each ship")} you send {(one ? "a ship home or lose one" : "home or lose")}.";
+    }
     /// <summary>"Your Rake has come out of the Deep. Its number is 3.", "A Rake and a Dodger have come out of the Deep."</summary>
     string CameOut(int[] ships, bool own)
     {
