@@ -233,12 +233,12 @@ public partial class GameScreen
         if (sel == MissionKind.BurnTheBooks) Line("The target is Charter.", Dim, 13); // rule: m5-missions §6b Target
         if (sel == MissionKind.Rescue)
         {
-            var prisoners = S.MyCharacters.Where(c => c.Status == CharacterStatus.Captured && c.HeldAt != null).ToList();
-            if (prisoners.Count == 0) Line("None of your characters is a prisoner.", Dim);
+            var prisoners = S.MyCharacters.Where(c => c.Status == CharacterStatus.Captured && Cm.LocationOf(c) != null).ToList(); // aboard a fleet too, while it stands at a world (QA-7)
+            if (prisoners.Count == 0) Line("None of your characters is held where a team can reach them.", Dim);
             foreach (var c in prisoners)
             {
                 var cc = c;
-                var b = Act($"{(p.TargetChar == c.Id ? "> " : "")}Rescue {S.CharName(c.Id)} (held at {c.HeldAt})", () => { p.TargetChar = cc.Id; p.Target = cc.HeldAt; PlanChanged(); });
+                var b = Act($"{(p.TargetChar == c.Id ? "> " : "")}Rescue {S.CharName(c.Id)} (held{S.HeldWords(c)}{(c.HeldAboard != 0 ? ", which may move on" : "")})", () => { p.TargetChar = cc.Id; p.Target = Cm.LocationOf(cc); PlanChanged(); });
                 if (p.TargetChar == c.Id) b.AddThemeColorOverride("font_color", Pending);
             }
         }

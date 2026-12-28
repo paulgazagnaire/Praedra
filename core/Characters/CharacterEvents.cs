@@ -48,6 +48,8 @@ public static class CharacterCause
         Blockade = "Blockade", Story = "Story", Debug = "Debug", Escape = "Escape";
     /// <summary>Caught on arrival by an armed enemy fleet (Paul 2026-11-28). rule: m5-characters-and-talent §Moving a character alone (Caught on arrival).</summary>
     public const string Intercept = "Intercept";
+    /// <summary>Taken from the wreck of the fleet he rode (Paul 2026-12-27). rule: m5-characters-and-talent §Riding (Aboard a destroyed fleet).</summary>
+    public const string FleetLost = "FleetLost";
     /// <summary>B2e: a prisoner freed because his place changed side; the Talent encounter; a trainer's awakening.</summary>
     public const string Liberation = "Liberation", TalentEncounter = "TalentEncounter", Awakened = "Awakened";
     /// <summary>QA-7: the fleet holding a prisoner left the state (he is treated as a free character aboard it).</summary>
