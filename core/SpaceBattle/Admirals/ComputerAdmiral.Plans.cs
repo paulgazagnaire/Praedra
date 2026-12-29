@@ -24,6 +24,7 @@ public sealed partial class ComputerAdmiral
     private const int WaitsAsideM = 1_500;         // who waits stands no further aside: they would sail past him and show him their flank. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private static readonly ImmutableArray<int> TurnsAt = ImmutableArray.Create(25, 30, 35, 40, 45, 50, 55, 60); // of the way: there whoever stops nowhere turns in, the first of these with room. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private const int SwingMost = (int)(SpaceMath.Turn * 80L / 360); // no corner at which one of them would turn further than 80 degrees. DEFAULT. rule: m7-space-battle §30.3 (From one side)
+    private const long LegMm = 500_000;            // so far before and behind the corner it looks how far it turns there: the way round a rock begins with short pieces that say nothing. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private const int SwingAtWorst = (int)(SpaceMath.Turn * 100L / 360); // nor than 100 where no corner of that side is better. DEFAULT
     private const long UnevenMm = 1_000_000;       // the two starts of a place do not lie across from each other by more than this. DEFAULT
     private const long AboutMm = 700_000;          // so near to its place in that line a ship must have room. DEFAULT. rule: m7-space-battle §30.3 (From one side)
@@ -181,17 +182,33 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>
     /// How far it turns at that corner, round the rocks before and behind it. Where rocks close the way on from there it stood at the corner, turned on the spot and came back to the straight way, six of seven times in The Convoy.
-    /// rule: m7-space-battle §30.3 (From one side)
+    /// Asked for both ways that its pilot may take: close by the rocks, and with the little more room it keeps where there is some. In The Convoy the way close by led on past the rock, the one with more room back round its other side, and
+    /// in 5 of 96 starts a ship stood there. rule: m7-space-battle §30.3 (From one side)
     /// </summary>
-    private int Swing(ShipView s, (long X, long Y) by, (long X, long Y) to)
+    private int Swing(ShipView s, (long X, long Y) by, (long X, long Y) to) => Math.Max(Swing(s, by, to, false), Swing(s, by, to, true));
+
+    private int Swing(ShipView s, (long X, long Y) by, (long X, long Y) to, bool easy)
+    {
+        var there = Path(s, (s.Motion.Xmm, s.Motion.Ymm), by, by, easy); there.Reverse();
+        (long X, long Y) Leg(List<(long X, long Y)> path) => path.Find(p => SpaceMath.Length(p.X - by.X, p.Y - by.Y) >= LegMm) is var p && p != default ? p : path[^1];
+        var (last, next) = (Leg(there), Leg(Path(s, by, to, by, easy)));
+        return Math.Abs(SpaceMath.Delta(SpaceMath.Direction(by.X - last.X, by.Y - last.Y), SpaceMath.Direction(next.X - by.X, next.Y - by.Y)));
+    }
+
+    /// <summary>The way of this ship round the rocks: as near to them as it may, or (easy) with the little more room that its pilot keeps, but never more than there is at that corner. rule: m7-space-battle §7.10, §30.3 (From one side)</summary>
+    private List<(long X, long Y)> Path(ShipView s, (long X, long Y) from, (long X, long Y) to, (long X, long Y) corner, bool easy)
     {
         long lines = 0;
-        List<Circle> Rooms((long X, long Y) p) => _p.View.Scene.InTheWay(s.Class).Select(r => new Circle(r.X, r.Y, r.R + s.Class.RockRoomMm)).Where(r => SpaceMath.Length(r.X - p.X, r.Y - p.Y) >= r.R).ToList();
-        var far = _p.View.Scene.RadiusMm - EdgeSpareMm;
-        var there = Routes.Find(s.Motion.Xmm, s.Motion.Ymm, by.X, by.Y, Rooms(by), far, RoundRocksPercent, true, ref lines, true).FirstOrDefault();
-        var on = Routes.Find(by.X, by.Y, to.X, to.Y, Rooms(to), far, RoundRocksPercent, true, ref lines, true).FirstOrDefault();
-        (long X, long Y) last = there is { X.Length: > 1 } ? (there.X[^2], there.Y[^2]) : (s.Motion.Xmm, s.Motion.Ymm), next = on is { X.Length: > 0 } ? (on.X[0], on.Y[0]) : to;
-        return Math.Abs(SpaceMath.Delta(SpaceMath.Direction(by.X - last.X, by.Y - last.Y), SpaceMath.Direction(next.X - by.X, next.Y - by.Y)));
+        var rooms = new List<Circle>();
+        foreach (var r in _p.View.Scene.InTheWay(s.Class))
+        {
+            long tight = r.R + s.Class.RockRoomMm, off = SpaceMath.Length(r.X - corner.X, r.Y - corner.Y);
+            if (SpaceMath.Length(r.X - to.X, r.Y - to.Y) >= tight) rooms.Add(new Circle(r.X, r.Y, easy ? Math.Max(tight, Math.Min(Planner.Easy(tight), off - 1)) : tight));
+        }
+        var way = Routes.Find(from.X, from.Y, to.X, to.Y, rooms, _p.View.Scene.RadiusMm - EdgeSpareMm, RoundRocksPercent, true, ref lines, true).FirstOrDefault();
+        var path = new List<(long X, long Y)> { from };
+        if (way == null) path.Add(to); else for (int i = 0; i < way.X.Length; i++) path.Add((way.X[i], way.Y[i]));
+        return path;
     }
 
     /// <summary>It finds a free place there, or so near that the line is still a line.</summary>
