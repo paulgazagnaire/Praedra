@@ -75,13 +75,13 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++)
         {
             // everybody has seen where the others came out of the Deep; only the defender of a place was there before: its attackers have to find it. In a chase everybody knows it. rule: m7-space-battle §13.6
-            // Who comes for a ship in its dock knows the dock. rule: m7-space-battle §31.8
-            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null || x.InDeep || (fog && Scene.Attacker == side && Scene.HotSide < 0 && !(Scene.Task is { Kind: SpaceTaskKind.Raid } raid && raid.Ships.Contains(x.Id))) ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
+            // Who comes for a ship in its dock knows the dock. rule: m7-space-battle §31.8. And where the defender has his lamps on, he is seen from the Deep like everybody. rule: m7-space-battle §13.6, §31.1
+            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null || x.InDeep || (fog && Scene.Attacker == side && !Scene.LampsOn && Scene.HotSide < 0 && !(Scene.Task is { Kind: SpaceTaskKind.Raid } raid && raid.Ships.Contains(x.Id))) ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
             foreach (var x in _units)
             {
                 if (x.Gone) continue;
                 if (x.Side == side) { x.SeenBy |= Bit(side); continue; }
-                bool plain = x.Out && (!fog || _allSeen || InBeam(x) || Trespasses(x) || Exposed(x)), fire = false; // rule: m7-space-battle §22.4, §27.4, §31.9, §19.10
+                bool plain = x.Out && (!fog || _allSeen || InBeam(x) || Trespasses(x) || Exposed(x)), fire = false, lit = Lit(x); // (Lit: §31.7) rule: m7-space-battle §22.4, §27.4, §31.9, §19.10
                 foreach (var s in _units)
                 {
                     if (plain || !x.Out) break;
@@ -90,6 +90,7 @@ public sealed partial class SpaceBattle
                     fire |= !plain && (Tick <= x.FiredUntil || x.JumpAt >= 0 || Shines(x)) && Sight.SeesFire(eyes[s.Id], x.Class, x.M); // a jump drive that counts down shines as guns do. rule: m7-space-battle §13.5, §19.4
                 }
                 bool stop = !plain && Tick <= x.ShownUntil, now = plain || fire || stop, before = (x.SeenBy & Bit(side)) != 0;
+                if (lit && !plain && fire && Tick > x.FiredUntil && x.JumpAt < 0) x.LitSeen++;
                 x.ShownByFire = !plain && fire; x.ShownByStop = stop && !fire;
                 x.SeenBy = now ? x.SeenBy | Bit(side) : x.SeenBy & ~Bit(side);
                 if (now) { _marks[side][x.Id] = new LastSeen { M = x.M, Tick = Tick, Known = true }; if (FirstSight[side] < 0) FirstSight[side] = Tick; }
@@ -105,8 +106,15 @@ public sealed partial class SpaceBattle
         foreach (var s in crossed) Tell(new GasChanged(Tick, s.Id, s.InGas), Seers(s)); // told when both have looked: whoever goes out of sight as it flies in is not told of. rule: m7-space-battle §17.2
     }
 
-    /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. In a battle of the campaign the drive of a ship that leaves shines too: it charges. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>
-    private bool Shines(SpaceShip x) => x.Squadron == null && (Scene.HotSide >= 0 && Tick < Data.Params.HotDriveTicks || Scene.Charges && Retreats(x) && CannotLeave(x) == null);
+    /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. In a battle of the campaign the drive of a ship that leaves shines too: it charges. So does that of a ship an escort is about, in any battle. rule: m7-pursuit §C4, m7-campaign-battles §Who runs, m7-space-battle §31.7</summary>
+    private bool Shines(SpaceShip x) => x.Squadron == null && (Scene.HotSide >= 0 && Tick < Data.Params.HotDriveTicks || (Scene.Charges || Guarded(x)) && Retreats(x) && CannotLeave(x) == null);
+    /// <summary>The same for a ship an escort is about, and it notes since when: the card of a lost battle tells it. rule: m7-space-battle §31.7</summary>
+    private bool Lit(SpaceShip x)
+    {
+        if (!(x.Out && Guarded(x) && Shines(x))) { x.LitAt = -1; x.LitSeen = 0; return false; }
+        if (x.LitAt < 0) x.LitAt = Tick; return true;
+    }
+    private bool Guarded(SpaceShip x) => Data.Params.GuardedShine && Scene.Task is { Kind: SpaceTaskKind.Escort } task && task.Ships.Contains(x.Id);
 
     // ---- the end. rule: m7-space-battle §15
 

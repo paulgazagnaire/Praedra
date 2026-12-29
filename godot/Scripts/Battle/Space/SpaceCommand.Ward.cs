@@ -49,7 +49,7 @@ public partial class SpaceCommand
     {
         if (Duty == null || !OnGuard) return;
         if (!_foundTold && Rules.RimWatch.Found(_view, Side) is >= 0 and var it) { _foundTold = _soughtTold = true; Put(it, $"Your {Which(it)} is found: they see it, and no big ship of yours is near.", true); }
-        if (!_soughtTold && Rules.RimWatch.LooksFor(_view, Side) is >= 0 and var by) { _soughtTold = true; Put(by, $"An enemy {Which(by)} flies along the edge: it looks for {Them}.", true); }
+        if (!_soughtTold && Rules.RimWatch.LooksFor(_view, Side) is >= 0 and var by) { _soughtTold = true; Put(by, $"An enemy {Which(by)} flies along the edge: it looks for {Lowered(Listed(Duty.Ships.Where(i => _view.Ship(i) is { } s && (s.SeenBy >> 1 - Side & 1) == 0)))}.", true); /* one that they see already nobody has to look for */ }
     }
 
     // ---------------------------------------------------------------- somebody shoots at it

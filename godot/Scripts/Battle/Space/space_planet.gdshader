@@ -50,6 +50,9 @@ uniform float drowned = 0.0; // how much of the place's own cloud drifts in fron
 uniform sampler2D wisps : repeat_enable, filter_linear_mipmap;
 #endif
 #ifdef SEA
+const vec3 SEA_SHINES = vec3(0.008, 0.095, 0.064);
+#endif
+#ifdef SEA
 uniform vec3 glint = vec3(0.165, 0.185, 0.190); uniform vec3 glint_rim = vec3(0.34, 0.31, 0.21); // the sun on the water, in the middle and where it breaks up
 #endif
 #ifdef STRUCK // something huge has fallen on it (SpacePlanet.Struck): a dark bruise, its clouds swept out into rings that stand still
@@ -221,6 +224,17 @@ void fragment() {
 #endif
 #ifdef LAVA
 	c += shines;
+#endif
+#ifdef SEA // the shallows shine by themselves, cold and green: one sees it where the sun is weak, brightest at night along the shores
+	{ vec3 bed = g.rgb * g.rgb; float shoal = water * smoothstep(0.045, 0.16, bed.g - 0.6 * bed.r), weak = smoothstep(0.55, -0.10, nl);
+		vec2 slow = texture(wisps, u * 3.1 + 0.2, 2.0).xy - 0.5; float swarm = texture(wisps, u * 6.0 + slow * 0.55, 2.0).x; // it drifts in broad soft swarms, thick along the shores, gone farther out
+		float shore = 0.5 * smoothstep(1.0, 0.72, texture(ground, u, 3.5).a) + 0.5 * smoothstep(1.0, 0.76, texture(ground, u, 5.5).a); // how near the land is: the same picture read blurred
+		float drift = smoothstep(0.30, 0.68, swarm), much = shoal * (0.07 + shore * (0.25 + 1.15 * shore) * (0.14 + 1.05 * drift * drift));
+		c += mix(SEA_SHINES, vec3(0.048, 0.175, 0.125), shore * shore) * much * (0.12 + 0.88 * weak)
+#if defined(CLOUDS) || defined(HOME)
+			* (1.0 - 0.8 * cl.r)
+#endif
+			; }
 #endif
 	if (towns > 0.0) { float t = textureLod(ground, u * 7.3 + 0.17, 0.0).a; c += vec3(1.0, 0.86, 0.60) * towns * smoothstep(0.56, 0.66, t) * smoothstep(0.02, -0.12, nl) * 0.30 * g.r; }
 #ifdef HOME
