@@ -66,7 +66,7 @@ public partial class SpaceCommand
     /// <summary>The camera goes to the chosen ships and stays with them, until the player slides it.</summary>
     void Follow()
     {
-        if (_chosen.Count == 0) return; Sends(); _withShip = true; Did("follow"); _with = _chosen.ToArray(); _alone = -1; _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
+        if (_chosen.Count == 0) return; Sends(); _withShip = true; Did("follow"); _with = _chosen.ToArray(); _alone = -1; _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _aside = _asideTo = Vector3.Zero; _asideAt = -9; _lean += _aside = Aside1(_lean); _eye.Go(follow: Followed);
     }
     /// <summary>For the check: whom the camera follows, and the place it wants to look at for that.</summary>
     public (int[] Ships, Vector3? At) Following => _eye.Follows ? (_with, Followed()) : ([], null);
@@ -76,7 +76,7 @@ public partial class SpaceCommand
     {
         if (dt <= 0 || !_eye.Follows || _wreck >= 0 || Over || _with.Length < 2) return; var there = _with.Where(i => _view.Ship(i) != null).ToArray(); if (there.Length == 0) return; int one = -1;
         if (there.Length > 1) { var at = there.Select(i => _s.Ships[i].Flight.Place(_clock)).ToArray(); var mid = at.Aggregate(Vector3.Zero, (a, b) => a + b) / at.Length; var lens = From(_eye.Wanted, _eye.Turn); var room = new Rect2(Vector2.Zero, lens.Size).Grow(-lens.Size.Y * (_alone < 0 ? Leaves1 : Returns1)); if (at.Any(p => !room.HasPoint(lens.See(mid, p)))) { var picked = there.Where(_chosen.Contains).ToArray(); if (picked.Length == 0) picked = there; one = picked.Contains(_alone) ? _alone : picked.OrderByDescending(i => _view.Ships.Any(s => s.Side != Side && Apart(i, s.Id) < _screen.CameraReach)).ThenByDescending(i => _log.Ships[i].Length).ThenBy(i => i).First(); } }
-        if (one == _alone) return; _alone = one; _leanHome = _leanSpeed = _lean = Vector3.Zero; _against = -1; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
+        if (one == _alone) return; _alone = one; _leanHome = _leanSpeed = _lean = Vector3.Zero; _against = -1; if (Duel() is Vector3 goal) _lean = goal; _aside = _asideTo = Vector3.Zero; _asideAt = -9; _lean += _aside = Aside1(_lean); _eye.Go(follow: Followed);
     }
     const float Leaves1 = 0.05f, Returns1 = 0.15f; // of the picture's height: so near its rim one of them may come before the view goes to one alone, and so far inside all must be before it goes with all again
     IEnumerable<int> With1 => _alone >= 0 && _view.Ship(_alone) != null ? [_alone] : _with;
@@ -95,7 +95,22 @@ public partial class SpaceCommand
     /// <summary>In every picture of the running battle: the middle glides to where the duel wants it, soft at both ends, and never jumps. While the battle stands still it stays, so that nothing moves away under the pointer.</summary>
     void Lean(float dt)
     {
-        if (!_eye.Follows || Over || dt <= 0) return; var goal = Duel() ?? _leanHome; for (float left = dt; left > 0; left -= 0.02f) { float step = Math.Min(left, 0.02f); _leanSpeed += ((goal - _lean) * LeanQuick * LeanQuick - _leanSpeed * 2 * LeanQuick) * step; _lean += _leanSpeed * step; }
+        if (!_eye.Follows || Over || dt <= 0) return; var goal = Duel() ?? _leanHome; _aside = _aside.MoveToward(Aside1(goal), _eye.Across * AsideQuick * dt); goal += _aside; for (float left = dt; left > 0; left -= 0.02f) { float step = Math.Min(left, 0.02f); _leanSpeed += ((goal - _lean) * LeanQuick * LeanQuick - _leanSpeed * 2 * LeanQuick) * step; _lean += _leanSpeed * step; }
+    }
+
+    Vector3 _aside, _asideTo; float _asideAt = -9; const float AsideQuick = 0.08f, AsideMost = 0.3f, AsideRoom = 24; // so far the view with a ship looks past the place between the two, and where that goes; shares of the picture's width: a second, at the most; pixels at 810 high that a new place leaves free beside a panel
+    /// <summary>Whoever shoots does not lie under a panel while the view goes with a ship: it looks past the place it would look at, just so far that he is seen; the ship itself stays free. (A stranger, 29 December: his Rake in the middle, and the two who shot it to pieces under its own card.) A place is kept until somebody lies under a panel there too, and a new one has some room to spare, so it never goes to and fro.</summary>
+    Vector3 Aside1(Vector3 lean)
+    {
+        if (_clock >= _asideAt && _clock - _asideAt < 0.5f) return _asideTo; _asideAt = _clock; if (Middle() is not Vector3 mid) return _asideTo = Vector3.Zero; float across = _eye.Wanted; var lens = From(across, _eye.Turn); var screen = new Rect2(Vector2.Zero, lens.Size); var blocks = Blocks(); var panes = Places(_panels).ToArray(); Vector3 Look1(Vector3 aside) => _eye.Within(mid + lean + aside, across);
+        var them = Circles([.. _view.Ships.Where(s => s.Side != Side && (Fires(s.Id) || s.Id == _against)).Select(s => s.Id)]).Where(c => screen.HasPoint(lens.See(Look1(Vector3.Zero), c.At)) || screen.HasPoint(lens.See(Look1(_asideTo), c.At))).ToArray(); if (them.Length == 0) return _asideTo;
+        int Hidden(Vector3 look, bool wholly) => them.Count(c => { var p = lens.See(look, c.At); float r = wholly ? c.Reach * lens.Size.X / across + AsideRoom * Tall : 0; return !screen.Grow(-r).HasPoint(p) || (wholly ? blocks : panes).Any(b => b.Grow(r).HasPoint(p)); }); // where it is: does its middle lie under a panel; where it might go: is all of it free, with room to spare
+        int now = Hidden(Look1(_asideTo), false); if (now == 0 && _asideTo == Vector3.Zero) return _asideTo; var own = Circles([.. With1.Where(i => _view.Ship(i) != null)]); var away = new Vector3(-lens.Right.Z, 0, lens.Right.X) * -1; (float Costs, Vector3 Aside) best = (now + _asideTo.Length() / across, _asideTo);
+        for (int x = -10; x <= 10; x++) for (int z = -10; z <= 10; z++)
+        {
+            var aside = (lens.Right * x + away * z) * (across * AsideMost / 10); if (aside.Length() > across * AsideMost) continue; var look = Look1(aside); float costs = Hidden(look, true) + aside.Length() / across; if (costs < best.Costs - 0.02f && Spare(own, blocks, lens, look, across, 10 * Tall) >= 10 * Tall) best = (costs, aside);
+        }
+        return _asideTo = best.Aside;
     }
 
     float _leftFor, _leftUntil = -9; bool _leftTold;
@@ -110,7 +125,7 @@ public partial class SpaceCommand
     /// <summary>All ships of the player and the enemies in sight, in the part of the picture that is free; if that takes more than fifteen kilometres, the new enemy and as many of those round it as there is room for, the nearest first (point 3 and order 140). A ship that was followed is followed on from there. As wide as the battle opened it is no choice of the player's: from there the camera goes nearer.</summary>
     void ShowAll(int foe)
     {
-        var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across);
+        var foes = _view.Ships.Where(s => s.Side != Side).Select(s => s.Id).ToArray(); var own = Own().Select(s => s.Id).ToArray(); if (own.Length == 0) return; /* the last one went down between the sight and this picture */ int one = _chosen.FirstOrDefault(i => _view.Ship(i) != null, own[0]); var from = (_eye.Look, _eye.Across); if (_home?.Across == _eye.Wanted || _ours && from.Across > _screen.CameraWidestBig) from.Across = Math.Min(from.Across, SpaceEye.Fighting); float most = Math.Min(Math.Max(_screen.CameraWidestBig, from.Across), _eye.Whole.Across);
         int big = own.MaxBy(i => _log.Ships[i].Length); int[] all = [.. own, .. foes];
         bool Roomy1(int[] those) => Stands(Gather(those), most, LeastRoom * Tall, true) != null; bool Tight1(int[] those) => Tight(those, most, true) != null; bool tight = false;
         (Vector3 Look, float Across)? Some(int[] with) { var party = Party(foe, with, big, all, tight ? Tight1 : Roomy1); if (tight) return Tight(party, most); var to = With(party); if (to is not { } most1 || party.Contains(big) || !UnderPanel(most1)) return to; return With(party[..2]) is { } fewer && !UnderPanel(fewer) ? fewer : to; /* rather a Rake less in the picture than his biggest ship under the list */
