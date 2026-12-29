@@ -69,6 +69,8 @@ public abstract class SpaceMap
     public virtual bool Mixed => false;
     /// <summary>How light the planet and what lies round it still are once the names are drawn, against the first look at the place: it is to be seen, but the fight comes first (Paul on Charter: "I just don't want it to be the main attraction").</summary>
     public virtual float Quieter => 1;
+    /// <summary>The same for the ground one fights over and the stones in it, but only while the camera is high: there the ships are small, and white ice beside them was all one saw (The Ice Ring, played on 28 December). Close by it keeps its light. Who gives up how much: steps_back.gdshaderinc.</summary>
+    public virtual float StepsBack => 1;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no other system: Charter, the world the harvesters left. It never takes a system's planet.</summary>
