@@ -421,7 +421,7 @@ public partial class SpaceFilm
     {
         if (F("from", 0) == 0) // the moment it is about: from three seconds before CIWS alone holds down the shield of a ship of his
         {
-            string setup = _c.Setup; int seed = (int)F("seed", 1); float at = -1; for (int n = 0; n < 12 && at < 0; n++) if ((at = KeptDown(setup, (ulong)seed)) < 0) seed += 10; GD.Print($"     {setup}, seed {seed}: from {at:0} s on"); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = Math.Max(1, at - 3), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            string setup = _c.Setup; int seed = (int)F("seed", 1); float at = -1; foreach (string s in new[] { setup, "night-shift", "no-cover", "rose-weather", "burn-the-books", "between-the-floes" }) { if (at >= 0) break; setup = s; for (int n = 0; n < 6 && at < 0; n++) if ((at = KeptDown(setup, (ulong)seed)) < 0) seed += 10; } /* a fight in which it happens: The Convoy has none any more since its new enemies (#1170) */ GD.Print($"     {setup}, seed {seed}: from {at:0} s on"); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = Math.Max(1, at - 3), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
         }
         float pause = View.Data.Params is { VolleyFire: true } q ? q.ShieldPauseVolleyTicks / 10f : View.Data.Params.ShieldPauseTicks / 10f; int held = 0, lines = 0; Hit(Key.Space); for (int n = 0; n < (int)F("rounds", 18) && View.Result == null; n++)
         {
