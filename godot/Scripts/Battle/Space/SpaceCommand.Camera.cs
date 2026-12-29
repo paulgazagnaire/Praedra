@@ -66,7 +66,7 @@ public partial class SpaceCommand
     /// <summary>The camera goes to the chosen ships and stays with them, until the player slides it.</summary>
     void Follow()
     {
-        if (_chosen.Count == 0) return; Sends(); Did("follow"); _with = _chosen.ToArray(); _alone = -1; _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
+        if (_chosen.Count == 0) return; Sends(); _withShip = true; Did("follow"); _with = _chosen.ToArray(); _alone = -1; _leanHome = _leanSpeed = Vector3.Zero; _against = -1; _lean = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal; _eye.Go(follow: Followed);
     }
     /// <summary>For the check: whom the camera follows, and the place it wants to look at for that.</summary>
     public (int[] Ships, Vector3? At) Following => _eye.Follows ? (_with, Followed()) : ([], null);

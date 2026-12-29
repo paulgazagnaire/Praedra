@@ -111,7 +111,7 @@ public partial class SpaceCommand
     public Vector2 Pointer { get; private set; } = new(-1, -1);
     InputEventMouseButton _up; // a button came up: the field hears of it before the next picture, or, when something else has taken it (a panel that has come under the pointer), it is told here. Without that a box stayed at the pointer for the rest of the battle
     public override void _Input(InputEvent e) { if (FilmRuns) return; if (e is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left or MouseButton.Right }) _up = MakeInputLocal(e) as InputEventMouseButton; if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
-    void Slide(Vector2 metres) => _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
+    void Slide(Vector2 metres) { _withShip = false; _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))); }
 
     void Button(InputEventMouseButton b)
     {
@@ -178,7 +178,7 @@ public partial class SpaceCommand
     {
         if (Opening || FilmRuns) return;
         if (Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.Meta)) return; var go = Vector2.Zero; bool P(Key k) => Input.IsPhysicalKeyPressed(k); if (P(Key.W) || P(Key.Up)) go.Y += 1; if (P(Key.S) || P(Key.Down)) go.Y -= 1; if (P(Key.D) || P(Key.Right)) go.X += 1; if (P(Key.A) || P(Key.Left)) go.X -= 1;
-        if (go != Vector2.Zero && Touches()) { go = go.Normalized() * (_eye.Across * 0.75f * dt); _eye.Slide(go.X, go.Y); }
+        if (go != Vector2.Zero && Touches()) { go = go.Normalized() * (_eye.Across * 0.75f * dt); _withShip = false; _eye.Slide(go.X, go.Y); }
     }
 
     public override void _UnhandledKeyInput(InputEvent e)

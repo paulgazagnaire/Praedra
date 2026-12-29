@@ -24,7 +24,7 @@ public partial class SpaceCommand
         _touchedAt = _real; if (_wreck >= 0) { Restores(false); return false; } _ours = false; return true;
     }
     /// <summary>The player sends the camera somewhere: from the picture of a wreck too it goes straight there, as wide as it was before.</summary>
-    void Sends() { _touchedAt = _real; _ours = false; if (_wreck < 0) return; _wreck = -1; _eye.Go(across: _before.Across); }
+    void Sends() { _touchedAt = _real; _ours = _withShip = false; if (_wreck < 0) return; _wreck = -1; _eye.Go(across: _before.Across); }
 
     // ---------------------------------------------------------------- as near to the fight as all of it allows
 
@@ -152,10 +152,10 @@ public partial class SpaceCommand
     /// He went to a ship to stay with it (the number of one that is chosen already is enough for that), and it is gone, lost or out of the battle: nobody leads the view any more. After a look at the place the game has it again.
     /// It stayed where that ship had been for the rest of the battle: in River of Stone, played as a stranger, the Decree II was lost at 2:28, and until 4:36 the whole fight sailed out over the lower edge (order 233).
     /// </summary>
-    void FollowsNobody(float dt)
+    bool _withShip; /* the last thing his hand did with the view was to go to a ship: also when a stop has shown something else since (the lost flagship's own question ends the following) */ void FollowsNobody(float dt)
     {
-        if (!_eye.Follows || Watching || Over || _with.Any(i => _view.Ship(i) != null)) { _goneFor = 0; return; } if (dt <= 0 || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0 || _left || _right || (_goneFor += dt) < LooksAfter) return;
-        _goneFor = 0; _eye.Free(); _ours = true; _goal = null; _width = 0; _soughtAt = -99;
+        if (!_withShip || _ours || Watching || Over || _with.Any(i => _view.Ship(i) != null)) { _goneFor = 0; return; } if (dt <= 0 || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0 || _left || _right || (_goneFor += dt) < LooksAfter) return;
+        _goneFor = 0; _withShip = false; _eye.Free(); _ours = true; _goal = null; _width = 0; _soughtAt = -99;
     }
 
     // ---------------------------------------------------------------- the last one burns: the view leans to it before it breaks
