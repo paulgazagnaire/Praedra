@@ -79,8 +79,8 @@ public sealed partial class SpaceCommand
     {
         bool own = OnGuard || Watching; float left = FirstJump - _clock; string who = IsConvoy ? own ? "The convoy" : "Their convoy" : OnGuard ? $"Your {_log.Ships[Duty.Ships[0]].Class}" : Listed(Duty.Ships);
         if (!own && Jailer is { } j) return ($"Your {j.Class.Name} holds {(IsConvoy ? "their convoy" : Them)} here", Bright); if (OnGuard && _view.Trapped != null) return ("", Bright); // the line above says who keeps him here
-        if (OnGuard && !Watching) { var home = BringsHome(who); return Engined && home.Text != "" && home.Ink != Orange && EnginesLeft is { Length: > 0 } hurt ? (home.Text + hurt, Amber) : home; } // the clock to the jump, and how long its engines last
-        if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy); string engines = !Engined ? "" : EnginesLeft is { Length: > 0 } some ? some + (own || Hounds != null ? "" : $": destroy {(One ? "it" : "them")}") : own ? "" : Hounds is { } go ? $": send {go} at {(One ? "its" : "their")} engines" : $": destroy {(One ? "it" : "them")}";
+        if (OnGuard && !Watching) return BringsHome(who) is var home && home.Text != "" && Engined && EnginesLeft is { Length: > 0 } hit ? (home.Text + hit, home.Ink == Orange ? Orange : Amber) : home; if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy);
+        string engines = !Engined ? "" : EnginesLeft is { Length: > 0 } some ? some + (own || Hounds != null ? "" : $": destroy {(One ? "it" : "them")}") : own ? "" : Hounds is { } go ? $": send {go} at {(One ? "its" : "their")} engines" : $": destroy {(One ? "it" : "them")}";
         return left > 0 ? ($"{who} can jump in {Clocked(left)}{engines}", Bright) : (left > -6 || !IsConvoy ? $"{who} can jump now{engines}" : "", own ? Amber : Ui.Enemy);
     }
 
@@ -273,8 +273,8 @@ public sealed partial class SpaceCommand
     /// <summary>"Its last engine died 12 s before it could jump."</summary>
     string Stopped1(int[] stuck, Rules.SpaceResult r)
     {
-        var last = _host.Ended.Ships[stuck[^1]]; int left = Duty.Ready - r.Tick; string its = stuck.Length == 1 ? "Its" : "Their"; string they = stuck.Length == 1 ? "it" : "they", what = last.EnginesOut ? "last engine died" : "jump drive broke";
-        return $"{its} {what} {(left >= 10 ? $"{Long(left * SpaceLog.Tenth)} before {they} could jump" : $"before {they} got away")}. {TurnAway(stuck)}".TrimEnd();
+        var last = _host.Ended.Ships[stuck[^1]]; float left = FirstJump - r.Tick * SpaceLog.Tenth; /* the count under the clock runs to the same moment */ string its = stuck.Length == 1 ? "Its" : "Their"; string they = stuck.Length == 1 ? "it" : "they", what = last.EnginesOut ? "last engine died" : "jump drive broke";
+        return $"{its} {what} {(left >= 1 ? $"{Long(left)} before {they} could jump" : $"before {they} got away")}. {TurnAway(stuck)}".TrimEnd();
     }
 
     /// <summary>What becomes of the others when the ship is gone that it was all about: they are still there, and the card must not say that nobody is left.</summary>
