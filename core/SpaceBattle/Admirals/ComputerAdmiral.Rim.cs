@@ -2,7 +2,7 @@ namespace Praedra.Core.SpaceBattle;
 
 /// <summary>
 /// This part: a ship that must not get away is not where it looked for it. It knows how fast that ship is, where it can have begun and what its own ships have looked at since, so it knows where it can be by now. One fast small ship flies
-/// along the rim, for that is where a ship leaves, the way round on which it should meet it soonest; a big one goes with it and destroys what it finds. Nobody tells it where the ship is. rule: m7-space-battle §30.9 (order 228, T784)
+/// along the rim, for that is where a ship leaves, the way round on which it should meet it soonest; when it has found it a big one goes there and destroys it. Nobody tells it where the ship is. rule: m7-space-battle §30.9 (order 228, T784)
 /// </summary>
 public sealed partial class ComputerAdmiral
 {
@@ -10,7 +10,6 @@ public sealed partial class ComputerAdmiral
     private const long RimMm = 1_000_000;        // so far from the edge they lie. DEFAULT
     private const int SpreadTicks = 50;          // so often it asks where that ship can have got to, and whether the way is still the best
     private const int UnderGuns = 4;             // on the way to the rim a stretch in the reach of a big enemy counts for so much more. DEFAULT
-    private const int InsidePercent = 60;        // the big one flies the same arc so far out from the middle of the field. DEFAULT
     private const long TurnsMm = 6_000_000;      // and to turn round, or to begin somewhere else, for so much. DEFAULT
     private const long RoundMm = 2_000_000;      // round the enemy it flies so far, or twice as far, aside of the straight way. DEFAULT
     private const long LikelyMm = 2_000_000;     // so far from where it began it is half as likely as there. DEFAULT
@@ -23,10 +22,10 @@ public sealed partial class ComputerAdmiral
     private readonly List<Party> _parties = new(); // those that look for a ship of the task
 
     /// <summary>
-    /// Two that go together: a small one ahead along the rim, which sees, and a big one behind it farther in, which destroys what the other finds; the rounds of a small ship bounce off every shield (§12.10).
-    /// `At` is the ship the big one is after, `From` the station it goes to first, `To` the way round: 1 clockwise, -1 the other.
+    /// Two for one ship of the task: a small one that looks for it along the rim, and a big one that destroys it, for the rounds of a small ship bounce off every shield (§12.10). `At` is the ship the big one is after,
+    /// `Ring` the way of the one that looks, `From` the station it goes to first, `To` the way round: 1 clockwise, -1 the other.
     /// </summary>
-    private sealed class Party { public int Scout = -1, Gun = -1, At = -1, From, To; public (long X, long Y)[] Ring = [], Arc = []; }
+    private sealed class Party { public int Scout = -1, Gun = -1, At = -1, From, To; public (long X, long Y)[] Ring = []; }
 
     /// <summary>Every look: where a ship of the task that nobody knows of can be by now.</summary>
     private void Traces(SpaceTask task)
@@ -68,14 +67,14 @@ public sealed partial class ComputerAdmiral
         while (looks && _parties.Count < Math.Min(2, _p.View.TaskLeft - prey.Count)) _parties.Add(new Party());
         foreach (var party in _parties)
             if (looks && (late || party.Scout >= 0 || _p.Small.Count > 1 + _parties.Count(q => q.Scout >= 0))) Ahead(party);
-            else (party.Scout, party.Ring) = (-1, []);
+            else party.Scout = -1;
         int guns = Math.Min(_parties.Count, _p.View.TaskLeft);
-        foreach (var party in _parties.OrderBy(q => q.Gun < 0).ThenBy(q => q.Scout < 0)) // who has one keeps it; then those that have a small one ahead
-            if (guns-- > 0) With(party, prey, late && looks);
-            else (party.Gun, party.Arc) = (-1, []);
+        foreach (var party in _parties.OrderBy(q => q.Gun < 0)) // who has one keeps it
+            if (guns-- > 0) Gun(party, prey, late && looks && _parties.TrueForAll(q => q.Scout < 0));
+            else (party.Gun, party.At) = (-1, -1);
     }
 
-    /// <summary>The small one of them: the fastest that is free, along the rim or, when it can be nowhere there, farther in.</summary>
+    /// <summary>The small one of them: the fastest that is free. When it is shot, the next one goes.</summary>
     private void Ahead(Party party)
     {
         bool Can(ShipView x) => !Picture.Drifts(x) && x.Order?.Kind != SpaceOrderKind.Retreat && !_parties.Exists(q => q != party && q.Scout == x.Id);
@@ -85,23 +84,21 @@ public sealed partial class ComputerAdmiral
             if (_p.Small.Where(Can).OrderByDescending(x => x.Class.TopSpeed).ThenByDescending(x => x.Hull + x.Shield).ThenBy(x => x.Id).FirstOrDefault() is not { } next) return;
             (s, party.Scout, party.To) = (next, next.Id, 0);
         }
-        if (party.Ring.Length == 0 || _p.Tick % SpreadTicks == 1) party.Ring = AroundRim(s, party) ?? Inside(s);
-        if (party.Ring.Length > 0) Go(s, party.Ring);
+        AlongRim(s, party);
     }
 
     /// <summary>
-    /// The big one of them: at the ship they came for as soon as one is known, until then the same way round as the small one. It is the one that is there first, the fastest while nothing is known, and it changes only for one that is
-    /// there in half the time. While another ship is missing each goes for one of its own.
+    /// The big one of them stays in the line until a ship they came for is known: the one that is there first goes, and it changes only for one that is there in half the time. When no small ship is left to look, the fastest big one does.
     /// </summary>
-    private void With(Party party, List<Known> prey, bool looks)
+    private void Gun(Party party, List<Known> prey, bool looks)
     {
         bool Can(ShipView x) => !Picture.Drifts(x) && x.Order?.Kind != SpaceOrderKind.Retreat && !Grips(x) && !_parties.Exists(q => q != party && q.Gun == x.Id);
         long When(ShipView x) => prey.Count == 0 ? -x.Class.TopSpeed : prey.Min(f => Math.Max(0, Costly(x, (f.M.Xmm, f.M.Ymm)) - x.Class.LongReachMm * 2L / 3)) * 1000 / x.Class.TopSpeed;
         var first = _p.Big.Where(Can).OrderBy(When).ThenByDescending(x => x.Class.LongReachMm).ThenBy(x => x.Id).FirstOrDefault();
-        var at = prey.Where(f => !looks && prey.Count < _parties.Count(q => q.Gun >= 0) || !_parties.Exists(q => q != party && q.Gun >= 0 && q.At == f.Id));
-        if (first == null || !looks && !at.Any()) { (party.Gun, party.At, party.Arc) = (-1, -1, []); return; }
+        var at = prey.Where(f => prey.Count < _parties.Count(q => q.Gun >= 0) || !_parties.Exists(q => q != party && q.Gun >= 0 && q.At == f.Id));
+        if (first == null || !at.Any() && !(looks && prey.Count == 0 && party == _parties[0])) { (party.Gun, party.At) = (-1, -1); return; }
         var s = _p.Big.Find(x => x.Id == party.Gun && Can(x));
-        if (s == null || prey.Count > 0 && When(first) * 2 < When(s)) (s, party.Gun, party.Arc) = (first, first.Id, []);
+        if (s == null || prey.Count > 0 && When(first) * 2 < When(s)) (s, party.Gun, party.Ring) = (first, first.Id, []);
         if (at.OrderBy(f => f.Id != party.At).ThenBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault() is { } f)
         {
             party.At = f.Id;
@@ -110,17 +107,14 @@ public sealed partial class ComputerAdmiral
             if (s.Order is not { Kind: SpaceOrderKind.Attack } a || a.Target != f.Id) Give(SpaceOrder.Attack(s.Id, f.Id));
             return;
         }
-        party.At = -1;
-        if (party.Arc.Length == 0 || _p.Tick % SpreadTicks == 1)
-        {
-            if (party.Scout < 0) party.Arc = AroundRim(s, party) ?? Inside(s); // no small one is left: it looks itself
-            else if (party.Ring.Select(p => (X: p.X * InsidePercent / 100, Y: p.Y * InsidePercent / 100)).Where(p => Free(s.Class, p)).ToArray() is { Length: > 0 } arc)
-            {
-                int from = Enumerable.Range(0, arc.Length).MinBy(i => Costly(s, arc[i]));
-                party.Arc = arc[(from + 1 < arc.Length && Picture.Far(s.Motion, arc[from]) < BehindMm / 2 ? from + 1 : from)..];
-            }
-        }
-        if (party.Arc.Length > 0) Go(s, party.Arc);
+        party.At = -1; AlongRim(s, party);
+    }
+
+    /// <summary>Along the rim or, when it can be nowhere there, farther in.</summary>
+    private void AlongRim(ShipView s, Party party)
+    {
+        if (party.Ring.Length == 0 || _p.Tick % SpreadTicks == 1) party.Ring = AroundRim(s, party) ?? Inside(s);
+        if (party.Ring.Length > 0) Go(s, party.Ring);
     }
 
     /// <summary>
@@ -167,7 +161,7 @@ public sealed partial class ComputerAdmiral
             long way = Costly(s, _places[at]);
             foreach (int to in new[] { 1, -1 })
             {
-                if (_parties.Exists(q => q != party && (q.Scout >= 0 || q.Gun >= 0) && q.To == to)) continue;
+                if (_parties.Exists(q => q != party && q.Scout >= 0 && q.To == to)) continue;
                 long costs = party.To == 0 || to == party.To && at == next ? 0 : TurnsMm; int last = 0; // it leaves no hole behind it that it would have to come back for
                 for (int k = 0; k < Stations; k++) if (likely[Round(at + to * k)] is > 0 and var l) { costs += l * (way + step * k) / all; last = k; }
                 if (costs < least) (least, best) = (costs, (at, to, last));
