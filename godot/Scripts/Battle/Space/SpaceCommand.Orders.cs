@@ -266,7 +266,7 @@ public partial class SpaceCommand
     {
         var said = _texts.Select(t => Covers(t.At, t.Text, t.Middle)).Concat(_nameBoxes).ToList(); foreach (var s in _view.Ships)
         {
-            if (!Here(_s.Ships[s.Id])) continue; bool own = s.Side == Side; var at = _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }; float half = s.Class.BoxLengthMm / 2000f; var ink = own ? Way : Foe;
+            if (!Here(_s.Ships[s.Id])) continue; bool own = s.Side == Side; var at = _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }; float half = s.Class.LengthMm / 2000f /* reach counts from the hull of the class, not from the drawn one. rule: m7-space-battle §6.1 (order 217), §12.2 */; var ink = own ? Way : Foe;
             if (!s.Class.Batteries.IsDefaultOrEmpty) { var far = s.Class.Batteries.MaxBy(b => b.ReachMm); float r = far.ReachMm / 1000f + half; _over.Circle(at, r, ink * 0.6f, 1.5f); Word(at, r, Kinds.First(k => k.Gun == far.Gun).Name, new Color(own ? Blue : Orange, 0.8f)); }
             if (own) { float r = s.Class.SightMm / 1000f; _over.Circle(at, r, Pale * 0.9f, 1.2f); Word(at, r, "SEES", new Color(Look.Muted, 0.9f)); }
         }

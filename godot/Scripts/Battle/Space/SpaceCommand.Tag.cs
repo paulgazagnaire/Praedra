@@ -72,7 +72,7 @@ public partial class SpaceCommand
         if (late.Length > 0) return ($"in range {(first == 0 ? "now" : $"in {Time(first)}")}, {(late.Length == 1 ? $"the {late[0]}" : $"{late.Length} of them")} cannot catch it", true); /* "Attack first now, the Mule is too slow" was read four times and still not understood (order 223) */ return (last == 0 ? "all in range now" : first == last ? $"all in range in {Time(first)}" : $"{soon}, last in {Time(last)}", false); static string Time(int s) => s < 60 ? $"{s} s" : $"{s / 60}:{s % 60:00}";
     }
     /// <summary>From hull to hull, as reach is counted, in millimetres; roughly: both seen as round at half their length.</summary>
-    static float Gap(Rules.ShipView a, Rules.ShipView b) => Math.Max(0, Place(a.Motion).DistanceTo(Place(b.Motion)) * 1000 - (a.Class.BoxLengthMm + b.Class.BoxLengthMm) / 4f);
+    static float Gap(Rules.ShipView a, Rules.ShipView b) => Math.Max(0, Place(a.Motion).DistanceTo(Place(b.Motion)) * 1000 - (a.Class.LengthMm + b.Class.LengthMm) / 4f); // of the hulls of the classes: how far guns and beams reach is not counted from the drawn ones. rule: m7-space-battle §6.1 (order 217), §12.2
 
     /// <summary>Where the words stand: to the right below the pointer, else on whichever side of it is free. They never lie over the news, the lists and the cards; in a corner full of those they stand under or over them.</summary>
     Vector2 Beside(float wide, float high, Vector2 size)
