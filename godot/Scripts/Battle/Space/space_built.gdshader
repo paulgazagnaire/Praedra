@@ -31,6 +31,9 @@ uniform vec3 deep_ink = vec3(0.02);
 uniform float deep_least = 0.4;
 uniform float quiet = 1.0;         // DEEP: SpaceMap.Quieter: once the ships have their names it steps back behind them, darker and greyer, for the enemy's orange is to be the warmest thing in the picture
 uniform float grain = 1.0;         // DEEP: a thing that lies there many times its own size gets plates of its real size
+uniform vec4 hearth = vec4(0.0);   // DEEP: a fire at its feet: its middle and how far it reaches (units); 0: none
+uniform vec3 hearth_along = vec3(1.0, 0.0, 0.0); // from its middle to its end
+uniform vec3 hearth_ink = vec3(1.0, 0.10, 0.035);
 uniform vec4 veil = vec4(0.0);     // BEHIND: streaks of dust between it and the ships, as light, and how thick they are
 varying vec3 v_p;
 varying vec3 v_n;
@@ -107,6 +110,9 @@ void fragment() {
 	sky += lamp + moon_ink * open * clamp(dot(wn, moon_way) * 1.6, 0.0, 1.0) * (0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)); // most of it along the edge
 #ifndef NO_FIRE_LIGHT
 	sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
+#endif
+#ifdef DEEP
+	if (hearth.w > 0.0) { vec3 to = hearth.xyz - v_world; to += hearth_along * clamp(-dot(to, hearth_along) / dot(hearth_along, hearth_along), -1.0, 1.0); float away = length(to); sky += hearth_ink * clamp(dot(wn, to / away) * 0.85 + 0.15, 0.0, 1.0) / (1.0 + away * away / (hearth.w * hearth.w)); }
 #endif
 	v_albedo = skin; v_shade = shade; v_sky = sky; v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0; // all of them always: one that is left out shifts the others
 #ifdef BEHIND // in the small picture (SpaceBehind) no lamp shines: the sun is worked out here, and the gas comes when that picture is laid under the ships
