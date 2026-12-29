@@ -76,6 +76,48 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal((winner, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
     }
 
+    // m7-space-battle T795: whoever can never leave any more is stopped. With the last engine of the last of them dead, or its jump drive broken, the battle is over and the other side has won, though the ships are still there; one that has
+    // got away before is enough for the guard; three hits on the engines are not enough, and as long as another one can leave it goes on
+    [Fact]
+    public void WhoCannotLeaveIsStopped()
+    {
+        var b = Convoy();
+        b.SetEngineHits(2, Flight.EnginesOut); b.SetEngineHits(1, Flight.EnginesOut - 1);
+        for (int k = 50; k > 0; k--) b.Step();
+        Assert.Equal((true, false, true), (b.Ships[2].EnginesOut, b.Ships[1].EnginesOut, b.Result == null));
+        b.SetEngineHits(1, Flight.EnginesOut);
+        b.Step();
+        Assert.Equal((1, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
+        Assert.Equal((ShipFate.OnField, ShipFate.OnField, ShipFate.OnField), (b.Ships[0].Fate, b.Ships[1].Fate, b.Ships[2].Fate));
+
+        var jump = Convoy();
+        foreach (int i in new[] { 1, 2 }) jump.Ships[i].Systems[(int)SpaceSystem.Jump] = SpaceDamage.Broken;
+        jump.Step();
+        Assert.Equal((1, SpaceEndReason.Task), (jump.Result!.Winner, jump.Result.Reason));
+
+        var part = Convoy();
+        part.Submit(SpaceOrder.Retreat(1));
+        Until(part, () => part.Ships[1].Gone);
+        part.SetEngineHits(2, Flight.EnginesOut);
+        part.Step();
+        Assert.Equal((0, SpaceEndReason.Task), (part.Result!.Winner, part.Result.Reason));
+    }
+
+    // m7-space-battle T796: with nobody left who came to stop them the guard has the field and tows its ships home, dead engines or not; and a raid is not over because the ship in its dock cannot fly
+    [Fact]
+    public void StoppedByWhomeverIsStillThere()
+    {
+        var b = Convoy();
+        b.Ships[3].Hull = 0; foreach (int i in new[] { 1, 2 }) b.SetEngineHits(i, Flight.EnginesOut);
+        Until(b, () => b.Result != null, 5);
+        Assert.Equal((0, SpaceEndReason.Destroyed), (b.Result!.Winner, b.Result.Reason));
+
+        var raid = SB.Create(Convoy().Scene with { Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(1), 100_000_000, 50) }, Real, 1, true, true);
+        raid.SetEngineHits(1, Flight.EnginesOut);
+        for (int k = 50; k > 0; k--) raid.Step();
+        Assert.Null(raid.Result);
+    }
+
     // m7-space-battle T342: the enemy is beaten while one of them lives: won as any battle. The guard's own warships are lost: nothing left that could hurt anybody, and still it has not lost, for they can get away
     [Fact]
     public void WhoIsLeftAlone()

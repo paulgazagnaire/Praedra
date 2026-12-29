@@ -9,10 +9,13 @@ uniform float span = 3.0;
 uniform sampler2D ground : repeat_disable, filter_linear_mipmap; // the root of its colour, and the light on its slopes
 uniform sampler2D cover : repeat_disable, filter_linear_mipmap;  // clouds: how thick, and the light on them
 uniform vec3 cloud_ink = vec3(0.8, 0.75, 0.7);
+#ifdef BLOWN // a storm of dust over a system's own planet (SpaceBackdrop.Dust): how thick, the light on its heaps, how light it is itself, the thin dust over all of the world
+uniform sampler2D storm : repeat_disable, filter_linear_mipmap; uniform vec3 sand; uniform vec3 sand_thin; uniform float sand_light = 1.0;
+#endif
 uniform vec3 air = vec3(0.4, 0.55, 0.52);
 uniform float air_wide = 1.0;
 uniform vec3 dusk = vec3(0.37, 0.06, 0.045);
-uniform float bright = 1.0;
+uniform float bright = 1.0; uniform float quiet = 1.0; // quiet: SpaceMap.Quieter
 uniform float dusk_wide = 0.32;
 uniform float towns = 0.0;
 uniform float lost = 0.0; // how far its night side runs out into the sky towards its edge: a dark disc with a clean edge reads as a circle drawn round the field
@@ -145,7 +148,7 @@ void fragment() {
 	vec2 cl = texture(cover, u).rg;
 #endif
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
-	vec3 light = sun_colour * 2.3 * bright;
+	vec3 light = sun_colour * 2.3 * bright * quiet;
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
 #ifdef HOME
 	if (torn > 0.0) c /= 1.0 + 1.6 * dot(c, vec3(0.3, 0.6, 0.1)); // pale land and ice under a fight: about half as bright, green and sea stay
@@ -168,9 +171,16 @@ void fragment() {
 #ifdef BARE // a moon without air: its light and its shadows are painted (SpaceMoonSkin)
 	day = g.a * g.a; slope = 1.0;
 #endif
+#ifdef BLOWN
+	vec4 blown = texture(storm, u); float ground_light = dot(c, vec3(0.2126, 0.7152, 0.0722)); // thin dust takes a world's strong colours and leaves its light and its dark
+	c = mix(c, sand_thin * (0.20 * sand_light + 1.3 * ground_light / (1.0 + 1.5 * ground_light)), max(blown.a, smoothstep(0.25, 0.6, ground_light)));
+#endif
 	c *= light * day * slope;
 #if defined(CLOUDS) || defined(HOME)
 	c = mix(c, cloud_ink * light * day * mix(1.0, cl.g * 2.0, 0.75), cl.r * 0.92);
+#endif
+#ifdef BLOWN
+	c = mix(c, sand * sand_light * blown.b * 2.0 * light * day * mix(1.0, blown.g * 2.0, 0.9), blown.r);
 #endif
 	float rim = 1.0 - h; // 0 in the middle of the disc, 1 at its edge
 #ifndef BARE
@@ -246,6 +256,7 @@ void fragment() {
 	if (drowned > 0.0) { vec2 q = d.xz / -d.y; vec4 m = texture(wisps, q * 0.80 + 0.11), k = texture(wisps, q * 2.3 + m.xy * 0.35); a *= 1.0 - drowned * smoothstep(0.34, 0.64, m.x * 0.6 + k.x * 0.4); }
 #endif
 	if (a < 0.004) discard;
+	if (quiet < 1.0) c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))), 0.9 - 0.9 * quiet); // and greyer: the enemy's orange is to be the warmest thing in the picture
 #ifndef NO_DOTS
 	ALBEDO = dots_stored(c, FRAGCOORD.xy, dot_size, 15.0);
 #else

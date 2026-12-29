@@ -11,12 +11,15 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceCommand
 {
     bool _holds; // the next click says whom the Hold beam takes; the one it has already it keeps until then
-    readonly Dictionary<int, Rules.AttackManner> _manner = new(); // by ship: how the player told it to attack
+    readonly Dictionary<int, (Rules.AttackManner How, float Till)> _manner = new(); const float MannerWaits = 5; // by ship: how the next click makes it attack, chosen and not used yet; a choice that has already changed the attack under way waits so many seconds of the battle for a click on another one
     readonly Dictionary<int, (Rules.FieldSwitch Now, int Tick)> _switched = new(); // set in this tick, not in the battle's view yet
 
     // ---------------------------------------------------------------- how it attacks
 
-    Rules.AttackManner MannerOf(int ship) => _manner.TryGetValue(ship, out var m) ? m : OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o ? o.Manner : Rules.AttackManner.Close;
+    /// <summary>How it attacks now, or will with the next click: what the button shows.</summary>
+    Rules.AttackManner MannerOf(int ship) => Chosen1(ship) ?? AttacksNow(ship) ?? (OrderOf(ship) is { Until: >= 0 } covers ? covers.Manner : Rules.AttackManner.Close); Rules.AttackManner? Chosen1(int ship) => _manner.TryGetValue(ship, out var m) && _clock <= m.Till ? m.How : null; Rules.AttackManner? AttacksNow(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o ? o.Manner : null;
+    /// <summary>How a click on that enemy makes it attack. "From behind" is for one attack: chosen once it stayed for the whole battle, and a plain click three enemies later was no plain attack (the Admiral, 28 December, order 223). A second click on whom it attacks already changes nothing.</summary>
+    Rules.AttackManner ClickManner(int ship, int on) => Chosen1(ship) ?? (on >= 0 && GoesAt(ship, on) && OrderOf(ship) is { Manner: not Rules.AttackManner.Hold } o ? o.Manner : Rules.AttackManner.Close);
     Can AttackButton(Rules.ShipView[] ships)
     {
         var m = MannerOf(ships[0].Id); return new("Attack", Key.N, m switch { Rules.AttackManner.KeepAway => SpaceIcons.Afar, Rules.AttackManner.FromBehind => SpaceIcons.Behind, _ => SpaceIcons.Close }, On: m != Rules.AttackManner.Close, Not: ships.All(s => s.Class.Batteries.IsDefaultOrEmpty));
@@ -25,11 +28,12 @@ public partial class SpaceCommand
     Rules.AttackManner AfterThat(Rules.AttackManner m) => _chosen.All(i => _view.Ship(i) is not { Class.Small: false })
         ? m switch { Rules.AttackManner.Close => Rules.AttackManner.FromBehind, Rules.AttackManner.FromBehind => Rules.AttackManner.KeepAway, _ => Rules.AttackManner.Close }
         : m switch { Rules.AttackManner.Close => Rules.AttackManner.KeepAway, Rules.AttackManner.KeepAway => Rules.AttackManner.FromBehind, _ => Rules.AttackManner.Close };
-    /// <summary>Close in, from afar, from behind, and round again: for what the ships attack now and for whatever they attack next.</summary>
+    /// <summary>Close in, from afar, from behind, and round again: for what the ships attack now, or for the next click when they attack nobody.</summary>
     void NextManner()
     {
         if (_chosen.Count == 0) { Refuse("Choose a ship first", Pointer); return; } var next = AfterThat(MannerOf(_chosen[0]));
-        foreach (int i in _chosen) _manner[i] = next; var now = _chosen.Where(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o && o.Manner != next && _view.Ship(o.Target) != null).Select(i => Rules.SpaceOrder.Attack(i, OrderOf(i).Target, next)).ToArray(); if (now.Length > 0) Give(now);
+        var now = _chosen.Where(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o && o.Manner != next && _view.Ship(o.Target) != null).Select(i => Rules.SpaceOrder.Attack(i, OrderOf(i).Target, next)).ToArray(); if (now.Length > 0) Give(now);
+        foreach (int i in _chosen) _manner[i] = (next, AttacksNow(i) == null ? float.MaxValue : _clock + MannerWaits);
     }
 
     // ---------------------------------------------------------------- quiet
@@ -84,7 +88,7 @@ public partial class SpaceCommand
     {
         switch (name)
         {
-            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach, but backs off at half speed.", Rules.AttackManner.FromBehind => "Attack from behind. It goes round to the stern.", _ => "Attack close in. It goes where its guns hit best." } + $" Click: {AfterThat(MannerOf(s.Id)) switch { Rules.AttackManner.KeepAway => "from afar", Rules.AttackManner.FromBehind => "from behind", _ => "close in" }}.";
+            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach, but backs off at half speed.", Rules.AttackManner.FromBehind => "Attack from behind, for the engines. It is out of reach on the way round to the stern.", _ => "Attack close in. It goes where its guns hit best." } + $" Click: {AfterThat(MannerOf(s.Id)) switch { Rules.AttackManner.KeepAway => "from afar", Rules.AttackManner.FromBehind => "from behind", _ => "close in" }}.";
             case "Quiet":
                 if (_chosen.All(i => Hushed(_view.Ship(i)))) return (s.StaysQuiet ? "Quiet under fire. It shoots only when you order an attack" : "Quiet. It holds its fire until it is hit or you order an attack") + (s.Showing is { Quiet: true } dark ? $"; seen from {Km(dark.SeenM)} km" : "") + ". Click: Defensive.";
                 return "Quiet. It stops and holds its fire until it is hit or you order an attack" + (_shown?.Ways.FirstOrDefault(w => w.Showing != null)?.Showing is { } will && s.Showing is { } is1 && will.SeenM < is1.SeenM ? $"; seen from {Km(will.SeenM)} km, not {Km(is1.SeenM)}." : ".");
