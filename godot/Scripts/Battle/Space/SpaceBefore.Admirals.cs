@@ -32,7 +32,7 @@ public partial class SpaceBefore
     void OnTheWay(float top, int side)
     {
         var all = Later(side); if (all.IsEmpty) return; string words = $"{all.Length} to come", name = $"later {side}"; var box = new Rect2(Size.X - Edge - Wide(words), top + 32, Wide(words), 20); bool over = Over(name);
-        Put(words, box.Position.X, box.Position.Y, over ? White : side == _now.Side ? Ui.You : Ui.Enemy); Take(name, box, null); if (over) Say($"One for each that is lost: {string.Join(", ", all.Select(s => s.Class))}.", box.Position.Y);
+        Put(words, box.Position.X, box.Position.Y, over ? White : side == _now.Side ? Ui.You : Ui.Enemy); Take(name, box, null); if (over) Say($"One for each that {(side == _now.Side ? "leaves or is lost" : "is lost")}: {string.Join(", ", all.Select(s => s.Class))}.", box.Position.Y);
     }
     /// <summary>For the checks: what stands under the name.</summary>
     public string WorthOf(int side) => Worth(AdmiralOf(side), side);
