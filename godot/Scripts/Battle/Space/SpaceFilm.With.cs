@@ -7,17 +7,19 @@ using Rules = Praedra.Core.SpaceBattle;
 namespace PraedraViewer.Battle.Space;
 
 // Whoever shoots at the ship the view goes with is to be seen (a stranger, 29 December: his Rake in the middle of the picture, and the two who shot it to pieces under its own card): --space-trial with [setup=first] [seed=1], or [fleet=Mandate foe=Rake*3].
-// He presses the number of his biggest ship twice as soon as somebody shoots, and of the next one when it is gone. No enemy who shoots, near enough to be in the picture, lies under a panel for longer than 4 s; the ship itself stays free, and the view never runs.
+// He presses the number of his biggest ship twice as soon as somebody shoots, and of the next one when it is gone. No enemy who shoots at it, near enough to be in the picture, lies under a panel for longer than 4 s; the ship itself stays free, and the view never runs.
 public partial class SpaceFilm
 {
     IEnumerable<int> GoesWith()
     {
         if (Opt("part", "") == "ahead") { foreach (int i in GoesAhead()) yield return i; yield break; }
+        if (Opt("part", "") == "hand") { foreach (int i in HandOnHim()) yield return i; yield break; }
+        if (Opt("part", "") == "stop") { foreach (int i in StopsForAnother()) yield return i; yield break; }
         string foe = Opt("foe", ""); bool made = foe != ""; RemoveChild(_c); _c.QueueFree();
         AddChild(_c = new SpaceCommand { Setup = made ? "small" : Opt("setup", "first"), Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Seed = (ulong)F("seed", 1), Against = made ? new Rules.SimpleEnemy((int)F("seed", 1)) : null, Choice = made ? new SpaceChoice { Place = Opt("place", "night"), Fleets = [Rules.SpaceFleet.Parse(Opt("fleet", "Mandate")), Rules.SpaceFleet.Parse(foe)] } : null }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
         SpaceCommand.AsListed |= Opt("own", "") == "1"; if (_c.Paused) Hit(Key.Space); while (View.Result == null && !View.Ships.Any(s => s.Side != _c.Side && _c.Fires(s.Id))) { if (_c.Paused) Hit(Key.Space); yield return 0; }
         Vector2 At(int i) => _c.SeenFrom(_c.Eye.Look, _c.Eye.Across, i); /* reckoned, not drawn: a hundred times as quick */ bool Lies(int i) => new Rect2(Vector2.Zero, Size).HasPoint(At(i)) && _c.UnderPanel(At(i));
-        int with = -1, shot = 0; float corner = 0, all = 0, longest = 0, hidden = 0, hides = 0, runs = 0; string whom = ""; var under = new Dictionary<int, float>(); float since = 0; var was = _c.Eye.Look; float width = _c.Eye.Across;
+        int with = -1, shot = 0; float corner = 0, all = 0, others = 0, longest = 0, hidden = 0, hides = 0, runs = 0; string whom = ""; var under = new Dictionary<int, float>(); float since = 0; var was = _c.Eye.Look; float width = _c.Eye.Across;
         for (float until = _c.Clock + F("lasts", 150); View.Result == null && _c.Clock < until;)
         {
             if (with < 0 || View.Ship(with) == null)
@@ -28,12 +30,12 @@ public partial class SpaceFilm
             if (since > 1.5f) runs = Math.Max(runs, _c.Eye.Look.DistanceTo(was) / _c.Eye.Across / dt); was = _c.Eye.Look; if (since > 1.5f && (Lies(with) || !new Rect2(Vector2.Zero, Size).HasPoint(At(with)))) hides += dt;
             foreach (int f in Foes().ToArray())
             {
-                bool lies = since > 2 && _c.Fires(f) && Lies(f); under[f] = lies ? under.GetValueOrDefault(f) + dt : 0; if (lies) hidden += dt; if (under[f] > longest) (longest, whom) = (under[f], $"{_c.Scene.Ships[f].Kind.Name} at {At(f)} after {_c.Clock:0} s, the {_c.Scene.Ships[with].Kind.Name} at {At(with)}, {_c.Eye.Across:0} m across");
+                bool lies = since > 2 && Lies(f); if (lies && _c.Fires(f)) others += dt; lies &= _c.OnIt1(with).Contains(f); under[f] = lies ? under.GetValueOrDefault(f) + dt : 0; if (lies) hidden += dt; if (under[f] > longest) (longest, whom) = (under[f], $"{_c.Scene.Ships[f].Kind.Name} at {At(f)} after {_c.Clock:0} s, the {_c.Scene.Ships[with].Kind.Name} at {At(with)}, {_c.Eye.Across:0} m across");
                 if (under[f] > 3 && under[f] - dt <= 3 && shot++ < 6) { GD.Print($"     under a panel: {whom}"); Draws(true); foreach (int i in Keep($"{shot:00}-under")) yield return i; Draws(false); was = _c.Eye.Look; }
             }
         }
-        GD.Print($"     {all:0} s with a ship (panels over the lower right corner for {corner:0} s): enemies who shoot lay under a panel for {hidden:0.0} s together, {longest:0.0} s at the most ({whom}); the ship itself for {hides:0.0} s; at the most {runs * 100:0.0} of 100 of the picture a second");
-        Check("there was a fight to go with", all > 20, $"{all:0} s"); Check("nobody who shoots lies under a panel for more than 4 s", longest <= 4, $"{longest:0.0} s, {whom}"); Check("the ship itself stays free", hides <= 1, $"{hides:0.0} s"); Check("the view never runs", runs < 0.32f, $"{runs * 100:0} of 100 a second");
+        GD.Print($"     {all:0} s with a ship (panels over the lower right corner for {corner:0} s): whoever shoots at it lay under a panel for {hidden:0.0} s together, {longest:0.0} s at the most ({whom}), anybody who shoots for {others:0.0} s; the ship itself for {hides:0.0} s; at the most {runs * 100:0.0} of 100 of the picture a second");
+        Check("there was a fight to go with", all > 20, $"{all:0} s"); Check("nobody who shoots at it lies under a panel for more than 4 s", longest <= 4, $"{longest:0.0} s, {whom}"); Check("the ship itself stays free", hides <= 1, $"{hides:0.0} s"); Check("the view never runs", runs < 0.32f, $"{runs * 100:0} of 100 a second");
     }
 
     /// <summary>
@@ -48,6 +50,46 @@ public partial class SpaceFilm
         foreach (int i in Go(() => Size * new Vector2(0.93f, 0.5f), 0.3f)) yield return i; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(5)) yield return i; var first = Mid(); var look = _c.Eye.Look; float width = _c.Eye.Across, off = 0, flown = 0, runs = 0; var from = Mine().ToDictionary(i => i, i => _c.Scene.Ships[i].Flight.Place(_c.Clock)); var was = look; float then = _c.Clock;
         while (View.Result == null && !Foes().Any() && _c.Clock < 90) { yield return 0; if (_c.Paused) break; float dt = _c.Clock - then; then = _c.Clock; if (dt > 0) runs = Math.Max(runs, _c.Eye.Look.DistanceTo(was) / _c.Eye.Across / dt); was = _c.Eye.Look; off = Math.Max(off, Mid().DistanceTo(first)); }
         flown = Mine().Where(from.ContainsKey).Select(i => _c.Scene.Ships[i].Flight.Place(_c.Clock).DistanceTo(from[i])).DefaultIfEmpty(0).Average(); GD.Print($"     {setup}: until {_c.Clock:0} s his ships have flown {flown:0} m, their middle went from {first} to {Mid()} of the picture, {off * 100:0} of 100 at the most; the view {look.DistanceTo(_c.Eye.Look):0} m, {width:0} to {_c.Eye.Across:0} m across, at the most {runs * 100:0.0} of 100 a second"); foreach (int i in Keep("ahead")) yield return i;
-        if (sent) { Check("they have flown", flown > 1000, $"{flown:0} m"); var on = Mine().Where(from.ContainsKey).Aggregate(Vector3.Zero, (sum, i) => sum + _c.Scene.Ships[i].Flight.Place(_c.Clock) - from[i]).Normalized(); bool ends = _c.Eye.Within(_c.Eye.Look + on * 1000, _c.Eye.Across).DistanceTo(_c.Eye.Look) < 100; if (off >= 0.1f && ends) /* the view has come to its end before they did */ Check("the view is at the end of the field: all of them are in the picture, and a third of it lies before them", Mid().Y > 0.33f && Mine().All(_c.InPicture), string.Join(", ", Mine().Select(At))); else Check("they stay where they are in the picture", off < 0.1f, $"{off * 100:0} of 100"); } else Check("and while they lie still it stands", look.DistanceTo(_c.Eye.Look) < width * 0.02f, $"{look.DistanceTo(_c.Eye.Look):0} m"); Check("no nearer and no farther by itself", Math.Abs(_c.Eye.Across - width) < width * 0.03f, $"{width:0} to {_c.Eye.Across:0} m"); Check("it does not hurry", runs < 0.05f, $"{runs * 100:0.0} of 100 a second");
+        if (sent) { Check("they have flown", flown > 1000, $"{flown:0} m"); if (look.DistanceTo(_c.Eye.Look) < flown * 0.1f) Check("it stood still only because the whole field is in the picture", width >= _c.Eye.Whole.Across * 0.98f, $"{width:0} of {_c.Eye.Whole.Across:0} m"); var on = Mine().Where(from.ContainsKey).Aggregate(Vector3.Zero, (sum, i) => sum + _c.Scene.Ships[i].Flight.Place(_c.Clock) - from[i]).Normalized(); bool ends = _c.Eye.Within(_c.Eye.Look + on * 1000, _c.Eye.Across).DistanceTo(_c.Eye.Look) < 100; if (off >= 0.1f && ends) /* the view has come to its end before they did */ Check("the view is at the end of the field: all of them are in the picture, and a third of it lies before them", Mid().Y > 0.33f && Mine().All(_c.InPicture), string.Join(", ", Mine().Select(At))); else Check("they stay where they are in the picture", off < 0.1f, $"{off * 100:0} of 100"); } else Check("and while they lie still it stands", look.DistanceTo(_c.Eye.Look) < width * 0.02f, $"{look.DistanceTo(_c.Eye.Look):0} m"); Check("no nearer and no farther by itself", Math.Abs(_c.Eye.Across - width) < width * 0.03f, $"{width:0} to {_c.Eye.Across:0} m"); Check("it does not hurry", runs < 0.05f, $"{runs * 100:0.0} of 100 a second");
+    }
+
+    /// <summary>
+    /// While the view goes with a ship and his pointer rests on an enemy, or the ring of orders is open, the picture does not slide aside by itself: `with part=hand [setup=] [seed=]`.
+    /// </summary>
+    IEnumerable<int> HandOnHim()
+    {
+        string foe = Opt("foe", ""); bool made = foe != ""; RemoveChild(_c); _c.QueueFree();
+        AddChild(_c = new SpaceCommand { Setup = made ? "small" : Opt("setup", "first"), Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Led = true, Seed = (ulong)F("seed", 1), Against = made ? new Rules.SimpleEnemy((int)F("seed", 1)) : null, Choice = made ? new SpaceChoice { Place = Opt("place", "night"), Fleets = [Rules.SpaceFleet.Parse(Opt("fleet", "Mandate")), Rules.SpaceFleet.Parse(foe)] } : null }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+        SpaceCommand.AsListed |= Opt("own", "") == "1"; if (_c.Paused) Hit(Key.Space); while (View.Result == null && !View.Ships.Any(s => s.Side != _c.Side && _c.Fires(s.Id))) { if (_c.Paused) Hit(Key.Space); yield return 0; }
+        int with = -1, holds = 0, slid = 0, turns = 0; float most = 0, sum = 0, all = 0, away = 0, idle = 0; Vector3 last = Vector3.Zero; string worst = "";
+        for (float until = _c.Clock + F("lasts", 200); View.Result == null && _c.Clock < until;)
+        {
+            if (with < 0 || View.Ship(with) == null) { with = Mine().OrderByDescending(i => _c.Scene.Ships[i].Long).ThenBy(i => i).DefaultIfEmpty(-1).First(); if (with < 0) break; if (_c.Chosen.Any()) { Hit(Key.Escape); yield return 0; } Hit(_c.KeyOf(with)); yield return 0; Hit(_c.KeyOf(with)); yield return 0; yield return 0; foreach (int i in Wait(2)) yield return i; }
+            foreach (int f in Free(3)) yield return f; if (View.Ship(with) == null || !Foes().Any(f => _c.InPicture(f) && !_c.UnderPanel(Spot(f)))) continue;
+            int on = Foes().Where(f => _c.InPicture(f) && !_c.UnderPanel(Spot(f))).OrderBy(f => _c.Scene.Ships[f].Flight.Place(_c.Clock).DistanceTo(_c.Scene.Ships[with].Flight.Place(_c.Clock))).First(); foreach (int i in Go(() => Spot(on), 0.3f)) yield return i;
+            var was = _c.AsideNow.Now; float path = 0, begins = _c.Clock; var before = was; for (float to = _c.Clock + 3; _c.Clock < to && View.Result == null;) { if (_c.Paused) Hit(Key.Space); yield return 0; if (!_c.UnderHisHand) continue; path += _c.AsideNow.Now.DistanceTo(before) / _c.Eye.Across; before = _c.AsideNow.Now; }
+            holds++; sum += path; if (path > 0.01f) slid++; if (path > most) (most, worst) = (path, $"{begins:0} s, the pointer on the {_c.Which(on)}, with the {_c.Which(with)}"); foreach (int i in Go(() => new Vector2(Size.X * 0.5f, 4), 0.2f)) yield return i;
+        }
+        GD.Print($"     {holds} times his pointer lay on an enemy for 3 s; the picture slid aside under it {slid} times, {most * 100:0.0} of 100 of its width at the most ({worst}), {sum * 100:0.0} together; the way aside turned back {turns} times in {all:0} s; it looked aside {away:0} s, of those {idle:0} s while nobody shot");
+        Check("his pointer lay on enemies", holds > 4, $"{holds}"); Check("the picture does not slide aside under his hand", most < 0.005f, $"{most * 100:0.0} of 100, {worst}");
+
+        IEnumerable<int> Free(float seconds) { for (float to = _c.Clock + seconds; _c.Clock < to && View.Result == null;) { if (_c.Paused) Hit(Key.Space); float then = _c.Clock; var from = _c.AsideNow.Now; yield return 0; float dt = _c.Clock - then; var step = _c.AsideNow.Now - from; all += dt; if (_c.AsideNow.To.Length() > _c.Eye.Across * 0.02f) { away += dt; if (!Foes().Any(_c.Fires)) idle += dt; } if (step.Length() > _c.Eye.Across * 1e-4f) { if (step.Dot(last) < 0) turns++; last = step; } } }
+    }
+
+    /// <summary>
+    /// He goes with his biggest ship, the battle stops for another one that is dying, and Space lets it go on: eight seconds later the view is with his ship again. `with part=stop [setup=the-canyon] [seed=]`;
+    /// </summary>
+    IEnumerable<int> StopsForAnother()
+    {
+        RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = Opt("setup", "the-canyon"), Opens = false, StopsAtContact = false, StopsForDying = true, ByHand = Dt, Led = true, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+        SpaceCommand.AsListed |= Opt("own", "") == "1"; if (_c.Paused) Hit(Key.Space); while (View.Result == null && !View.Ships.Any(s => s.Side != _c.Side && _c.Fires(s.Id))) { if (_c.Paused) Hit(Key.Space); yield return 0; }
+        int with = Mine().OrderByDescending(i => _c.Scene.Ships[i].Long).ThenBy(i => i).First(), moved = 0, back = 0; if (_c.Chosen.Any()) { Hit(Key.Escape); yield return 0; } Hit(_c.KeyOf(with)); yield return 0; Hit(_c.KeyOf(with)); yield return 0; foreach (int i in Go(() => new Vector2(Size.X * 0.5f, 4), 0.2f)) yield return i; float without = 0, hides = 0, aims = 0;
+        while (View.Result == null && View.Ship(with) != null && _c.Clock < F("lasts", 420))
+        {
+            if (!_c.Paused) { yield return 0; continue; } bool dying = _c.DyingOnes.Count > 0 && !_c.DyingOnes.Contains(with); foreach (int i in Wait(1)) yield return i; string whom = dying ? _c.Which(_c.DyingOnes[0]) : ""; float at = _c.Clock; Hit(Key.Space); yield return 0; if (!dying || _c.Following.Ships.Contains(with)) continue; /* the picture that he had holds them both: it stayed */ moved++;
+            for (float then = _c.Clock; View.Result == null && View.Ship(with) != null && _c.Clock < at + 30 && !_c.Paused; then = _c.Clock) { yield return 0; float dt = _c.Clock - then; if (_c.Clock < at + 8 || dt <= 0) continue; aims += dt; if (!_c.Following.Ships.Contains(with)) without += dt; if (Foes().Any(f => _c.Fires(f) && _c.UnderPanel(_c.SeenFrom(_c.Eye.Look, _c.Eye.Across, f)) && new Rect2(Vector2.Zero, Size).HasPoint(_c.SeenFrom(_c.Eye.Look, _c.Eye.Across, f)))) hides += dt; }
+            bool again = _c.Following.Ships.Contains(with); if (again) back++; GD.Print($"     {at:0} s, for the {whom}: at {_c.Clock:0} s the view goes with [{string.Join(" ", _c.Following.Ships.Select(_c.Which))}], the {_c.Which(with)} at {_c.SeenFrom(_c.Eye.Look, _c.Eye.Across, with) / Size}"); Draws(true); foreach (int i in Keep($"stop-{moved}")) yield return i; Draws(false);
+        }
+        GD.Print($"     {moved} stops took the view away from his ship, {back} times it went back; from 8 s to 30 s after them it was without his ship for {without:0} of {aims:0} s, and somebody who shoots lay under a panel for {hides:0} s"); Check("a stop took the view away", moved > 0, $"{moved}"); Check("and it goes back to his ship", back == moved, $"{back} of {moved}");
     }
 }

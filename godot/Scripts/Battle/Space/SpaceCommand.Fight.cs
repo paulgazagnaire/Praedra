@@ -29,7 +29,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- as near to the fight as all of it allows
 
     (Vector3 Look, float Across)? _goal; float _soughtAt = -99, _width; int[] _fighters = []; bool _fits, _asTheyAre;
-    const float Step = 1.06f, Nearer = 0.75f, Worth = 1.2f, StaysNear = 1.15f; // one width after the other; share of the last width at which the search begins; so much nearer it must come before a picture that still holds all is given up; an enemy counts as near until it is so much farther away
+    const float StaysWide = 15; /* seconds of the battle after a stop for an enemy in sight: the next one often comes ten seconds later. In The Canyon it came 18 % nearer, pushed the Dodger that had just been named under the clock, and went 36 % out again, all in nine seconds (the critic of 29 December) */ const float Step = 1.06f, Nearer = 0.75f, Worth = 1.2f, StaysNear = 1.15f; // one width after the other; share of the last width at which the search begins; so much nearer it must come before a picture that still holds all is given up; an enemy counts as near until it is so much farther away
 
     /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen; on a computer that draws slowly it tries as many as a quick one would have in the same time, else the view follows late just where the fight is heaviest. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
     void KeepClose(float dt)
@@ -45,7 +45,7 @@ public partial class SpaceCommand
     {
         if (_width <= 0)
         {
-            if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = _asTheyAre = false; (_least, _spares) = (null, 0); bool alone = _fighters.All(i => Yours(i)); _found = null; _width = _coming >= 0 ? _reaches : Math.Clamp(alone ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _reaches); // nobody near: no nearer than it is
+            if (_clock - _soughtAt < _screen.CameraLooksMs / 1000f) return; _soughtAt = _clock; _fighters = Fighters(); if (_fighters.Length == 0) return; _fits = _asTheyAre = false; (_least, _spares) = (null, 0); bool alone = _fighters.All(i => Yours(i)); _found = null; _width = _coming >= 0 ? _reaches : Math.Clamp(alone || _clock - _sightStop < StaysWide ? _eye.Across : (_goal?.Across ?? 0) * Nearer, _screen.CameraNearest, _reaches); // nobody near, or it has just stopped for somebody in sight: no nearer than it is
         }
         _fighters = _fighters.Where(i => _view.Ship(i) != null).ToArray(); if (_fighters.Length == 0) { _width = 0; return; } var now1 = Held(_fighters); (Vector3 At, float Reach)[] all = _asTheyAre ? now1 : [.. now1, .. now1.Select((c, k) => (c.At + _s.Ships[_fighters[k]].Flight.Speed(_clock) * Leading, c.Reach))]; /* where they are and where they are going */ var blocks = Blocks(); float room = (_spares > 2 ? 10 : LeastRoom) * Tall; _shoots = Circles([.. _view.Ships.Where(s => Fires(s.Id) && !_fighters.Contains(s.Id)).Select(s => s.Id)]);
         if (!Foes1) // nobody of theirs is in sight: the picture goes with his ships as it is, and keeps the room before them. It stood still until they had come to its upper edge, and the enemy came from beyond it (The Roll Call by hand, 29 December)
