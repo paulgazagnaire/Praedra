@@ -20,6 +20,8 @@ public static class RingForms
             float wide = MathF.Sqrt(p.X * p.X + p.Z * p.Z), rim = 1.10f + 0.05f * Wave(new Vector3(MathF.Cos(round), 0, MathF.Sin(round)) * 2.3f, s + 9), thick = 0.17f * MathF.Sqrt(Math.Clamp((rim - wide) / 0.45f, 0, 1)) * (0.9f + 0.18f * Wave(p * 4, s + 10)); // the brim: thin outside, thick where it meets the lump
             float brim = Math.Max(MathF.Abs(p.Y) - thick, wide - rim) * 0.8f - 0.006f * Wave(p * 14, s + 11) - 0.012f * Crests(new Vector3(MathF.Cos(round) * 9, 0, MathF.Sin(round) * 9), 2, s + 12); return Least(ball, brim, 0.07f) * 0.75f;
         }
-        return Make(F, new Vector3(1.28f, 0.95f, 1.28f), 1 / fine, 0.35f, 0.06f);
+        // how much of the ring's own dust lies on a spot: all over the brim, in tongues up the foot of the lump
+        (float, float) Own(Vector3 p, Vector3 n) { float wide = MathF.Sqrt(p.X * p.X + p.Z * p.Z), tongue = 0.26f * (Wave(p * 3.1f, s + 13) + 0.5f * Wave(p * 8.3f, s + 14)); return (Soft(0.58f, 0.98f, wide + tongue) * Soft(0.50f, 0.14f, MathF.Abs(p.Y) - 0.5f * tongue), 0); }
+        return Make(F, new Vector3(1.28f, 0.95f, 1.28f), 1 / fine, 0.35f, 0.06f, Own);
     }
 }

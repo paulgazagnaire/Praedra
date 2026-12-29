@@ -27,6 +27,8 @@ public sealed record RingGround
 
     /// <summary>The lane a great stone has swept: how broad beside it, in halves of its own breadth, and how many of those it takes to close, on the side where it reaches far and on the other. Nearer to the planet the ring runs faster than the stone: there the lane reaches ahead of it, on the outer side it trails behind.</summary>
     public Vector3 Lane { get; init; } = new(1.25f, 6, 1.5f);
+    /// <summary>1: a lane does not end at an edge, it fills up again little by little along its way and towards the side where it is short. 0: it is as clean at its end as beside the stone.</summary>
+    public float Thins { get; init; }
     /// <summary>How far the streams give way to it: 1 they run round it as water round a stone, 0 they are cut off at its lane.</summary>
     public float Bends { get; init; } = 0.8f;
     /// <summary>Which way everything goes round: 1 with <see cref="Side"/>, -1 against it.</summary>
@@ -59,8 +61,8 @@ public sealed record RingGround
         var at = Lies(east, south); float off = at.Y, lane = 1; static float S(float a, float b, float v) => SpaceForm.Soft(a, b, v);
         foreach (var k in stones)
         {
-            float x = (at.X - k.X) * (Far + at.Y) / Far, y = at.Y - k.Y, z = k.Z, blade = S(-0.9f, 0.9f, -MathF.Sign(x * Goes) * y / z), past = Math.Max(MathF.Abs(x) - 0.6f * k.W, 0) / z / Mathf.Lerp(Lane.Z, Lane.Y, blade), shut = Math.Max(1 - past * past, 0), w = z * Lane.X * shut * shut;
-            off -= MathF.Sign(y) * Bends * Math.Min(w * MathF.Exp(-Math.Max(MathF.Abs(y) - w, 0) / (1.3f * z)), MathF.Abs(y)); lane = Math.Min(lane, S(-0.1f, 0.2f, (MathF.Abs(y) - w) / z + 0.6f * S(0.45f, 0, shut)));
+            float x = (at.X - k.X) * (Far + at.Y) / Far, y = at.Y - k.Y, z = k.Z, blade = S(-0.9f - 0.8f * Thins, 0.9f + 0.8f * Thins, -MathF.Sign(x * Goes) * y / z), past = Math.Max(MathF.Abs(x) - 0.6f * k.W, 0) / z / Mathf.Lerp(Lane.Z, Lane.Y, blade), shut = Math.Max(1 - past * past, 0), w = z * Lane.X * shut * shut;
+            off -= MathF.Sign(y) * Bends * Math.Min(w * MathF.Exp(-Math.Max(MathF.Abs(y) - w, 0) / (1.3f * z)), MathF.Abs(y)); lane = Math.Min(lane, Mathf.Lerp(S(-0.1f, 0.2f, (MathF.Abs(y) - w) / z + 0.6f * S(0.45f, 0, shut)), 1, Thins * S(0.85f, 0.05f, shut)));
         }
         return (Far + off, lane, Night(Basis.Identity, 0)(new Vector3(east, 0, south) * 1000));
     }
@@ -120,6 +122,6 @@ public sealed record RingGround
         }
         static (Vector2, Vector2) Box(List<Vector2> all, Vector2 way) { var low = Vector2.One * 1e9f; var high = -low; var aside = new Vector2(-way.Y, way.X); foreach (var p in all) { var q = new Vector2(p.Dot(way), p.Dot(aside)); low = low.Min(q); high = high.Max(q); } return (low, high); }
         for (int i = 0; i < more.Length && n < 16; i++) { foot[n] = new(more[i].W * 0.9f, more[i].Z * 0.9f, 1, 0); at[n++] = more[i]; }
-        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.SetShaderParameter("rg_feet", Variant.From(foot)); m.Put("rg_block_n", n); m.Put("rg_noise", SpaceLook.Noise); m.Put("rg_rim", Rim); m.Put("rg_swing", Swing); m.Put("rg_lane", new Vector4(Lane.X, Lane.Y, Lane.Z, Bends)); m.Put("rg_goes", Goes);
+        m.SetShaderParameter("rg_blocks", Variant.From(at)); m.SetShaderParameter("rg_feet", Variant.From(foot)); m.Put("rg_block_n", n); m.Put("rg_noise", SpaceLook.Noise); m.Put("rg_rim", Rim); m.Put("rg_swing", Swing); m.Put("rg_thins", Thins); m.Put("rg_lane", new Vector4(Lane.X, Lane.Y, Lane.Z, Bends)); m.Put("rg_goes", Goes);
     }
 }

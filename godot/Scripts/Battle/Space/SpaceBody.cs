@@ -48,6 +48,8 @@ public sealed record BodyLook
     public bool Burst { get; init; }
     /// <summary>Black glass: smooth, no grain; what one sees of it is the light along the edge of the world that it mirrors, in this colour. Black: it is no glass.</summary>
     public Vector3 Mirrored { get; init; }
+    /// <summary>What has fallen on it from the ring it stands in, there where its shape says so (the bed of its corners, 0 to 1): the colour. Zero: none.</summary>
+    public Vector3 Silt { get; init; }
     /// <summary>Layers (crust): how many metres apart; 0: none.</summary>
     public float Layers { get; init; }
 
