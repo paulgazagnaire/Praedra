@@ -42,7 +42,7 @@ public static partial class ShaderCheck
         foreach (var (name, s) in SpaceSkin.Ways()) yield return ("SpaceSkin " + name, s);
         yield return ("SpaceInk over", SpaceInk.Over()); foreach (string line in new[] { "space_line", "space_word" }) yield return ("SpaceLines behind " + line, SpaceLines.Behind(line));
         yield return ("TacticalScreen sky", TacticalScreen.SkyShader()); foreach (bool add in new[] { false, true }) yield return ("TacticalScreen puff" + (add ? " that glows" : ""), TacticalScreen.PuffShader(add));
-        const string parts = "CHMROX"; foreach (string key in new[] { "D", "GD", "GCHD", "GMD" }.Concat(from a in parts from b in parts where a <= b select a == b ? $"{a}D" : $"{a}{b}D")) yield return ("PlanetLive " + key, PlanetLive.Variant(key));
+        const string parts = "CHMROXA"; foreach (string key in new[] { "D", "GD", "GCHD", "GMD" }.Concat(from a in parts from b in parts where a <= b select a == b ? $"{a}D" : $"{a}{b}D")) yield return ("PlanetLive " + key, PlanetLive.Variant(key));
     }
 
     public static int Run() { try { return Try(); } catch (Exception e) { GD.Print("no  the check itself broke: " + e); return 1; } }

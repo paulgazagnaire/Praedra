@@ -40,20 +40,30 @@ public partial class SpaceCommand
         var scene = of.Begin(SpaceRecords.Design, data).Scene; return new SpaceCommand { Setup = "watch " + system, Filmed = of, FoughtWith = data, _arena = scene, Choice = Page(scene, system, data, side, Rules.AdmiralGrade.Normal, true), Opens = false, StopsAtContact = false };
     }
 
-    static int _ahead; static readonly object OneAhead = new();
+    static int _ahead; static object _aheadOf; static Task _building = Task.CompletedTask; /// <summary>Which way round a place lies is said to everybody at once (SpaceLog.Lies): a battle and what is built ahead of another one do not say it in the same moment, and the battle has the last word.</summary>
+    static readonly object OneStart = new();
     /// <summary>
     /// The place of this battle begins to build itself while the card on the map is still open: whoever presses "Fight" waits only for what is left of it, for the work is kept as that of the last battle is (SpaceScene).
-    /// The next card, none (null) or a battle that begins calls off what has not begun. rule: 78-the-campaign-fights 6
+    /// The next card, none (null) or another battle calls it off, at the end of the step it is at. rule: 78-the-campaign-fights 6
     /// </summary>
-    public static async void Ahead(Node map, Rules.CampaignFight fight, int side)
+    public static void Ahead(Node map, Rules.CampaignFight fight, int side) => Ahead(map, fight?.Force, fight == null ? null : design => { var log = SpaceLog.Start(fight.Scene, fight.Data, fight.Battle().View(side), SpaceScreen.Load(design), side); log.Home = fight.Force.System; return log; });
+    /// <summary>The same for the battle on the page of the battle test (SpaceBefore). Its dice are only drawn when he presses "Fight", but they move no stone.</summary>
+    public static void Ahead(Node page, SpaceChoice choice, Rules.SpaceData data) => Ahead(page, choice, design => { var scene = choice.Scene(design, data, 1); var log = SpaceLog.Start(scene, data, Rules.SpaceBattle.Create(scene, data, 1, false, true).View(choice.Side), SpaceScreen.Load(design), choice.Side); log.Home = choice.Over; return log; });
+    /// <summary>What is being built ahead is the place of this battle too: he has only changed something that moves no stone.</summary>
+    public static void AlsoFor(SpaceChoice choice) => _aheadOf = choice;
+    /// <summary>Nobody wants it any more.</summary>
+    public static void CallOff() { System.Threading.Interlocked.Increment(ref _ahead); _aheadOf = null; }
+    static async void Ahead(Node map, object of, Func<string, SpaceLog> start)
     {
-        int mine = ++_ahead; if (fight == null || DisplayServer.GetName() == "headless") return; string design = SpaceRecords.Design;
-        foreach (var (name, without) in SpaceScene.Shaders.Take(2)) { await map.ToSignal(map.GetTree(), SceneTree.SignalName.ProcessFrame); if (mine != _ahead) return; SpaceLook.Shader(name, without); } // what the other thread needs of the graphics chip, one a picture
-        _ = Task.Run(() =>
+        CallOff(); int mine = _ahead; if (start == null || DisplayServer.GetName() == "headless") return; _aheadOf = of; string design = SpaceRecords.Design; var tree = map.GetTree(); // the page may be gone in the next picture
+        foreach (var (name, without) in SpaceScene.Shaders.Take(2)) { await tree.ToSignal(tree, SceneTree.SignalName.ProcessFrame); if (mine != _ahead) return; SpaceLook.Shader(name, without); } // what the other thread needs of the graphics chip, one a picture
+        bool Wanted() => mine == System.Threading.Volatile.Read(ref _ahead);
+        _building = _building.ContinueWith(_ => // one after the other, and nobody stands and waits for his turn
         {
-            try { lock (OneAhead) { if (mine != System.Threading.Volatile.Read(ref _ahead)) return; var log = SpaceLog.Start(fight.Scene, fight.Data, fight.Battle().View(side), SpaceScreen.Load(design), side); log.Home = fight.Force.System; SpaceScene.BakeAway(log).Wait(); } }
-            catch (Exception e) { GD.PushError($"The place of the battle, ahead of it: {e}"); } // the battle builds it itself, and says it when that fails
-        });
+            try { if (Wanted()) SpaceWork.Works(() => { SpaceLog log; lock (OneStart) log = Wanted() ? start(design) : throw new OperationCanceledException(); return SpaceScene.BakeAhead(log, Wanted); }); }
+            catch (OperationCanceledException) { } // another card, another page or a battle somewhere else, or the game closes
+            catch (Exception e) when (!SpaceWork.Closing) { GD.PushError($"The place of the battle, ahead of it: {e}"); } // the battle builds it itself, and says it when that fails
+        }, TaskScheduler.Default);
     }
 
     Task<Rules.CampaignOutcome> _settles; bool _led;

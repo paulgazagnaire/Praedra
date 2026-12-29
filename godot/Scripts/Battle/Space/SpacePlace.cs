@@ -17,6 +17,8 @@ public sealed record SpacePlace
     /// <summary>The worn stones of the target pictures; and the bodies of all other places.</summary>
     public IReadOnlyList<SpaceRocks.Rock> Rocks { get; init; } = []; public IReadOnlyList<SpaceBody> Bodies { get; init; } = []; public IReadOnlyList<StrewnLook> Strewn { get; init; } = [];
     public IReadOnlyList<CloudLook> Clouds { get; init; } = [];
+    /// <summary>What its bodies come from: as long as somebody holds the place they are not worked out again.</summary>
+    public SpaceMap.Standing Built { get; init; }
     /// <summary>What earlier battles left here (order 108). It is no part of what is worked out once for a place.</summary>
     public IReadOnlyList<WreckLook> Wrecks { get; init; } = [];
     public SunLook Sun { get; init; } = new();
@@ -60,11 +62,11 @@ public sealed record SpacePlace
     /// <summary>With the things of its class, all of them farther apart in a wide field.</summary>
     SpacePlace Drawn(bool wide)
     {
-        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var dye = Dye; var bodies = Map.Bodies().Select(b => b.Dyed(dye)).ToArray(); var sky = Sky; var strewn = Map.Strewn().Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); float sunny = PlanetLook.Of(Over) is { } world ? Map.Sunny(world) : 0; var clouds = Map.Clouds().Select(c => c.Dyed(dye, sunny)).ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
-        if (!wide) return this with { Sun = Sun.Dyed(dye), Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
+        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var built = Map.AsBuilt; var dye = Dye; var bodies = built.Bodies.Select(b => b.Dyed(dye)).ToArray(); var sky = Sky; var strewn = built.Strewn.Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); float sunny = PlanetLook.Of(Over) is { } world ? Map.Sunny(world) : 0; var clouds = Map.Clouds().Select(c => c.Dyed(dye, sunny)).ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
+        if (!wide) return this with { Built = built, Sun = Sun.Dyed(dye), Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
         return this with
         {
-            Sun = Sun.Dyed(dye), Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b.Wide()).ToArray(),
+            Built = built, Sun = Sun.Dyed(dye), Wide = true, Radius = MathF.Round(SpaceLook.FieldRadius * P / 100) * 100, Clouds = clouds.Select(c => c.Wide()).ToArray(), Bodies = bodies.Select(b => b.Wide()).ToArray(),
             Gas = Gas == null ? null : Gas with { Shape = Gas.Shape.Select(s => (s.X * P, s.Z * P, s.R * P, s.More)).ToArray() },
             Strewn = strewn.Select(s => s with { At = s.At.Select(t => new Transform3D(t.Basis, s.InWide?.Invoke(t.Origin) ?? Out(t.Origin))).ToArray() }).ToArray(), Rocks = Rocks.Select(r => r with { At = Out(r.At), R = r.R * S }).ToArray(),
         };

@@ -14,6 +14,7 @@ uniform vec2 uRes;
 uniform float uZoom;
 uniform vec2 uShift;        // moves the view (a ring's close-up on its far floor)
 uniform int uType;            // 0 rocky, 1 gas giant, 2 tidally locked
+uniform int uOne = 1;         // always 1: "n * uOne" keeps a graphics driver from writing a loop out turn by turn, which made the first picture of a planet take seconds
 uniform vec3 uPal[5];
 uniform vec4 uLights;   // share of people underground, lights at sea, dark districts, 1 when the light colour was chosen
 uniform vec3 uLCol;     // the colour of city lights (warm sodium by default)
@@ -127,7 +128,7 @@ float gnoise(vec3 p) {
 float noise(vec3 p) { return clamp(0.5 + 0.95 * gnoise(p), 0.0, 1.0); }
 float fbm(vec3 p, int oct) {
   float a = 0.5, s = 0.0, n = 0.0;
-  for (int i = 0; i < 8; i++) {
+  for (int i = 0; i < 8 * uOne; i++) {
     if (i >= oct) break;
     s += a * noise(p); n += a;
     p = M3 * p * 2.02 + vec3(1.7, 9.2, 3.1); a *= 0.5;
@@ -147,7 +148,7 @@ vec3 sOff() { return vec3(uSeed * 1.37, uSeed * 2.11 + 4.0, uSeed * 0.73 + 9.0);
 // Three sizes; each point only looks at the 8 nearest grid cells.
 float craters(vec3 p, float density) {
   float acc = 0.0;
-  for (int s = 0; s < 3; s++) {
+  for (int s = 0; s < 3 * uOne; s++) {
     if (s == 2 && uQ < 0.5) break;
     float sc = (s == 0) ? 2.6 : ((s == 1) ? 6.5 : 15.0);
     float depth = (s == 0) ? 1.0 : ((s == 1) ? 0.6 : 0.3);
@@ -187,7 +188,7 @@ float heightAt(vec3 q, int oct) {
     float belt = smoothstep(0.66, 0.93, bl) * smoothstep(0.38, 0.56, cont);
     vec3 sr = s * 2.6 + w * 0.3 + 23.0;
     float sum = 0.0, amp = 0.5, prev = 1.0;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; i < 6 * uOne; i++) {
       if (i >= oct - 1) break;
       float n = 1.0 - abs(2.0 * noise(sr) - 1.0);
       n *= n;
@@ -782,7 +783,8 @@ vec3 shadePlanet(vec3 p, out float shine, vec3 gL, float gFlat) {
   float cirD = 0.0;
   float cloudD = 0.0, cloudS = 0.0; float landMask = 1.0; float night = smoothstep(0.10, -0.14, ndl);
 
-  if (uType == 1) {
+#ifdef PM_GAS
+  {
     albedo = gasAlbedo(q) * (0.62 + 0.38 * nz);
     if (uCities > 0.0) {
       float cb, cs, cl, cg, cd;
@@ -794,18 +796,22 @@ vec3 shadePlanet(vec3 p, out float shine, vec3 gL, float gFlat) {
       albedo = mix(albedo * (1.0 - 0.6 * cs), mix(deck, vec3(0.74, 0.85, 1.0), cd), cb);
       emis += (win * cl * 1.05 + vec3(1.0, 0.72, 0.42) * cg * (st == 4 ? 0.4 : 0.16)) * night;
     }
-  } else {
+  }
+#else
+  {
     float t = mix(0.28, 0.62, uSea);
-    float h0 = heightAt(q, OCT(6));
-    if (uCraters > 0.0) h0 += craters(q, 0.5) * uCraters * 0.10;
     // relief from two nearby samples
     float e = 0.009;
     vec3 ax = (abs(q.y) < 0.9) ? vec3(0, 1, 0) : vec3(1, 0, 0);
     vec3 t1 = normalize(cross(q, ax)); vec3 t2 = cross(q, t1);
     vec3 qa = normalize(q + e * t1), qb = normalize(q + e * t2);
-    float hx = heightAt(qa, OCT(4)), hy = heightAt(qb, OCT(4));
-    float hg = heightAt(q, OCT(4));   // the slope must compare samples of the same detail; against the finer h0 the extra octaves read as huge slopes and smear the relief
-    if (uCraters > 0.0) { float cg = craters(q, 0.5) * uCraters * 0.10; hg += cg; hx += craters(qa, 0.5) * uCraters * 0.10; hy += craters(qb, 0.5) * uCraters * 0.10; }
+    // the ground here (h0), then three samples for the slope; those must be of the same detail: against the finer h0 the extra octaves read as huge slopes and smear the relief
+    vec3 at[4] = vec3[4](q, q, qa, qb); float high[4], bowls = 0.0;
+    for (int i = 0; i < 4 * uOne; i++) {
+      if (i != 1 && uCraters > 0.0) bowls = craters(at[i], 0.5) * uCraters * 0.10;   // the first two are the same spot
+      high[i] = heightAt(at[i], OCT(i == 0 ? 6 : 4)) + bowls;
+    }
+    float h0 = high[0], hg = high[1], hx = high[2], hy = high[3];
     vec3 g = ((hx - hg) / e) * t1 + ((hy - hg) / e) * t2;
     g = vec3(cs * g.x - sn * g.z, g.y, sn * g.x + cs * g.z);
     vec3 gw = uU * g.x + uAxis * g.y + uW * g.z;
@@ -939,13 +945,16 @@ vec3 shadePlanet(vec3 p, out float shine, vec3 gL, float gFlat) {
     // clouds follow the water: deserts stay clearer, wet land and open sea carry more
     if (uBiome > 0.5) extra += (landMask > 0.5) ? (habM - 0.45) * 0.45 : 0.06;
     if (uClouds > 0.01) {
+#ifndef PM_HIQ
       cloudD = cloudAt(q, extra, OCT(6)) * uLowCl;
-#ifdef PM_HIQ
+#else
       cirD = cirrusAt(normalize(q + vq * 0.035), extra, OCT(5));   // it floats higher, so it shifts against the low deck
       {
         // one tap toward the sun serves both: relief (is there more cloud on the sun side?) and the ground shadow, thrown further at a low sun
         // the offset is much bigger than real clouds would give (10 km up is a hair on a planet) so the shadows read from orbit
-        float cloudG = cloudAt(normalize(q + lq * (0.04 + 0.11 * (1.0 - clamp(ndl, 0.0, 1.0)))), extra, 4) * uLowCl;
+        vec3 at[2] = vec3[2](q, normalize(q + lq * (0.04 + 0.11 * (1.0 - clamp(ndl, 0.0, 1.0))))); float deck[2];
+        for (int i = 0; i < 2 * uOne; i++) deck[i] = cloudAt(at[i], extra, i == 0 ? OCT(6) : 4) * uLowCl;
+        cloudD = deck[0]; float cloudG = deck[1];
         cloudS = cloudG;
         albedo *= 1.0 - 0.70 * smoothstep(0.10, 0.65, cloudG) * (1.0 - smoothstep(0.0, 0.8, cloudD));
       }
@@ -953,6 +962,7 @@ vec3 shadePlanet(vec3 p, out float shine, vec3 gL, float gFlat) {
     }
 #endif
   }
+#endif
 
   float diffS = max(dot(n, gL), 0.0);
   float diffC = max(ndl, 0.0);
@@ -1942,14 +1952,12 @@ vec4 pmMain(vec2 fc) {
   vec3 col = uBg + stars(fc);
   float tr = 1.0;   // how much of the sky still shows through (see seeThrough)
 #ifdef PM_MEGA
-  if (uType == 3) {
-    // the star at the centre of a ring or a shell, then the structure in front of it
-    col += megaCentre(uv, px);
-    vec4 mg = shadeMega(uv, px);
-    { col = mix(col, mg.rgb, mg.a); tr *= 1.0 - (mg.a); }
-    return seeThrough(col, tr, fc);
-  }
-#endif
+  // the star at the centre of a ring or a shell, then the structure in front of it
+  col += megaCentre(uv, px);
+  vec4 mg = shadeMega(uv, px);
+  { col = mix(col, mg.rgb, mg.a); tr *= 1.0 - (mg.a); }
+  return seeThrough(col, tr, fc);
+#else
 
 #ifdef PM_MOONS
   vec4 MC[8]; vec3 MA[8];
@@ -2103,6 +2111,7 @@ vec4 pmMain(vec2 fc) {
 #endif
 
   return seeThrough(col, tr, fc);
+#endif
 }
 
 void fragment() {
