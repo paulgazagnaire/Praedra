@@ -14,17 +14,20 @@ public sealed class Shallows : SpaceMap
     public override IReadOnlyList<SpaceRocks.Rock> Rocks { get; } = SpaceRocks.Field();
     /// <summary>One stone stands elsewhere in the first fight, which has its own list: no pebble may lie under it there either (order 104).</summary>
     static readonly SpaceRocks.Rock InTheFirstFight = new(23, new Vector3(6, -2.4f, -66), 9.5f, Vector3.One, Vector3.Zero, SpaceRocks.Size.Medium);
-    /// <summary>One cloud. The rules know its three big circles; it is drawn from twenty smaller heads that fill them (nowhere out of them, at most 95 m short of their rim), warm where the sun meets it, dark at its feet, torn by a wind that blows from the sun.</summary>
+    /// <summary>One cloud. The rules know its three big circles; it is drawn from twenty smaller heads that fill them (nowhere out of them, at most 95 m short of their rim), torn by a wind that blows from the sun. It is the lamp of the place (order 235): green light wells up from deep between its heads.</summary>
     public override IEnumerable<CloudLook> Clouds()
     {
         yield return new CloudLook((-4030, 1960, 1100), (-3030, 1560, 900), (-4630, 1160, 800))
         {
             Heads = [(-4139, 2099, 600), (-2902, 1379, 600), (-4667, 970, 600), (-3617, 2212, 600), (-3906, 1385, 480), (-4644, 2052, 480), (-2779, 1894, 480), (-4163, 2567, 480), (-4868, 1356, 480), (-3218, 1135, 430), (-2626, 1686, 480), (-4510, 2499, 380), (-3686, 2592, 380), (-4220, 924, 330), (-5097, 1124, 330), (-2537, 1385, 380), (-3000, 1038, 380), (-2711, 1088, 330), (-4998, 879, 330), (-4005, 2735, 330)],
             Form = CloudLook.Shape.Heap, Sky = 0.85f, Seed = 4, Wind = new(0.73f, 0.35f), Coarse = 0.95f, Grain = 0.45f, High = 430, Uneven = 0.6f, Hard = 2.6f, Facing = 0.85f,
-            Lit = new(0.165f, 0.223f, 0.161f), Edge = new(0.042f, 0.114f, 0.090f), Body = new(0.0153f, 0.0486f, 0.0441f), Deep = new(0.0018f, 0.0063f, 0.0072f),
+            Lit = new(0.085f, 0.130f, 0.100f), Edge = new(0.026f, 0.090f, 0.068f), Body = new(0.0080f, 0.0330f, 0.0270f), Deep = new(0.0010f, 0.0050f, 0.0050f),
+            Bolt = Glow, Within = new(-3700, 60, 1780, 0.60f), // it shines from inside: the lamp of this place
         };
     }
 
+    /// <summary>The light in the cloud, cold and green, as the sea shines at night.</summary>
+    static readonly Vector3 Glow = new(0.16f, 1.00f, 0.55f);
     /// <summary>The cloud is the thick spot of what the wind brings (order 155): thin veils come from the west and thicken into it. Behind it none: there the ships and the planet stand before black.</summary>
     public override IEnumerable<VeilLook> Veils() =>
     [
@@ -62,7 +65,12 @@ public sealed class Shallows : SpaceMap
     static readonly Vector2 Wind = new(0.829f, -0.559f), From = new(-0.60f, -0.80f);
     static readonly StreamLook Torn = new(48000, (0, 4.4f, 1.2f)) { Seed = 24, At = new(5.9f, -48.1f), Bow = 12.3f, Holes = 0.6f, Begins = -22, Lit = new(0.045f, 0.112f, 0.098f), Shade = new(0.0012f, 0.0050f, 0.0050f), Most = 0.7f, Pace = 5, Shadow = 3 }; // colder than the bank of the cloud, so that nobody takes it for a place to hide
     ImageTexture _torn;
-    public override void More(Node3D root, SpaceSeen seen) => SpaceStreams.Behind(root, seen, Wind, From, (Torn, _torn));
+    public override void More(Node3D root, SpaceSeen seen)
+    {
+        SpaceStreams.Behind(root, seen, Wind, From, (Torn, _torn));
+        var lamp = (seen.Wide ? Clouds().First().Wide() : Clouds().First()).Within; // the cloud's light on the rocks and hulls round about, paler than in the cloud: in full green a grey rock is painted
+        root.AddChild(new OmniLight3D { Position = new Vector3(lamp.X, lamp.Y + 240, lamp.Z), OmniRange = seen.Wide ? 14000 : 10500, OmniAttenuation = 0, LightEnergy = 3.4f, LightColor = new Color(0.50f, 1.0f, 0.80f), ShadowEnabled = false, LightCullMask = 1 });
+    }
 
     /// <summary>The far band, a great circle through the dark moon and the black above the planet: how much light, and how much its lanes of dust hide (both 0 to 1).</summary>
     static (float Light, float Dust) Band(Vector3 d)
@@ -78,7 +86,7 @@ public sealed class Shallows : SpaceMap
         _torn ??= SpaceStreams.Paint(Torn, Wind, From);
         sky.Add(SpaceHome.Over("Empty Reef", new SpacePlanet
         {
-            Home = true, HomeBright = 0.35f, Torn = 1.4f, Shoals = 1, At = new Vector3(37500, -64000, -31000), Radius = 33000, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
+            Home = true, HomeBright = 0.22f, Torn = 1.4f, Shoals = 1, At = new Vector3(37500, -64000, -31000), Radius = 33000, Kind = PlanetKind.Dry, Seed = 11, Scale = 1.5f, Mountains = 0.8f, Clouds = 0.42f, Craters = 0.2f,
             Colours = [Ink.Of("#33272b"), Ink.Of("#694a42"), Ink.Of("#957364"), Ink.Of("#bca796"), Ink.Of("#ddd4cb")], CloudColour = Ink.Of("#d2c8c0"), Air = Ink.Of("#e2b8b0", 1.5f), Dusk = Ink.Of("#76434e"), Bright = 0.62f, NightLost = 0.35f, // ground under a fight: calm and dark, only its edge is bright
         }));
         sky.Add(new SpaceMoon { Home = true, At = new Vector3(-41000, -70000, -78000), Radius = 4600, Seed = 7, Relief = true, Fullest = -0.2f, Craters = 1.7f, Bright = 1.1f, Colours = [Ink.Of("#33353a"), Ink.Of("#6f7274"), Ink.Of("#b0b1ae")] }); // far away, across from the planet: seen from the attacker's side it hangs in the open water on the left, clear of the rocks

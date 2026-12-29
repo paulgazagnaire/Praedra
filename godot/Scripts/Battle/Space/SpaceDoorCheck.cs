@@ -275,6 +275,7 @@ public partial class SpaceDoorCheck : Node
         // the same after the page was closed and opened again, as after every battle
         foreach (bool b in All(On($"lead {1 - side}"), On("back"), Click("Battle test mode"), Drawn())) yield return b; Check("opened again, the page still knows that this is the other side of a fight", Page.Plain && Page.Now.Side == 1 - side);
         foreach (bool b in On($"lead {side}")) yield return b; Check("and a click back brings the fight back with its task", !Page.Plain && Page.Now.Fight == "the-convoy" && Page.Now.Side == side);
+        foreach (bool b in On("fight black-morning")) yield return b; foreach (bool b in On($"lead {1 - Page.Now.Side}")) yield return b; Check("an enemy with his lamps on is the first side's too: from the other side of The Black Morning it is a plain battle", Page.Plain);
         // the same on the page that stays open and on one opened anew: a look at another fight in between, another Admiral; and a row he has set himself makes it his own battle (its critic, 29 December)
         foreach (bool anew in new[] { false, true })
         {

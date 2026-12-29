@@ -51,13 +51,13 @@ public partial class SpaceCommand
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? Faces : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 
-    /// <summary>The place that the fight is about, as big as what stands there: the first view shows it, free of what is written, when there is such a view. The Tabularium lay under the order buttons as Burn the Books opened (the Admiral, 27 December, 08:37).</summary>
-    (Vector3 At, float Reach)[] Goal1 => Duty?.Place is { } p ? [(SpaceLog.Place(p.X, p.Y), p.ReachMm / 1000f * 0.3f)] : []; // three tenths of its reach: 840 m at the Tabularium, whose rock measures 811; 660 at the big wreck of Roll Call
+    /// <summary>The place that the fight is about, as big as what stands there: the first view shows it, free of what is written, when there is such a view. The Tabularium lay under the order buttons as Burn the Books opened (the Admiral, 27 December, 08:37). Or the place where the tip of the fight wants a ship to be put: in The Convoy it lay under the panel of the chosen ship (FightPlaces).</summary>
+    (Vector3 At, float Reach)[] Goal1 => Duty?.Place is { } p ? [(SpaceLog.Place(p.X, p.Y), p.ReachMm / 1000f * 0.3f)] : Duty != null && OnGuard && _view.Scene.Places == Side && _screen.FightPlaces.TryGetValue(Choice?.Fight ?? Setup, out var at) ? [(SpaceLog.Place(at.X * 1000L, at.Y * 1000L), at.Reach)] : []; // three tenths of its reach: 840 m at the Tabularium, whose rock measures 811; 660 at the big wreck of Roll Call
     const float Outlined = 0.5f / RingWide, Farther = 1.12f; float _wider = 1; // the share of its ring that the hull alone takes; so many times as wide as the whole field the opening may end
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
     {
-        var own = Own().Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide)).ToArray(); var theirs = _comes.Select(m => (At: Place(m.Motion) with { Y = 0 }, Reach: m.Class.LengthMm / 1000f * RingWide))
+        var own = Own().Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide)).ToArray(); var theirs = _comes.Select(m => (At: Place(m.Motion) with { Y = 0 }, Reach: m.Class.BoxLengthMm / 1000f * RingWide))
             .Concat(_view.Ships.Where(s => s.Side != Side).Select(s => (At: _s.Ships[s.Id].Flight.Place(_clock) with { Y = 0 }, Reach: _s.Ships[s.Id].Long * RingWide))).ToArray(); // in a chase they are in sight from the start
         var whole = _eye.Whole; var from = (whole.Look.Lerp(own[0].At, 0.5f), SpaceEye.Fighting); var blocks = Places(true).ToArray(); var goal = Goal1; var found = (goal.Length > 0 ? Holds() : null); if (found == null) { goal = []; found = Holds(); } found ??= whole; _eye.Whole = whole; if (found == whole) _wider = 1; return found.Value;
         (Vector3 Look, float Across)? Holds() => Holds1(1, LeastRoom, 1) ?? Holds1(1, LeastRoom, Farther) ?? Holds1(Outlined, LeastRoom, 1) ?? Holds1(Outlined, 20, Farther) ?? Holds1(1, 10, 1);

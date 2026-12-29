@@ -268,6 +268,8 @@ public sealed record SpaceParams
     public int CiwsThinPercent { get; init; } = 100;
     /// <summary>So many points of CIWS damage at the bare engines of an armoured ship are one engine hit. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
     public int EngineBitePoints { get; init; } = 100;
+    /// <summary>A ship in its dock that is all that is left of its side gives up when an armed enemy has had it in reach for so long; 0 = never. Admiral (order 242). rule: m7-space-battle §31.8</summary>
+    public int DockGivesUpTicks { get; init; } = 600;
     /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
     public int HelplessTicks { get; init; } = 150;
     /// <summary>... but not while a ship of that side has lost hull within so many ticks: whoever is being shot to pieces has not got away; 0 = at once. rule: m7-space-battle §15.3 (QA-238)</summary>
@@ -284,6 +286,8 @@ public sealed record SpaceParams
     public int HotDriveTicks { get; init; } = 1200;
     /// <summary>In a battle of the campaign nobody can jump for so long from the start, on either side, whoever leads it: a jump drive has to charge first, and that is when the other side can reach them. DEFAULT (Admiral 2026-12-26: "runs in the battle, with its jump drives still to be charged"). rule: m7-campaign-battles §Who runs</summary>
     public int ChargeTicks { get; init; } = 1200;
+    /// <summary>In a fight about ships that must get away their drives shine from the order to leave on, as those of everybody do in a battle of the campaign (<see cref="SpaceScene.Charges"/>): who sends them off at once is seen from everywhere, only a rock hides them. The same for both sides. off = nobody knows of it until the count at the edge. Admiral (board, 2026-12-29). rule: m7-space-battle §31.7</summary>
+    public bool GuardedShine { get; init; } = true;
     /// <summary>A hunted side that a computer leads runs in two parties: the places where they come to the edge lie so far apart, when the field has such places. 0 = all by the nearest edge. rule: m7-pursuit §C4b</summary>
     public int DoorsApartM { get; init; } = 4000;
     /// <summary>The hunters come out of the Deep behind the hunted, so much of the reach of their longest gun away that can hurt one of them. DEFAULT. rule: m7-pursuit §C3</summary>

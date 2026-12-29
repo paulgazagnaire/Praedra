@@ -21,7 +21,8 @@ public partial class SpaceCommand
     void Retreat(bool after)
     {
         if (_chosen.Count == 0 || Over) { Give([]); return; } var orders = LeaveOrders(after); if (orders.Length == 0) { Refuse(Why(_view.Ship(_chosen[0])?.CannotLeave ?? ""), Pointer); return; }
-        _backing = _holds = _strikes = false; Give(orders);
+        var lit = orders.Select(o => o.Ship).Where(i => Shines(i) && !Retreats(i)).ToArray(); _backing = _holds = _strikes = false; Give(orders);
+        if (lit.Length > 0) Put(lit[0], lit.Length == 1 ? $"Its drive shines: from now on they see your {Which(lit[0])}, unless a rock hides it." : "Their drives shine: from now on they see them, unless a rock hides them.", true); // rule: m7-space-battle §31.7
     }
     bool Retreats(int ship) => OrderOf(ship)?.Kind == Rules.SpaceOrderKind.Retreat;
     /// <summary>The waypoints of a retreat, and as the last one the place at its edge as soon as the rules have found the way there.</summary>
@@ -34,10 +35,12 @@ public partial class SpaceCommand
     /// <summary>The line about the button: what it does, and how long that takes, before the click.</summary>
     string OnLeave()
     {
-        var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"Retreat. {Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"Retreat. The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving; any other order keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
+        var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"Retreat. {Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"Retreat. The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving{can.Count(Shines) switch { 0 => "", 1 => ", and they see its drive", _ => ", and they see their drives" }}; any other order keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
         int last = _shown == null || _shown.Ways.Length < can.Length ? -1 : _shown.Ways.Any(w => w.LeavesAt < 0) ? -1 : _shown.Ways.Max(w => w.LeavesAt); string gone = last < 0 ? "" : $" {(can.Length == 1 ? "Gone" : "The last one is gone")} in {Mathf.CeilToInt(last * SpaceLog.Tenth - _clock)} s.";
-        return $"Retreat. To the edge of the field, and out of the battle.{gone}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
+        return $"Retreat. To the edge of the field, and out of the battle.{gone}{can.Count(Shines) switch { 0 => "", 1 => " Its drive shines: they see it, unless a rock hides it.", _ => " Their drives shine: they see them, unless a rock hides them." }}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
     }
+    /// <summary>A ship the escort is about: with the order to leave its drive gives it away. rule: m7-space-battle §31.7</summary>
+    bool Shines(int ship) => _view.Data.Params.GuardedShine && _view.Scene.Task is { Kind: Rules.SpaceTaskKind.Escort } task && task.Ships.Contains(ship);
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
     bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" or "home" };
 
@@ -205,9 +208,9 @@ public partial class SpaceCommand
         if (!won && r.Winner >= 0 && r.Reason == Rules.SpaceEndReason.Helpless && _away.Any(Yours) && _view.Ships.Where(s => s.Side == Side).All(s => Retreats(s.Id))) return saved ? ("You left the field", Look.Text, null) : ("You lost", Orange, null); // the rules end it when only small ones are still on their way out
         if (won && r.Reason == Rules.SpaceEndReason.Helpless && saved && fled.Length > 0) return dead != "" ? ("Crippled", Orange, $"{Listed(fled)} got away.{dead}") : (Drove, Ui.You, null); // the same for them
         if (r.Reason is not (Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Destroyed) || r.Winner < 0 || fled.Length == 0) return (won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", won ? Ui.You : r.Winner < 0 ? Look.Text : Orange, null); foreach (int i in fled) _away.Add(i); // nobody of that side is on the field any more: whoever is not destroyed has left, seen or not
-        if (!won) { var lost = Of(true, true); string gone = lost.Length == 0 ? "" : $"{Listed(lost)} {(lost.Length == 1 ? "is" : "are")} lost."; return saved ? ("You left the field", Look.Text, $"{Listed(fled)} got away. {gone}".TrimEnd()) : ("You lost", Orange, $"{gone} {Listed(fled)} got away."); }
+        if (!won) { var lost = Of(true, true).Where(i => i != _gaveUp).ToArray(); string gone = lost.Length == 0 ? "" : $"{Listed(lost)} {(lost.Length == 1 ? "is" : "are")} lost."; return saved ? ("You left the field", Look.Text, $"{Listed(fled)} got away. {gone}".TrimEnd()) : ("You lost", Orange, $"{gone} {Listed(fled)} got away."); }
         if (!saved) return ("You won", Ui.You, GotAway(false) + dead);
-        if (dead != "") return ("Crippled", Orange, $"{Listed(fled)} got away.{dead}"); var fell = Of(false, true); float hull = LastHull(fled.MaxBy(i => _log.Ships[i].Length)); var rest = fled.OrderByDescending(i => _log.Ships[i].Length).Skip(1).ToArray(); string badly = hull < 0.4f ? rest.Length == 0 ? $"{Listed(fled)} got away, badly hit." : $"{Listed([fled.MaxBy(i => _log.Ships[i].Length)])} got away, badly hit, and {Small(Listed(rest))} with it." : $"{Listed(fled)} got away.";
+        if (dead != "") return ("Crippled", Orange, $"{Listed(fled)} got away.{dead}"); var fell = Of(false, true).Where(i => i != _gaveUp).ToArray(); float hull = LastHull(fled.MaxBy(i => _log.Ships[i].Length)); var rest = fled.OrderByDescending(i => _log.Ships[i].Length).Skip(1).ToArray(); string badly = hull < 0.4f ? rest.Length == 0 ? $"{Listed(fled)} got away, badly hit." : $"{Listed([fled.MaxBy(i => _log.Ships[i].Length)])} got away, badly hit, and {Small(Listed(rest))} with it." : $"{Listed(fled)} got away.";
         return (Drove, Ui.You, badly + (fell.Length == 0 ? "" : $" You destroyed {Small(Listed(fell))}.")); static string Small(string s) => char.ToLowerInvariant(s[0]) + s[1..];
     }
     /// <summary>He holds the field, but whoever left it had more left than he has, by what the ships are worth and what is left of their hulls: then nobody was driven off, they broke it off (the Computer admiral lead, 29 December).</summary>

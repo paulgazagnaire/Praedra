@@ -1,7 +1,7 @@
 scene,kind,id,name,x_m,y_m,radius_m,heading_deg,source
 plume,field,0,,0,0,7500,,"72-space-itself.md B"
-plume,side,0,,0,-6300,,0,"72-space-itself.md B (as in the first battle)"
-plume,side,1,,0,6300,,180,"72-space-itself.md B (as in the first battle)"
+plume,side,0,,0,-6000,,0,"72-space-itself.md B; 6,300 until 2026-12-29: the first shell came late (m7-space-battle T208)"
+plume,side,1,,0,6000,,180,"72-space-itself.md B; 6,300 until 2026-12-29: the first shell came late (m7-space-battle T208)"
 plume,rock,0,medium,3577,1536,119,,"drawn: Plume.cs, cut at the height of the ships, circles fitted within 50 m"
 plume,rock,0,medium,3701,1672,173,,"drawn: Plume.cs, cut at the height of the ships, circles fitted within 50 m"
 plume,rock,0,medium,3727,1757,169,,"drawn: Plume.cs, cut at the height of the ships, circles fitted within 50 m"

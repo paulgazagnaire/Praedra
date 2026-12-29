@@ -153,6 +153,8 @@ public sealed partial class SpaceShip
     internal void Holding(int ticks) { Holds = ticks; Stood = Math.Max(Stood, ticks); }
     internal bool Told;             // it was told to stop: an aggressive ship then waits for a new order
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
+    /// <summary>A ship an escort is about: since when its drive shines, by the order to leave (-1: it does not), and for how many ticks the others saw it by that light alone. For the card of a lost battle: no rule reads it. rule: m7-space-battle §31.7</summary>
+    public int LitAt { get; internal set; } = -1; public int LitSeen { get; internal set; }
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
     internal int LastHit = int.MinValue / 2, LostHullAt = int.MinValue / 2;
     internal int Soon, SoonAt = int.MinValue / 2; // it was held back by an enemy then, and looked for a way again so many ticks later. rule: m7-space-battle §7.6 (order 174)
@@ -173,6 +175,9 @@ public sealed partial class SpaceShip
     internal long ShieldLost, HullLost;
     internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
+    /// <summary>Alone in its dock it gave up: it is destroyed, and no shell did it. rule: m7-space-battle §31.8</summary>
+    public bool GaveUp { get; internal set; }
+    internal int AloneTicks; internal bool Pressed; // in its dock, the last of its side: so long an armed enemy has had it in reach, and whether one has now. rule: m7-space-battle §31.8
     internal int[] OverIt = Array.Empty<int>(); internal int OverAt = -1; // who lies over or under it, and when that was asked. rule: m7-space-battle §12.15
     internal int FriendAhead = -1, HeldAt = -1_000, SilentSince = -1; // the friend that stands before half of its turrets, the last tick in which one of them had to wait, and since when half of them do. rule: m7-space-battle §11.9
     internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
@@ -477,6 +482,7 @@ public sealed partial class SpaceBattle
         CloseIn();
         MoveFlags();
         CountHold();
+        DocksGiveUp();
         CheckEnd();
         _done = Tick;
         CloseTick();

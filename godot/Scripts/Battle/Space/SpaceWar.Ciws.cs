@@ -20,7 +20,7 @@ public sealed partial class SpaceWar
     internal enum Ending { Past, Shield, Glance, Bite, Engines }
 
     /// <summary>One turn of a gun as a piece of its stream. Began: when the stream began. Bare and Over: how far the aim had moved to the stern of a ship without a shield, and up over the hull for slugs that miss, when it began: turns can be a tenth of a second short, and the aim goes on from where it is.</summary>
-    internal sealed class Burst { public int Id, Turn, Target; public float At, Ends, Began, Bare, Over; public float OverAt(float t) => Mathf.MoveToward(Over, End == Ending.Past ? 1 : 0, Math.Max(0, t - At) / 0.9f); public float BareAt(float t) => Mathf.MoveToward(Bare, End == Ending.Shield ? 0 : 1, Math.Max(0, t - At) * 0.35f); public Ending End; public (Vector3 From, Vector3 Way)[] Aim; }
+    internal sealed class Burst { public int Id, Turn, Target; public float At, Ends, Began, Bare, Over; public float OverAt(float t) => Mathf.MoveToward(Over, End == Ending.Past ? 1 : 0, Math.Max(0, t - At) / 0.9f); public float BareAt(float t) => Mathf.MoveToward(Bare, End == Ending.Shield ? 0 : 1, Math.Max(0, t - At) * 0.35f); public Ending End; public (Vector3 From, Vector3 Way)[] Aim; public Burst Before; /* the turn it goes on from */ }
     readonly Dictionary<(int Ship, int Gun), List<Burst>> _bursts = new(); // a shooter nobody sees has no gun: each of its turns stands alone
 
     /// <summary>One more turn of a gun. It goes on where the last one ends, or begins a new stream.</summary>
@@ -28,7 +28,7 @@ public sealed partial class SpaceWar
     {
         bool seen = s.From >= 0; var key = seen ? (s.From, _guns[s.From].TryGetValue(s.Mount ?? "", out int g) ? g : -1) : (-1, s.N); if (!_bursts.TryGetValue(key, out var l)) _bursts[key] = l = new(); var last = l.Count > 0 ? l[^1] : null; bool same = last != null && last.Target == s.Aims && s.Fired - last.At < Joins;
         if (last != null) Cut(last, same || s.Turned < 0 ? s.Fired : s.Turned); float at = last == null || same ? s.Fired : Math.Max(s.Fired, last.Ends + (s.Toward != null ? PairSwaps : Swaps)); var end = Ends(s);
-        var b = new Burst { Id = seen ? s.From * 64 + key.Item2 + 2 : -s.N, Turn = Turns.Count, Target = s.Aims, At = at, Ends = at + (seen ? Lasts : 0.6f), Began = same ? last.Began : seen ? at : -99, End = end, Over = same ? last.OverAt(at) : end == Ending.Past ? 1 : 0, Bare = same ? last.BareAt(at) : end == Ending.Shield ? 0 : 1 }; l.Add(b); return b;
+        var b = new Burst { Id = seen ? s.From * 64 + key.Item2 + 2 : -s.N, Turn = Turns.Count, Target = s.Aims, At = at, Ends = at + (seen ? Lasts : 0.6f), Began = same ? last.Began : seen ? at : -99, End = end, Over = same ? last.OverAt(at) : end == Ending.Past ? 1 : 0, Bare = same ? last.BareAt(at) : end == Ending.Shield ? 0 : 1, Before = same ? last : null }; l.Add(b); return b;
     }
 
     /// <summary>One turn of a gun at a pair of torpedoes on its way, whose place at every moment is given. Back comes when the slugs meet it. Then the gun stops, whether that pair is down or flies on: what it still has in the air goes past. by: whose torpedoes they are.</summary>
@@ -69,10 +69,16 @@ public sealed partial class SpaceWar
     /// <summary>As soon as the log names a flight time, the slugs take it.</summary>
     static float Speed(SpaceLog.Shot s, float far) => s.Toward != null ? PairSpeed : s.Lands > s.Fired + 0.15f ? far / (s.Lands - s.Fired) : SlugSpeed;
 
+    /// <summary>Every turn of a gun works out anew how long its slugs fly, and with that how far ahead it aims: after a miss the stream sprang by 2.5 degrees onto a Wasp 1.8 km away. So a turn begins where the last one aimed and swings from there to its own aim.</summary>
+    static void Joined(Burst b)
+    {
+        if (b.Before is not { Aim: { } } last || b.At - last.Ends > 0.01f) return; var hop = new Quaternion(b.Aim[0].Way, Along(last, b.At).Way); for (int i = 0; i * Every < WalksFor && i < b.Aim.Length; i++) { float left = 1 - i * Every / WalksFor; b.Aim[i].Way = (Quaternion.Identity.Slerp(hop, left * left) * b.Aim[i].Way).Normalized(); }
+    }
+
     /// <summary>The slugs of one turn. before: the same turn as it was laid out a tick ago; what has left the gun by now keeps its way, only where it ends is looked up again.</summary>
     Round[] Slugs(SpaceLog.Shot s, SpaceGuns.Gun gun, Burst b, Round[] before, float now)
     {
-        if (b.Aim == null || b.Ends > now) { b.Aim = new (Vector3, Vector3)[(int)MathF.Ceiling((b.Ends - b.At) / Every) + 1]; for (int i = 0; i < b.Aim.Length; i++) b.Aim[i] = Points(s, gun, b, b.At + i * Every); }
+        if (b.Aim == null || b.Ends > now) { b.Aim = new (Vector3, Vector3)[(int)MathF.Ceiling((b.Ends - b.At) / Every) + 1]; for (int i = 0; i < b.Aim.Length; i++) b.Aim[i] = Points(s, gun, b, b.At + i * Every); Joined(b); }
         var all = new List<Round>(33); var hull = _k[s.At]; float wide = Body(s.At).X * 0.45f, half = Body(s.At).Z * 0.48f;
         float rate = s.Toward != null ? _rate * PairRate : _rate; for (int j = (int)MathF.Ceiling(b.At * rate) - 1; ; j++)
         {

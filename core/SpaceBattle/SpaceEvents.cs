@@ -102,6 +102,8 @@ public sealed record ShipDestroyed(int Tick, int Ship, int By) : SpaceEvent(Tick
 /// <summary>From now on this side has nothing left that could hurt an enemy, wherever they stand, and the other side has: when it stays so, it has lost in <see cref="SpaceParams.HelplessTicks"/>.
 /// On false: that is over, it can hurt somebody again. Both sides are told. rule: m7-space-battle §15.3</summary>
 public sealed record SideHelpless(int Tick, int Side, bool On) : SpaceEvent(Tick);
+/// <summary>A ship in its dock is all that is left of its side, and an enemy that can hurt it has it in reach (By): the time after which it gives up begins to run. Done: it has given up and was destroyed, told after <see cref="ShipDestroyed"/>. Both sides are told. rule: m7-space-battle §31.8</summary>
+public sealed record DockGivesUp(int Tick, int Ship, int By, bool Done) : SpaceEvent(Tick);
 /// <summary>It has the order to leave the field, or has it no more. Told to its own side and to an enemy that sees it. rule: m7-space-battle §19.4</summary>
 public sealed record ShipLeaving(int Tick, int Ship, bool On) : SpaceEvent(Tick);
 /// <summary>It has come to the edge and its jump drive counts down: at At it is gone. rule: m7-space-battle §19.2</summary>
