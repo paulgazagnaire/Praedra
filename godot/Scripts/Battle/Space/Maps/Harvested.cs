@@ -21,9 +21,9 @@ public sealed class Harvested : SpaceMap
     /// <summary>What the machine has taken: like a quarry, flat floors, sheer walls and hard corners, never anything round. The compass a cut goes on by, how far its floors lean that way (degrees; so far that the cut runs out through the horizon), and the steps of its stair: across, how deep, where along the cut each begins, and where the steep side stands opposite (kilometres from the plane through the middle of the ball). The stair goes down towards the sun, so that its light lies on every step; the steep side stands opposite, in its own shadow, stepped too: one plane through a ball ends in an arc. The largest has gone out through the horizon that the player sees as a fight begins.</summary>
     static readonly (float Goes, float Leans, (float Across, float Deep, float On, float Wall)[] Steps)[] Cuts =
     [
-        (18, 42, [(-15.5f, 4.2f, -14, 10.4f), (-8.2f, 7.4f, -14, 9.5f), (-4.6f, 10.2f, -13, 8.5f), (-1.2f, 13, -12, 7.5f), (2.2f, 16, -11, 6.5f)]),
-        (158, 40, [(-12, 3.8f, -10.5f, 10.2f), (-7.5f, 5.8f, -10.5f, 9), (-4.2f, 8.4f, -10, 7.8f), (0.3f, 13, -9, 6.6f)]),
-        (272, 42, [(-11, 3.6f, -9, 9.5f), (-7.5f, 6.8f, -9, 7.8f), (-3.5f, 10, -8, 6)]),
+        (18, 42, [(-15.5f, 4.2f, -14, 9.4f), (-8.2f, 7.4f, -14, 9.35f), (-4.6f, 10.2f, -13, 9.3f), (-1.2f, 13, -12, 8), (2.2f, 16, -11, 7)]),
+        (158, 40, [(-12, 3.8f, -10.5f, 8.6f), (-7.5f, 5.8f, -10.5f, 8.55f), (-4.2f, 8.4f, -10, 8.5f), (0.3f, 13, -9, 7.2f)]),
+        (272, 42, [(-11, 3.6f, -9, 8.2f), (-7.5f, 6.8f, -9, 8.15f), (-3.5f, 10, -8, 6.8f)]),
     ];
     /// <summary>Where the machine stands on the uppermost step, as wide as it: it comes back from the horizon and eats its way towards the fight, its drums ahead: across and along the largest cut (kilometres), and how large it is.</summary>
     static readonly Vector3 Works = new(-11.8f, -8.0f, 16);
@@ -68,8 +68,8 @@ public sealed class Harvested : SpaceMap
             float to = Mathf.DegToRad(goes), l = Mathf.DegToRad(leans); var flat = new Vector3(MathF.Sin(to), 0, -MathF.Cos(to)); Vector3 y = Vector3.Up * MathF.Cos(l) + flat * MathF.Sin(l), z = flat * MathF.Cos(l) - Vector3.Up * MathF.Sin(l), x = y.Cross(z); if (x.X * MathF.Sin(Mathf.DegToRad(Sun.From)) - x.Z * MathF.Cos(Mathf.DegToRad(Sun.From)) < 0) x = -x;
             for (int i = 0; i < steps.Length; i++) { var s = steps[i]; from_.Add(new(s.Across, Radius / 1000 - s.Deep, s.On, as_.Count)); to_.Add(new(s.Wall, 99)); more_.Add(i + 1 < steps.Length ? new(steps[i + 1].Across, i > 0 ? Radius / 1000 - steps[i - 1].Deep : 99, steps[i + 1].Wall, 0) : new(99, Radius / 1000 - steps[Math.Max(0, i - 1)].Deep, 99, 0)); } var b = seen.Sky * turn; as_.Add(new Basis(b * x, b * y, b * z));
         }
-        // its steep side has two bites more, one behind the other: a single plane there ends in an arc that is seen from the first look
-        foreach (var (at, to, deep, on) in new[] { (9f, 11.9f, 3.3f, -7.5f), (9f, 13.4f, 4.7f, 0.5f) }) { from_.Add(new(at, Radius / 1000 - deep, on, 0)); to_.Add(new(to, 99)); more_.Add(new(99, 99, 99, 0)); }
+        // every steep side is one closed wall that comes forward in long steps, the nearest the widest: their ends look at the fight. One plane there ends in an arc; steps the other way round turn their backs, and the wall falls apart into dark wedges
+        foreach (var (cut, to, deep, on, end) in new[] { (0, 10.3f, 10.2f, -14f, 9f), (0, 11.2f, 10.2f, -14f, 2.5f), (0, 12.8f, 7.4f, -14f, -6f), (1, 9.7f, 8.4f, -10.5f, 4f), (1, 11.6f, 8.4f, -10.5f, -4f), (2, 9.3f, 6.8f, -9f, 5f), (2, 10.8f, 6.8f, -9f, -2.5f) }) { from_.Add(new(cut == 0 ? 8 : 2, Radius / 1000 - deep, on, cut)); to_.Add(new(to, end)); more_.Add(new(99, 99, 99, 0)); }
         // one corner of the largest stair has broken off, askew: nothing the machine did
         {
             var a = as_[0]; float cx = Cuts[0].Steps[2].Across, cy = Radius / 1000 - Cuts[0].Steps[1].Deep, cz = MathF.Sqrt(Radius / 1000 * Radius / 1000 - cx * cx - cy * cy) - 1.2f, s = Mathf.DegToRad(38), tip = Mathf.DegToRad(16); Vector3 at0 = a.X * cx + a.Y * cy + a.Z * cz, side = a.X * MathF.Cos(s) + a.Z * MathF.Sin(s), on = a.Z * MathF.Cos(s) - a.X * MathF.Sin(s), x = side * MathF.Cos(tip) - a.Y * MathF.Sin(tip), y = a.Y * MathF.Cos(tip) + side * MathF.Sin(tip);

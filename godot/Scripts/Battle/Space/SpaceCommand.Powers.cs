@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// What only some ships can do, and how a ship goes about its attack (70-the-battle-screen, B4): the field that lets nobody leave, the Hold beam, lying quiet, and close in, from afar or from behind.
+// What only some ships can do, and how a ship goes about its attack (70-the-battle-screen, B4): the field that lets nobody leave, the Hold beam, lying quiet, and close in or from afar.
 // The rules decide what comes of it (sheet m7-space-battle §21 to §24); the numbers in the line over the bar are those of their preview.
 public partial class SpaceCommand
 {
@@ -18,17 +18,15 @@ public partial class SpaceCommand
 
     /// <summary>How it attacks now, or will with the next click: what the button shows.</summary>
     Rules.AttackManner MannerOf(int ship) => Chosen1(ship) ?? AttacksNow(ship) ?? (OrderOf(ship) is { Until: >= 0 } covers ? covers.Manner : Rules.AttackManner.Close); Rules.AttackManner? Chosen1(int ship) => _manner.TryGetValue(ship, out var m) && _clock <= m.Till ? m.How : null; Rules.AttackManner? AttacksNow(int ship) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Attack, Manner: not Rules.AttackManner.Hold } o ? o.Manner : null;
-    /// <summary>How a click on that enemy makes it attack. "From behind" is for one attack: chosen once it stayed for the whole battle, and a plain click three enemies later was no plain attack (the Admiral, 28 December, order 223). A second click on whom it attacks already changes nothing.</summary>
+    /// <summary>How a click on that enemy makes it attack. "From afar" is for one attack: chosen once it stayed for the whole battle, and a plain click three enemies later was no plain attack (the Admiral, 28 December, order 223). A second click on whom it attacks already changes nothing.</summary>
     Rules.AttackManner ClickManner(int ship, int on) => Chosen1(ship) ?? (on >= 0 && GoesAt(ship, on) && OrderOf(ship) is { Manner: not Rules.AttackManner.Hold } o ? o.Manner : Rules.AttackManner.Close);
     Can AttackButton(Rules.ShipView[] ships)
     {
-        var m = MannerOf(ships[0].Id); return new("Attack", Key.N, m switch { Rules.AttackManner.KeepAway => SpaceIcons.Afar, Rules.AttackManner.FromBehind => SpaceIcons.Behind, _ => SpaceIcons.Close }, On: m != Rules.AttackManner.Close, Not: ships.All(s => s.Class.Batteries.IsDefaultOrEmpty));
+        var m = MannerOf(ships[0].Id); return new("Attack", Key.N, m switch { Rules.AttackManner.KeepAway => SpaceIcons.Afar, _ => SpaceIcons.Close }, On: m == Rules.AttackManner.KeepAway, Not: ships.All(s => s.Class.Batteries.IsDefaultOrEmpty));
     }
-    /// <summary>What comes after this one. For small ships alone "from behind" comes first: with CIWS they do no harm to a big hull but to the engines, the pointer says so with this key beside it, and the first press gave "from afar" (the Admiral, 27 December, 16:03).</summary>
-    Rules.AttackManner AfterThat(Rules.AttackManner m) => _chosen.All(i => _view.Ship(i) is not { Class.Small: false })
-        ? m switch { Rules.AttackManner.Close => Rules.AttackManner.FromBehind, Rules.AttackManner.FromBehind => Rules.AttackManner.KeepAway, _ => Rules.AttackManner.Close }
-        : m switch { Rules.AttackManner.Close => Rules.AttackManner.KeepAway, Rules.AttackManner.KeepAway => Rules.AttackManner.FromBehind, _ => Rules.AttackManner.Close };
-    /// <summary>Close in, from afar, from behind, and round again: for what the ships attack now, or for the next click when they attack nobody.</summary>
+    /// <summary>What comes after this one. "From behind" is no choice any more (order 220): a big ship that goes round to the stern wins less and stops no more of those who run, and a small one goes for the engines of a big one by itself.</summary>
+    static Rules.AttackManner AfterThat(Rules.AttackManner m) => m == Rules.AttackManner.KeepAway ? Rules.AttackManner.Close : Rules.AttackManner.KeepAway;
+    /// <summary>Close in, from afar, and round again: for what the ships attack now, or for the next click when they attack nobody.</summary>
     void NextManner()
     {
         if (_chosen.Count == 0) { Refuse("Choose a ship first", Pointer); return; } var next = AfterThat(MannerOf(_chosen[0]));
@@ -88,7 +86,7 @@ public partial class SpaceCommand
     {
         switch (name)
         {
-            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => "Attack from afar. It stays at the end of its reach, but backs off at half speed.", Rules.AttackManner.FromBehind => "Attack from behind, for the engines. It is out of reach on the way round to the stern.", _ => "Attack close in. It goes where its guns hit best." } + $" Click: {AfterThat(MannerOf(s.Id)) switch { Rules.AttackManner.KeepAway => "from afar", Rules.AttackManner.FromBehind => "from behind", _ => "close in" }}.";
+            case "Attack": return MannerOf(s.Id) switch { Rules.AttackManner.KeepAway => _chosen.All(i => _view.Ship(i) is { Class.Small: true }) ? "Attack from afar, but only small ships. At a big one it goes for the engines." : "Attack from afar. It stays at the end of its reach, but backs off at half speed.", Rules.AttackManner.FromBehind => "Attack from behind, an order of an older version.", _ => "Attack close in. It goes where its guns hit best." } + $" Click: {AfterThat(MannerOf(s.Id)) switch { Rules.AttackManner.KeepAway => "from afar", _ => "close in" }}.";
             case "Quiet":
                 if (_chosen.All(i => Hushed(_view.Ship(i)))) return (s.StaysQuiet ? "Quiet under fire. It shoots only when you order an attack" : "Quiet. It holds its fire until it is hit or you order an attack") + (s.Showing is { Quiet: true } dark ? $"; seen from {Km(dark.SeenM)} km" : "") + ". Click: Defensive.";
                 return "Quiet. It stops and holds its fire until it is hit or you order an attack" + (_shown?.Ways.FirstOrDefault(w => w.Showing != null)?.Showing is { } will && s.Showing is { } is1 && will.SeenM < is1.SeenM ? $"; seen from {Km(will.SeenM)} km, not {Km(is1.SeenM)}." : ".");
