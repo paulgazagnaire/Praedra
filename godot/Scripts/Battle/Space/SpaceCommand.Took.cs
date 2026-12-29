@@ -66,8 +66,9 @@ public partial class SpaceCommand
     /// </summary>
     string ConvoyLost(Rules.SpaceResult r)
     {
-        if (Watching || r.Winner != 1 - Side || r.Reason != Rules.SpaceEndReason.Task || Duty is not { } duty || DutyIs != Rules.SpaceTaskKind.Escort || duty.Side != Side || _host.Mistake is { } known && duty.Ships.Contains(known.Own)) return null;
-        var (at, ship) = _log.Deaths.Where(d => duty.Ships.Contains(d.Ship)).Select(d => (d.At, d.Ship)).DefaultIfEmpty((0, -1)).Last(); if (ship < 0 || Killed(ship) is not ({ } says, var first)) return null; if (SentOffEarly(_host.Ended.Ships[ship], duty) is { } lit) return $"{says} {lit}"; if (first && !says.StartsWith("Torpedoes")) return says; // it says already that nobody had fired at that one
+        if (Watching || r.Winner != 1 - Side || r.Reason != Rules.SpaceEndReason.Task || Duty is not { } duty || DutyIs != Rules.SpaceTaskKind.Escort || duty.Side != Side) return null;
+        var (at, ship) = _log.Deaths.Where(d => duty.Ships.Contains(d.Ship)).Select(d => (d.At, d.Ship)).DefaultIfEmpty((0, -1)).Last(); if (ship < 0) return null; var how = Killed(ship); if (SentOffEarly(_host.Ended.Ships[ship], duty) is { } lit) return how is { Says: { } by } ? $"{by} {lit}" : lit; // before everything else: it is his one key, and all the rest came of it
+        if (_host.Mistake is { } known && duty.Ships.Contains(known.Own) || how is not ({ } says, var first)) return null; if (first && !says.StartsWith("Torpedoes")) return says; // it says already that nobody had fired at that one
         int foe = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).OrderByDescending(g => g.Sum(t => t.Value)).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault(-1), died = (int)(at / SpaceLog.Tenth), all = _shotsAt.Values.Sum(s => s.Count(t => t < died));
         // "The guns of two Dodgers took 68 of 100": then the shots at both of them count, and it is "them"
         bool several = foe >= 0 && says.Contains($" {_log.Ships[foe].Class}s took "); int its = foe < 0 ? 0 : (several ? _tookAll[(ship, _log.Ships[foe].Class)].By.ToArray() : [foe]).Sum(f => _shotsAt.GetValueOrDefault(f)?.Count(t => t < died) ?? 0);
