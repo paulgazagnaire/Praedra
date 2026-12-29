@@ -24,6 +24,10 @@ internal static partial class SpaceCmd
     {
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("slip_", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var off) { var n = who[5..off].Split('_').Select(long.Parse).ToArray(); return new Slips(side, Lead(who[(off + 1)..], side, seed, data), n[0], n[1], (int)n[2]); }
+        if (who.StartsWith("dark+", StringComparison.Ordinal)) return new DarkMove(side, Lead(who[5..], side, seed, data));
+        if (who.StartsWith("clock+", StringComparison.Ordinal)) return new Clocked(side, Lead(who[6..], side, seed, data));
+        if (who.StartsWith("put_", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var stands) return new Slips(side, Lead(who[(stands + 1)..], side, seed, data), long.MinValue, 0, int.Parse(who[4..stands].Split('_')[2]));
+        if (who.StartsWith("lure_", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var bait) return new Lures(side, Lead(who[(bait + 1)..], side, seed, data), int.Parse(who[5..bait].Split('_')[^1]));
         if (who.StartsWith("lie_", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var told) { var n = who[4..told].Split('_').Select(long.Parse).ToArray(); return new Lies(side, Lead(who[(told + 1)..], side, seed, data)!, (n[0], n[1]), (int)n[2], (n[3], n[4]), (int)n[5], n.Length > 6 ? (int)n[6] : 0); }
         if (who.StartsWith("far+", StringComparison.Ordinal)) return new FarField(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
@@ -183,6 +187,45 @@ internal static partial class SpaceCmd
         static SpaceFleet Bare(SpaceFleet f) => new(f.Ships.Select(s => s with { Squadrons = ImmutableArray<string>.Empty }).ToImmutableArray());
     }
 
+    /// <summary>"dark+who": the ships of the task fly to the nearest edge with a plain move in the first second and get the order to leave when their drives are ready: nothing gives them away until then. rule: m7-space-battle §31.7</summary>
+    private sealed class DarkMove(int side, ISpaceCommander? ships) : ISpaceCommander
+    {
+        private readonly HashSet<int> _sent = new();
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
+            var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => dear.All(s => s.Id != o.Ship)).ToList();
+            foreach (var s in dear)
+            {
+                if (v.Tick >= v.Scene.Task!.Ready) { if (s.Order?.Kind != SpaceOrderKind.Retreat) orders.Add(SpaceOrder.Retreat(s.Id)); }
+                else if (_sent.Add(s.Id)) { long edge = v.Scene.RadiusMm - 200_000, x = s.Motion.Xmm, y = s.Motion.Ymm, far = Math.Max(1, SpaceMath.Length(x, y)); orders.Add(SpaceOrder.Move(s.Id, (x * edge / far, y * edge / far))); }
+            }
+            return orders;
+        }
+    }
+
+    /// <summary>"clock+who": he does what the line under the clock says, R as soon as waiting costs time (SpaceCommand.Ward.cs, BringsHome): the honest player. rule: m7-space-battle §31.7</summary>
+    private sealed class Clocked(int side, ISpaceCommander? ships) : ISpaceCommander
+    {
+        private int _since = -1;
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
+            if (v.Tick % 10 == 0) { bool costs = dear.Any(s => WayOut.Takes(v, s.Id) is >= 0 and var takes && v.Tick / 10f + takes >= (v.Scene.Task!.Ready + v.Data.Params.JumpTicks) / 10f + 1); _since = !costs ? -1 : _since < 0 ? v.Tick : _since; }
+            bool now = dear.Any(s => s.Order?.Kind == SpaceOrderKind.Retreat) || _since >= 0 && v.Tick - _since >= 50;
+            var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => !now || dear.All(s => s.Id != o.Ship)).ToList();
+            if (now) foreach (var s in dear) if (s.Order?.Kind != SpaceOrderKind.Retreat) { orders.Add(SpaceOrder.Retreat(s.Id)); }
+            return orders;
+        }
+    }
+
+    /// <summary>With WATCH=1: every 30 s where everybody is, for a look at one battle.</summary>
+    private static readonly bool Watching = Environment.GetEnvironmentVariable("WATCH") == "1";
+    private static void Traced(SpaceView v, int side, List<ShipView> dear)
+    {
+        if (Watching && v.Tick % 300 == 1) Console.Error.WriteLine($"at {v.Tick / 10} s bond {string.Join(" ", dear.Select(s => $"{s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} mine {string.Join(" ", v.Ships.Where(s => s.Side == side && !dear.Contains(s)).Select(s => $"{s.Class.Name[..3]} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} foes {string.Join(" ", v.Ships.Where(s => s.Side != side).Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} marks {string.Join(" ", v.Marks.Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))}");
+    }
+
     /// <summary>A head that sends the ships of the task into the Deep after so many seconds: "away210+hard".</summary>
     private sealed class Escorting(int side, ISpaceCommander? ships, int after) : ISpaceCommander
     {
@@ -191,6 +234,7 @@ internal static partial class SpaceCmd
             var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
             var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => v.Tick < after * 10 || dear.All(s => s.Id != o.Ship)).ToList();
             if (v.Tick >= after * 10) foreach (var s in dear) if (s.Order?.Kind != SpaceOrderKind.Retreat) orders.Add(SpaceOrder.Retreat(s.Id));
+            Traced(v, side, dear);
             return orders;
         }
     }
@@ -259,18 +303,44 @@ internal static partial class SpaceCmd
         }
     }
 
+    /// <summary>"put_X_Y_T+who": before the clock starts he puts the ships of the task down at that place (metres), as a player who was there first may. rule: m7-space-battle §26</summary>
+    private static SpaceScene Placed(string who, SpaceScene scene, int side, SpaceData data)
+    {
+        bool lure = who.StartsWith("lure_", StringComparison.Ordinal);
+        if (!lure && !who.StartsWith("put_", StringComparison.Ordinal) || scene.Task is not { } task || task.Side != side) return scene;
+        var n = who[(lure ? 5 : 4)..who.IndexOf('+')].Split('_').Select(long.Parse).ToArray(); if (n.Length < 3) return scene;
+        foreach (int i in task.Ships.Skip(lure ? 1 : 0)) scene = scene.NearestPlace(i, n[0] * 1000, n[1] * 1000, data) is var (x, y) ? scene.Put(i, x, y, scene.Ships[i].Heading, data) : throw new ArgumentException($"No room at {n[0]}, {n[1]}: {scene.WhyNot(i, n[0] * 1000, n[1] * 1000, data).Why}.");
+        return scene;
+    }
+
+    /// <summary>One of the ships of the task leaves at once and is hunted, the others lie still and leave after so many seconds: "lure_250+taptwice"; "lure_X_Y_250+who" puts these others down at that place first (metres). One of them away is enough. rule: m7-space-battle §26, §31.7</summary>
+    private sealed class Lures(int side, ISpaceCommander? ships, int after) : ISpaceCommander
+    {
+        private bool _sent, _goes;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var all = v.Scene.Task is { } t && t.Side == side ? t.Ships : ImmutableArray<int>.Empty; var dear = v.Ships.Where(s => s.Side == side && all.Contains(s.Id)).ToList();
+            var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => !all.Contains(o.Ship) && !(all.Contains(o.Target) && o.Kind == SpaceOrderKind.Escort)).ToList();
+            if (!_sent) { _sent = true; if (all.Length > 0) orders.Add(SpaceOrder.Retreat(all[0])); }
+            if (!_goes && v.Tick >= after * 10) { _goes = true; foreach (var s in dear.Where(s => s.Id != all[0])) orders.Add(SpaceOrder.Retreat(s.Id)); }
+            Traced(v, side, dear);
+            return orders;
+        }
+    }
+
     /// <summary>The lie: the ships of the task set out at once for a place of their own (metres), away from everybody else, and leave from there after so many seconds; the others are led as ever. rule: m7-space-battle §31.2</summary>
     private sealed class Slips(int side, ISpaceCommander? ships, long x, long y, int after) : ISpaceCommander
     {
-        private static readonly bool Watch = Environment.GetEnvironmentVariable("WATCH") == "1"; private bool _sent, _goes;
+        private bool _sent, _goes;
 
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var dear = v.Ships.Where(s => s.Side == side && v.Scene.Task is { } t && t.Side == side && t.Ships.Contains(s.Id)).ToList();
             var orders = (ships?.Think(v) ?? Array.Empty<SpaceOrder>()).Where(o => dear.All(s => s.Id != o.Ship && (o.Target != s.Id || o.Kind != SpaceOrderKind.Escort))).ToList();
             if (!_sent) Console.Error.WriteLine($"start t{v.Tick} " + string.Join(" ", v.Ships.Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}")));
-            if (!_sent) { _sent = true; foreach (var s in dear) orders.Add(SpaceOrder.Move(s.Id, (x * 1000, y * 1000))); }
-            if (Watch && v.Tick % 300 == 1 && v.Tick < 1600) Console.Error.WriteLine($"at {v.Tick / 10} s bond {string.Join(" ", dear.Select(s => $"{s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} mine {string.Join(" ", v.Ships.Where(s => s.Side == side && !dear.Contains(s)).Select(s => $"{s.Class.Name[..3]} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} foes {string.Join(" ", v.Ships.Where(s => s.Side != side).Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))} marks {string.Join(" ", v.Marks.Select(s => $"{s.Class.Name} {s.Motion.Xmm / 1000};{s.Motion.Ymm / 1000}"))}");
+            if (!_sent) { _sent = true; if (x != long.MinValue) foreach (var s in dear) orders.Add(SpaceOrder.Move(s.Id, (x * 1000, y * 1000))); }
+            Traced(v, side, dear);
             if (!_goes && v.Tick >= after * 10) { _goes = true; foreach (var s in dear) orders.Add(SpaceOrder.Retreat(s.Id)); }
             return orders;
         }
@@ -656,7 +726,7 @@ internal static partial class SpaceCmd
         Inside i => Clicks(i.Then),
         Scouts s => Clicks(s.Then),
         Relieves r => Clicks(r.Then),
-        _ => player is OnceHead or ClickHead or Again,
+        _ => player is OnceHead or ClickHead or Again or Escorting or Slips or Lies or Herds,
     };
 
     /// <summary>
@@ -1030,7 +1100,7 @@ internal static partial class SpaceCmd
         {
             int i = range.Item1 % all.Length, k = range.Item1 / all.Length;
             var f = fights[i / players.Length].On(grade); ulong n = seed + (ulong)k;
-            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = f.Scene(design, data, n);
+            ISpaceCommander? player = Lead(players[i % players.Length], f.Side, n, data), foe = Lead(enemy, 1 - f.Side, n + 1_000_003, data); var scene = Placed(players[i % players.Length], f.Scene(design, data, n), f.Side, data);
             if (foe != null) foe = SpaceFight.GoesHome(scene, 1 - f.Side, n + 1_000_003, foe);
             if (f.Fleets.IsEmpty) foe = SpaceFight.Enemy(scene, 1 - f.Side, AdmiralGrade.Normal, n + 1_000_003); // a scene has an enemy of its own
             all[i][k] = BoutOf(scene with { Person = Clicks(player) ? f.Side : -1 }, data, n, f.Side == 0 ? player : foe, f.Side == 0 ? foe : player, null, $"{f.Id},{players[i % players.Length]}");
