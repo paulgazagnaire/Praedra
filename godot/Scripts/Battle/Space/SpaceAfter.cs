@@ -26,6 +26,8 @@ public sealed partial class SpaceAfter : Control
     public bool Known { get; private set; } public bool NoFight { get; private set; } public const string FightOn = "Fight on", GetAway = "Try to get away", Ends = "See how it ends"; public bool Comes => Go is FightOn or GetAway or Ends; public void Knows(string lost) { Known = true; if (lost != "") { NoFight = true; Foretells = false; Runs = lost; Go = Ends; if (_keys.FindIndex(k => k.Name == "pursue") is >= 0 and var i) _keys[i] = _keys[i] with { Text = Ends }; } }
     /// <summary>Somebody ran, and why nobody goes after him: "Two ran. Your Mandate could hurt them, but its engines are dead." The button is there and grey. Empty: there is nothing to explain.</summary>
     public string Stays = "";
+    /// <summary>He has lost a named fight and nobody is to be chased: what helps in this one, the same line as on the page that he waited at, where he decides whether to try it again (the critic of the two convoys, 29 December: "whoever loses has no way to read it again, and that is the moment he wants it").</summary>
+    public string Helps = "";
     /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
     public (string Name, string Line)? Victor;
     /// <summary>What was pressed: "pursue", "again", "another", "keep", "new", "watch", "leave".</summary>
@@ -43,7 +45,7 @@ public sealed partial class SpaceAfter : Control
     /// <summary>The upper edge of the card, also before it can be seen.</summary>
     public float Top => GetViewportRect().Size.Y - High;
     /// <summary>For the checks: everything that is written on it, and where its buttons are.</summary>
-    public string Says => string.Join(" | ", new[] { Title, Why, More, Victor is var (name, line) ? $"{name}: {line}" : "" }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Follow).Append(Stays).Append(KeptAs).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
+    public string Says => string.Join(" | ", new[] { Title, Why, More, Victor is var (name, line) ? $"{name}: {line}" : "" }.Concat(Account.Ships.Select(d => $"{d.Class}: {d.State}, {d.Says()}")).Append(Runs).Append(Follow).Append(Helps).Append(Stays).Append(KeptAs).Where(t => t != "")); public string[] Buttons => _keys.Select(k => k.Text).ToArray();
     public Vector2? At(string name) => _all.Named(name)?.Box.GetCenter() is { } p ? GetGlobalTransform() * p : null;
 
     public override void _Ready()
@@ -73,7 +75,7 @@ public sealed partial class SpaceAfter : Control
         int most = Math.Max(3, Account.Ships.GroupBy(d => d.Side).Max(g => g.Count())); bool told = Account.Best != null; float who = Victor == null ? 0 : Winning, slot = Math.Min(Slot, (size.X - 80 - who - (told ? Deciding + 40 : 0) - 110) / most), wide = who + (told ? Deciding + 40 : 0) + 110 + slot * most, x = MathF.Round(mid - wide / 2); if (Victor is var (name, line)) { Winner(p, x, y + 96, name, line); x += who; } SkullsDrawn.Clear(); if (told) { Decider(p, x, y + 96); x += Deciding; p.Fill(x, y + 100, 1, 150, Line1); x += 40; }
         NamesDrawn.Clear(); PicturesDrawn.Clear(); Row(p, 1 - Side, x, y + 92, slot * most); Row(p, Side, x, y + 172, slot * most);
         // what to do now
-        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Foretells || Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays, Runs != "" && Urges ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
+        float at = 0, all = _keys.Sum(k => WideOf(k)) + 12 * (_keys.Count - 1), left = MathF.Round(mid - all / 2), top = size.Y - 24 - Key; p.Words(mid, top - (Foretells || Follow != "" ? 48 : 28), Runs != "" ? Runs : Stays != "" ? Stays : Helps, Runs != "" && Urges ? Amber : Bright, middle: true); if (Follow != "") p.Words(mid, top - 28, Follow, Bright, middle: true);
         foreach (var k in _keys) { Button(p, k, new Rect2(left + at, top, WideOf(k), Key)); if (k.Name == "keep" && KeptAs != "") p.Words(Math.Max(left + at + WideOf(k) / 2, 0), top + Key + 2, KeptAs, Look.Muted, middle: true); at += WideOf(k) + 12; }
     }
     /// <summary>Under the button, where it went.</summary>
