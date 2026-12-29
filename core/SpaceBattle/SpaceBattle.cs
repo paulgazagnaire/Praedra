@@ -1466,7 +1466,7 @@ public sealed partial class SpaceBattle
         var f = _ships[o.Target];
         int best = -1;
         long least = long.MaxValue, now = long.MaxValue;
-        bool guards = Nth(s, o) == 0 && _ships.Any(x => Hounded(s, x, f) && Remembered(s.Side, x)); // the first of the escorts looks to the small enemies only
+        bool guards = s.Armed && Nth(s, o) == 0 && _ships.Any(x => Hounded(s, x, f) && Remembered(s.Side, x)); // the first of the escorts that can shoot looks to the small enemies only
         foreach (var x in _ships)
         {
             if (x.Side == s.Side || !Remembered(s.Side, x) || guards && !Hounded(s, x, f)) continue;
@@ -1535,19 +1535,20 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// Where an escort flies. With an enemy in sight beside its friend, on the side that was ordered; when that enemy is after the friend's engines, at its stern.
-    /// With none it scouts ahead of the friend's bow, but no further than its CIWS covers a friend that has too little of its own. Several spread out to both sides, by id. rule: m7-space-battle §8 (Escort), §14.16
+    /// With none it scouts ahead of the friend's bow, but no further than its CIWS covers a friend that has too little of its own. Several spread out to both sides, by id. One without a gun does neither: it keeps its side, counted from the
+    /// friend's bow then. rule: m7-space-battle §8 (Escort), §14.16, §19.6 (order 230)
     /// </summary>
     private Post PostOf(SpaceShip s, SpaceOrder order)
     {
         int nth = Nth(s, order);
-        if (s.Threat >= 0 && nth == 0 && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
+        if (s.Threat >= 0 && nth == 0 && s.Armed && Hounded(s, _ships[s.Threat], _ships[order.Target])) return Hounder.Guard(s.Class, s.EngineHits, _ships[order.Target].Class, Data.Params);
         bool covers = s.Class.CiwsReachMm > 0 && Lacks(_ships[order.Target]);
-        if (s.Threat >= 0) return new Post(order.Bearing, Math.Max((covers ? Data.Params.EscortCoverM : Data.Params.EscortM) * 1000L, Data.Params.ClearMm(s.Class, _ships[order.Target].Class) + Hounder.GuardSpareMm));
+        if (s.Threat >= 0 || !s.Armed) return new Post(order.Bearing, Math.Max((covers ? Data.Params.EscortCoverM : Data.Params.EscortM) * 1000L, Data.Params.ClearMm(s.Class, _ships[order.Target].Class) + Hounder.GuardSpareMm));
         return new Post((nth % 2 == 1 ? 1 : -1) * ((nth + 1) / 2) * Data.Params.EscortSpreadDegrees * SpaceMath.Degree, (covers ? Data.Params.EscortCoverM : Data.Params.EscortAheadM) * 1000L);
     }
 
-    /// <summary>How many escorts of the same friend come before it, by id: the first one guards the stern.</summary>
-    private int Nth(SpaceShip s, SpaceOrder order) => _ships.Count(f => f.Id < s.Id && !f.Gone && f.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == order.Target);
+    /// <summary>How many escorts of the same friend that can shoot come before it, by id: the first one guards the stern.</summary>
+    private int Nth(SpaceShip s, SpaceOrder order) => _ships.Count(f => f.Id < s.Id && !f.Gone && f.Armed && f.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == order.Target);
 
     /// <summary>This enemy goes for the engines of the friend, and they still run. rule: m7-space-battle §8 (Escort)</summary>
     private static bool Hounded(SpaceShip s, SpaceShip enemy, SpaceShip friend) => enemy.Side != s.Side && !friend.EnginesOut && AttackFlights.Hounds(enemy.Class, friend.Class);

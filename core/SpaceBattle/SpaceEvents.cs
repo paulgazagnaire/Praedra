@@ -30,7 +30,7 @@ public sealed record OrderTaken(int Tick, SpaceOrder Order, bool CannotHurt) : S
     public bool Cause { get; init; }
 }
 public sealed record OrderRefused(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
-/// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again), "left" (it has left the field), and of a retreat "engines" and "jump" (broken). rule: m7-space-battle §8, §10.5</summary>
+/// <summary>An order that ended by itself: "gone" (the target or the friend is no more), "lost" (the target was not found again), "left" (it has left the field), of a retreat "engines" and "jump" (broken), and of an attack "guns" (none is left). rule: m7-space-battle §8, §10.5</summary>
 public sealed record OrderEnded(int Tick, SpaceOrder Order, string Why) : SpaceEvent(Tick);
 public sealed record PlanMade(int Tick, int Ship, PlanReason Why, Plan Plan) : SpaceEvent(Tick);
 /// <summary>The ship has an order and no room to move at all: For is the ship in its way, -1 = a rock or the edge. -2: it waits out of reach until its target's shield has fallen. rule: m7-space-battle §7.9, §19.6</summary>

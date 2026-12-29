@@ -100,6 +100,8 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     /// <summary>From how far off the enemy sees an own ship now; null for an enemy. rule: m7-space-battle §24.5</summary>
     public Showing? Showing { get; init; }
     public ImmutableArray<GunView> Guns { get; init; } = ImmutableArray<GunView>.Empty;
+    /// <summary>One of its guns still fires; false for every enemy, whose guns nobody sees. rule: m7-space-battle §8</summary>
+    public bool Armed => Guns.Any(g => g.ShellsLeft > 0);
     public Fighting Fighting => new(Class, Hull, Shield, Systems[(int)SpaceSystem.Weapons]);
 }
 
