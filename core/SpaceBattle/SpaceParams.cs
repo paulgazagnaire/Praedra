@@ -185,6 +185,8 @@ public sealed record SpaceParams
     public bool Fog { get; init; } = true;
     /// <summary>A ship in gas sees this share of its range. Paul, brief (audit 10). rule: m7-space-battle §13.1</summary>
     public int GasSightPercent { get; init; } = 25;
+    /// <summary>An attack flies round a cloud only when that way is no longer than so many percent of the way through it; 0 = however long it is. Admiral (order 234). rule: m7-space-battle §10.9</summary>
+    public int RoundGasPercent { get; init; } = 110;
     /// <summary>A ship that fires, and one that is held back by a ship it does not see, is shown for this long after. Brief (audit 10); fire from anywhere: Admiral (42, ruling 3). rule: m7-space-battle §13.5, §6.5</summary>
     public int RevealTicks { get; init; } = 100;
 

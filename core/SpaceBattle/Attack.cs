@@ -362,7 +362,7 @@ internal sealed class AttackFlights
                 long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
                 if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !_scene.Open(x, y, q.Class.OverStoneMm, tx, ty, s.Target!.Class.OverStoneMm)) continue;
                 if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
-                if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
+                if (s.RoundGas && (s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R) || s.Clouds is { } clouds && clouds.Exists(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R))) continue;
                 spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), n * PointsRound + k, x, y));
             }
         }

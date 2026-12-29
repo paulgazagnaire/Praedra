@@ -12,6 +12,8 @@ public class SpaceGasTests
 {
     private const long M = 1000;
     private static readonly SpaceData Quiet = With(p => p with { Guns = false });
+    private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
+    private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
     private static SpaceScene Cloud(long xM, long yM, long rM) => Open with { Gas = ImmutableArray.Create(new SpaceShape(0, "", ImmutableArray.Create(new Circle(xM * M, yM * M, rM * M)))) };
 
     // m7-space-battle T99: a cloud lies between a ship and its target, and a friend off to the side sees the target: the attack goes round the cloud, a Move to the same place goes through it
@@ -81,5 +83,50 @@ public class SpaceGasTests
             }
         });
         Assert.True(blind.IsEmpty, string.Join("; ", blind));
+    }
+
+    /// <summary>Clouds of this half size side by side from one edge of the field to the other.</summary>
+    private static SpaceScene Bank(long yM, long rM) => Open with { Gas = ImmutableArray.Create(new SpaceShape(0, "", Enumerable.Range(-6, 13).Select(k => new Circle(k * rM * M, yM * M, rM * M)).ToImmutableArray())) };
+
+    // m7-space-battle T829: a bank of gas lies across the whole field between a ship and its target, which a friend sees: the attack goes straight through it, as a Move does, and it is on the other side as soon. Then it comes
+    // out: while it has the target in reach it never lies in the gas. With RoundGasPercent 0 it goes round, however far that is
+    [Theory]
+    [InlineData("Mandate", "Rake")]
+    [InlineData("Rake", "Mandate")]
+    [InlineData("Wasp", "Mandate")]
+    public void AnAttackGoesThroughAWideBankAndComesOut(string ship, string target)
+    {
+        (int Through, int Gas, int Late) Fly(bool attacks, int percent)
+        {
+            var b = Fight(With(p => p with { Guns = false, RoundGasPercent = percent }), 1, Bank(-1500, 900), At(ship, 0, -5500, 0), At(ship == "Mandate" ? "Writ" : "Wasp", 3200, 1500, 0), At(target, 0, 3500, 180));
+            int me = b.Ships.Single(s => s.Motion.Ymm == -5500 * M).Id, it = b.Ships.Single(s => s.Class.Name == target).Id, through = -1, gas = 0, late = 0; b.Step();
+            b.Submit(attacks ? SpaceOrder.Attack(me, it) : SpaceOrder.Move(me, (0, 1500 * M)));
+            for (int t = 0; t < 1800; t++)
+            {
+                b.Step(); var s = b.Ships[me]; if (s.InGas) gas++; if (through < 0 && s.Motion.Ymm > 0) through = b.Tick;
+                if (s.InGas && s.Motion.Speed * 4 < s.Class.TopSpeed) late++; // it lies in there, or creeps
+            }
+            return (through < 0 ? int.MaxValue : through, gas, late);
+        }
+        var (attack, move, before) = (Fly(true, Quiet.Params.RoundGasPercent), Fly(false, Quiet.Params.RoundGasPercent), Fly(true, 0));
+        Assert.True(attack.Gas > 0 && attack.Through * 100L <= move.Through * 115L, $"through after {attack.Through} ticks, a Move {move.Through}");
+        Assert.True(attack.Late <= 10, $"{attack.Late} ticks slow in the gas"); Assert.True(before.Gas == 0 || before.Through > attack.Through, $"round it: {before}");
+    }
+
+    // m7-space-battle T830: The Dust Ring, where three banks lie across the field. A big ship that is told to hunt an enemy it knows and does not see has flown half the way as soon as one that is told to fly there: it took twice as long
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(301)]
+    public void AHuntInTheDustTakesNoLongerThanAMove(ulong seed)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == "out-of-the-dust"); var scene = fight.Scene(Design, Real, seed) with { Person = fight.Side }; int prey = scene.Task!.Ships.Min();
+        int Half(int ship, bool hunts)
+        {
+            var b = SB.Create(scene, Real, seed, false, true); b.Step(); var to = b.View(fight.Side).Marks.Single(m => m.Id == prey).Motion; var s = b.Ships[ship]; long whole = Away(s.Motion, to);
+            if (hunts) foreach (var o in SB.HuntTogether(b.View(fight.Side), [ship], prey, _ => AttackManner.Close)) b.Submit(o); else b.Submit(SpaceOrder.Move(ship, (to.Xmm, to.Ymm)));
+            while (b.Tick < 2000 && Away(s.Motion, to) * 2 > whole) b.Step(); return b.Tick;
+        }
+        foreach (int rake in scene.Ships.Select((s, i) => (s, i)).Where(x => x.s.Class == "Rake").Select(x => x.i)) Assert.InRange(Half(rake, true), 1, Half(rake, false) * 115 / 100);
     }
 }

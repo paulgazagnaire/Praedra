@@ -327,6 +327,8 @@ internal sealed class Search
     public required List<Circle> Rooms { get; set; }
     /// <summary>An attack: the clouds in which neither the ship nor its target is count among the rooms. rule: m7-space-battle §10.9</summary>
     public bool RoundGas { get; set; }
+    /// <summary>The clouds that an attack keeps out of, also those that it flies through because the way round is too long: nobody lies in one to fire. rule: m7-space-battle §10.9</summary>
+    public List<Circle>? Clouds { get; set; }
     /// <summary>The trials still to fly; each step flies one at most.</summary>
     public IEnumerator<bool> Work { get; set; } = null!;
     public PlanReason Why { get; init; }
