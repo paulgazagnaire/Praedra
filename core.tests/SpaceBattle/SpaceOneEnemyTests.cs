@@ -31,12 +31,17 @@ public class SpaceOneEnemyTests(ITestOutputHelper output)
     public void TheyGoOnToOneEnemy(int person, int apart, int first, int second)
         => Assert.Equal((first, second), GoOn(person, apart, null, At("Hauler", -4500, 4500, 90), At("Hauler", 4000, 4500, 90)));
 
+    // m7-space-battle T754: whom they take together. Of those that both have in reach the one that hurts most, although another one is nearer; one that both can reach before one that hurts more and only one of them reaches; and each its
+    // own when no enemy is in reach of both and each has one at hand: nobody turns his back on an enemy beside him to fly across the field
     [Theory]
-    [InlineData("Hauler", -3500, -2000, "Homeward", 4500, -2000)]
-    [InlineData("Hauler", -5500, -2000, "Homeward", 5500, -2000)]
-    [InlineData("Hauler", 0, -1000, "Homeward", 0, 3000)]
-    public void Look(string a, int ax, int ay, string c, int cx, int cy)
-    {
-        foreach (int p in new[] { 0, -1 }) output.WriteLine($"LOOK person {p}: {GoOn(p, 0, null, At(a, ax, ay, 90), At(c, cx, cy, 90))}");
-    }
+    [InlineData("Hauler", 0, -3000, "Homeward", 0, -1800, 4, 4)]
+    [InlineData("Hauler", 0, -2500, "Homeward", 4800, -2600, 3, 3)]
+    [InlineData("Hauler", -3500, -2000, "Homeward", 4500, -2000, 3, 4)]
+    public void TheyTakeTheOneThatHurtsMostOfThoseInReach(string a, int ax, int ay, string c, int cx, int cy, int first, int second)
+        => Assert.Equal((first, second), GoOn(0, 0, null, At(a, ax, ay, 90), At(c, cx, cy, 90)));
+
+    // m7-space-battle T755: in a battle about certain ships it is one of those, the same one for both, although a warship that hurts more is at hand; without the task it is the warship
+    [Theory, InlineData(true, 4), InlineData(false, 5)]
+    public void TheyGoOnToOneOfThoseTheyCameFor(bool task, int next)
+        => Assert.Equal((next, next), GoOn(0, 0, task ? new SpaceTask(SpaceTaskKind.Raid, 1, ImmutableArray.Create(3, 4), 100_000_000, 50) : null, At("Hauler", -4500, 3000, 90), At("Hauler", 4000, 3000, 90), At("Homeward", 0, -1800, 90)));
 }

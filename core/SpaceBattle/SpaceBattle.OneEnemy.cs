@@ -30,12 +30,12 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// The enemy for this ship and for those that were sent with it: the one that they are at already, else the one they choose together. Null when it is alone, or when that one is too far off for it while
-    /// another one is at hand: then it chooses for itself. rule: m7-space-battle §9 (order 226)
+    /// another one is at hand: then it chooses for itself. For what they came for no way is too far. rule: m7-space-battle §9 (order 226)
     /// </summary>
     private SpaceShip? OneForAll(SpaceShip s)
     {
         var with = SentWith(s);
-        return with.Count > 1 && (AtBy(s, with).FirstOrDefault() ?? ChooseTogether(with)) is { } one && (InReach(s, one, SoonTicks) || Worst(s) == null) ? one : null;
+        return with.Count > 1 && (AtBy(s, with).FirstOrDefault() ?? ChooseTogether(with)) is { } one && (CameFor(s, one) || InReach(s, one, SoonTicks) || Worst(s) == null) ? one : null;
     }
 
     /// <summary>Of the enemies that every one of them can hurt: what they came for; else the one that most of them have in reach or could have there in twenty seconds, of those the one whose guns do the most to
