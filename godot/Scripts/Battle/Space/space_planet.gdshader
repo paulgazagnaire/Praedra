@@ -43,9 +43,14 @@ uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day),
 uniform vec3 shone; uniform vec3 shone_from; // light a wide bright thing beside it throws onto its night side (SpacePlanet.Shone), and from where
 #endif
 #ifdef HOME
-uniform vec3 glint = vec3(0.165, 0.185, 0.190); uniform vec3 glint_rim = vec3(0.34, 0.31, 0.21);
 uniform float torn = 0.0; // how far its clouds are opened: the thin ones go, the thick ones stay
-uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
+uniform float drowned = 0.0; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
+#endif
+#if defined(HOME) || defined(SEA)
+uniform sampler2D wisps : repeat_enable, filter_linear_mipmap;
+#endif
+#ifdef SEA
+uniform vec3 glint = vec3(0.165, 0.185, 0.190); uniform vec3 glint_rim = vec3(0.34, 0.31, 0.21); // the sun on the water, in the middle and where it breaks up
 #endif
 #ifdef STRUCK // something huge has fallen on it (SpacePlanet.Struck): a dark bruise, its clouds swept out into rings that stand still
 uniform vec3 struck_at = vec3(0.0, 1.0, 0.0); uniform float struck_wide = 0.6; // straight up from the middle of the bruise; radians to its outermost ring
@@ -150,7 +155,7 @@ void fragment() {
 #endif
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright * quiet;
-	#ifdef SEA // the water's share of this spot; what it lays on the land's side of the shore is the white of the surf
+#ifdef SEA // the water's share of this spot; what it lays on the land's side of the shore is the white of the surf
 	float water = smoothstep(0.78, 0.97, g.a); g.a = mix(min(g.a / 0.75, 1.0), 0.5, smoothstep(0.76, 0.85, g.a));
 #endif
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
@@ -188,7 +193,10 @@ void fragment() {
 		float wave = q.x * 520.0 + 2.2 * sin(q.y * 23.0 + 1.0) + 1.5 * sin(q.y * 61.0 - q.x * 37.0) + 1.4 * sin(q.x * 83.0 + q.y * 19.0); // long crests
 		float core = exp(-5.0 * far), wide = exp(-1.7 * far), crest = pow(0.5 + 0.5 * sin(wave), 3.0) * (0.45 + 0.55 * sin(q.x * 71.0 - q.y * 57.0)) * smoothstep(3.2, 1.6, fine); // a small smooth core; round it only the crests catch the sun, and all the water about shines, reefs and all, while the land stays dark
 		vec3 shine = (1.6 * c + vec3(0.016, 0.034, 0.038)) * exp(-0.22 * far) + glint * core + mix(glint_rim, glint, smoothstep(0.35, 0.80, wide)) * wide * (0.42 * crest) + vec3(0.050, 0.078, 0.082) * wide;
-		c += shine * smoothstep(0.50, 0.90, water) * smoothstep(-0.02, 0.10, nl) * quiet * (1.0 - 0.9 * cl.r);
+#if defined(CLOUDS) || defined(HOME)
+		shine *= 1.0 - 0.9 * cl.r; // not through a cloud
+#endif
+		c += shine * smoothstep(0.50, 0.90, water) * smoothstep(-0.02, 0.10, nl) * quiet;
 	}
 #endif
 #if defined(CLOUDS) || defined(HOME)
