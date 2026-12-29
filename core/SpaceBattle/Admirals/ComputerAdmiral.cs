@@ -72,7 +72,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         if (v.Helpless == _side || _enough || _p.View != null && Done())
         {
             // nothing it has left can hurt anybody, or it has not for minutes and is the weaker one: all of them leave together. rule: m7-space-battle §15.3, §30.6
-            if (!_left) { _p.Look(v); foreach (var s in _p.Own.Concat(_p.Spent)) Away(s); }
+            if (!_left) { _p.Look(v); foreach (var s in _p.Own.Concat(_p.Spent)) if (s.Order?.Kind != SpaceOrderKind.Retreat) Away(s); } // who is on its way already is not turned round
             _left = true;
             return _orders.ToArray();
         }
@@ -202,7 +202,8 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     {
         if (_stage != Stage.Fight || Cause != null || _p.Foes.Count == 0 || _foughtAt < 0 || _p.Tick < Math.Min(_foughtAt + LongTicks - DanceTicks, _p.View.Data.Params.TickCap - HomeTicks - DanceTicks)) return false;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull)), since = _p.Tick - _longAt;
-        long cap = _p.View.Data.Params.TickCap; bool last = _longAt >= 0 && since >= PaceTicks && cap - Home() is var latest && _longAt < latest && _p.Tick > latest - (since > DanceTicks ? PaceTicks : 1); // the last look from which it still gets home: at that moment, or this one when no other would fit in between
+        long cap = _p.View.Data.Params.TickCap; bool last = _p.Tick >= cap - HomeTicks && _longAt >= 0 && _longAt < cap - HomeTicks && since >= PaceTicks; // the last look from which it still gets home
+        SlowOnesFirst(foes, since);
         if (_longAt >= 0 && since <= DanceTicks && !last) return false;
         bool Ends(long was, long now) => now * since <= (was - now) * (last ? 1 : Faster) * (cap - _p.Tick);
         bool ends = _longAt < 0 || Ends(_longOwn, own) || Ends(_longFoes, foes);
@@ -210,9 +211,19 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         return !ends;
     }
 
-    /// <summary>So long before the time is over it has to set out: as long as the slowest of its ships needs to the edge and through its count there, and three tenths more, for a ship with broken engines is slow to get under way; <see cref="HomeTicks"/> at least. A Decree with three hits on its
-    /// engines needs five to six minutes. One that would need longer than <see cref="SlowestTicks"/> is as good as adrift and hurries nobody. rule: m7-space-battle §30.6 (No end in sight)</summary>
-    private long Home() => Math.Max(HomeTicks, _p.Own.Select(s => WayOut.Takes(_p.View, s.Id) * 13L).Where(t => t <= SlowestTicks).DefaultIfEmpty(0).Max());
+    /// <summary>One with broken engines needs longer than <see cref="HomeTicks"/>, a Decree with three hits on them five to six minutes. When at the pace as it is they are not gone in time, it sets out by itself, as long before the time is over as it needs to the edge and through its
+    /// count there and three tenths more, and the nearest friend covers it; the others fight on until their own last look. One that would need longer than <see cref="SlowestTicks"/> goes at once from there on. rule: m7-space-battle §30.6 (No end in sight)</summary>
+    private void SlowOnesFirst(long foes, long since)
+    {
+        long left = _p.View.Data.Params.TickCap - _p.Tick;
+        if (_longAt < 0 || since < PaceTicks || left > SlowestTicks || foes * since <= (_longFoes - foes) * left) return;
+        foreach (var s in _p.Own.ToList())
+        {
+            if (s.Systems[(int)SpaceSystem.Engines] == 0 || s.Order?.Kind == SpaceOrderKind.Retreat || s.CannotLeave != null || Bound(s)) continue;
+            long needs = WayOut.Takes(_p.View, s.Id) * 13L;
+            if (needs > HomeTicks && left <= needs) { Away(s); Cover(s); }
+        }
+    }
 
     private const int LongTicks = 6000;           // a battle in the middle is over after eight minutes. DEFAULT
     private const int HomeTicks = 2400;           // whoever sets out later is still on its way when the time is over, also with whole engines. DEFAULT
