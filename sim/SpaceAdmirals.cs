@@ -28,7 +28,9 @@ internal static partial class SpaceCmd
         if (who.StartsWith("far+", StringComparison.Ordinal)) return new FarField(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
+        if (who.StartsWith("bigat", StringComparison.Ordinal) || who.StartsWith("allat", StringComparison.Ordinal)) { var beside = who[5..].Split('/').Select(long.Parse).ToArray(); return new AllThere(side, big: who[0] == 'b', dx: beside[0] * 1000, dy: beside[1] * 1000); } // bigat0/-1500: each big ship by a click of its own so many metres beside the middle; allat: one click there for everybody
         if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
+        if (who.StartsWith("ring", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var ring) return new Rings(side, Lead(who[(ring + 1)..], side, seed, data), ring == 4 ? 45 : int.Parse(who[4..ring]));
         if (who.StartsWith("relief", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var rest) return new Relieves(side, Lead(who[(rest + 1)..], side, seed, data)!, rest == 6 ? 0 : int.Parse(who[6..rest]));
         if (who.StartsWith("again+", StringComparison.Ordinal)) return new Again(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("tip+", StringComparison.Ordinal)) return new Tip(side, Lead(who[4..], side, seed, data)!);
@@ -74,6 +76,8 @@ internal static partial class SpaceCmd
             "mark" => new MarkHead(side),
             "flee" => new FleeHead(side),
             "there" => new AllThere(side),
+            "bigclick" => new AllThere(side, small: false), // the same as "there" for the big ships only: a box round them and one click
+            "bigthere" => new AllThere(side, big: true), // each big ship by a click of its own on the middle, the small ones left alone
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
@@ -660,7 +664,7 @@ internal static partial class SpaceCmd
         Scouts s => Clicks(s.Then),
         Relieves r => Clicks(r.Then),
         Hides h => Clicks(h.Then),
-        _ => player is OnceHead or ClickHead or Again,
+        _ => player is OnceHead or ClickHead or Again or AllThere,
     };
 
     /// <summary>
@@ -700,7 +704,7 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
-    /// Leads as the other one does, but one big ship flies to the place that the battle is about and stays there: the Hauler, "a wall of rock", else the one with the most hull left. When it is gone the next one goes.
+    /// Leads as the other one does, but one big ship flies to the place that the battle is about and stays there: where one at a time counts the flagship, else the Hauler, "a wall of rock", else the one with the most hull left. When it is gone the next one goes.
     /// The player who came to take a place and has read what for. rule: m7-space-battle §31.9
     /// </summary>
     private sealed class Stands(int side, ISpaceCommander? then) : ISpaceCommander
@@ -712,7 +716,8 @@ internal static partial class SpaceCmd
             var orders = then?.Think(v) ?? Array.Empty<SpaceOrder>(); // stand+idle: only that one ship is sent
             if (v.Helpless == side || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return orders;
             var big = v.Ships.Where(s => s.Side == side && !s.Class.Small).ToList();
-            if (!big.Exists(s => s.Id == _who)) _who = big.OrderByDescending(s => s.Class.Name == "Hauler").ThenByDescending(s => s.Hull).ThenBy(s => s.Id).Select(s => s.Id).DefaultIfEmpty(-1).First();
+            if (v.Scene.Task.OneCount) _who = big.Where(s => s.Flagship).Select(s => s.Id).DefaultIfEmpty(-1).First(); // the names are read to the flagship
+            else if (!big.Exists(s => s.Id == _who)) _who = big.OrderByDescending(s => s.Class.Name == "Hauler").ThenByDescending(s => s.Hull).ThenBy(s => s.Id).Select(s => s.Id).DefaultIfEmpty(-1).First();
             if (big.Find(s => s.Id == _who) is not { } one) return orders;
             bool goes = one.Order is { Kind: SpaceOrderKind.Move } now && !now.Points.IsEmpty && now.Points[^1] == (place.X, place.Y), there = place.Has(one.Motion.Xmm, one.Motion.Ymm) && one.Order is null or { Kind: SpaceOrderKind.Move };
             var rest = orders.Where(o => o.Ship != _who);
@@ -737,19 +742,37 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
+    /// First everybody to the place that the battle is about, with one click; and when a big enemy comes within so many hundred metres of it (45), one ship stays there and the others are led as the other one does.
+    /// rule: m7-space-battle §31.9
+    /// </summary>
+    private sealed class Rings(int side, ISpaceCommander? then, int near) : ISpaceCommander
+    {
+        private readonly AllThere _all = new(side);
+        private readonly Stands _one = new(side, then);
+        private bool _on;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return then?.Think(v) ?? [];
+            _on |= v.Helpless == side || v.Ships.Any(e => e.Side != side && !e.Class.Small && SpaceMath.Length(e.Motion.Xmm - place.X, e.Motion.Ymm - place.Y) < near * 100_000L);
+            return _on ? _one.Think(v) : _all.Think(v);
+        }
+    }
+
+    /// <summary>
     /// One box round the whole fleet and one click on the place that the battle is about, as they stand; then he looks on. The laziest player who has read the line.
     /// rule: m7-space-battle §25.7, §31.9
     /// </summary>
-    private sealed class AllThere(int side) : ISpaceCommander
+    private sealed class AllThere(int side, bool big = false, bool small = true, long dx = 0, long dy = 0) : ISpaceCommander
     {
         private bool _done;
 
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             if (_done || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return Array.Empty<SpaceOrder>();
-            _done = true;
-            var own = v.Ships.Where(s => s.Side == side).ToList(); long x = own.Sum(s => s.Motion.Xmm) / own.Count, y = own.Sum(s => s.Motion.Ymm) / own.Count;
-            return Formation.InTurn(v, own.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm - x + place.X, s.Motion.Ymm - y + place.Y))).ToList());
+            _done = true; if (big) return v.Ships.Where(s => s.Side == side && !s.Class.Small).Select(s => SpaceOrder.Move(s.Id, (place.X + dx, place.Y + dy))).ToList();
+            var own = v.Ships.Where(s => s.Side == side && (small || !s.Class.Small)).ToList(); var to = Formation.Around(v, own.Select(s => s.Id).ToList(), own.Select(s => (s.Motion.Xmm, s.Motion.Ymm)).ToList(), (place.X + dx, place.Y + dy));
+            return Formation.InTurn(v, own.Select((s, i) => SpaceOrder.Move(s.Id, to[i])).ToList());
         }
     }
 

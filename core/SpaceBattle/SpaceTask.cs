@@ -28,6 +28,9 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
     /// <summary>Hold: the place it is about. Else null.</summary>
     public GroundMark? Place { get; init; }
 
+    /// <summary>Hold: only one of them at a time counts: the flagship when it is there, else the first that came, and when that one is lost or leaves the strongest that stands there, from the beginning. The flagship takes over a count that has begun. Else each has a count of its own, side by side. rule: m7-space-battle §31.9</summary>
+    public bool OneCount { get; init; }
+
     private const int NeverTicks = 100_000_000; // these ships lie in a dock: their drives are cold for longer than any battle lasts
     private const int SecondTicks = 10; // rule: m7-space-battle §1.1
 
@@ -46,11 +49,11 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
         {
             if (scene.Ground?.Marks.FirstOrDefault(k => k.Name == h.Groups["place"].Value) is not { Name: not null } place) throw new DataLoadException($"{SpaceFight.File}: '{name}' is about '{h.Groups["place"].Value}', and its place has no mark of that name.");
             if (scene.Attacker < 0) throw new DataLoadException($"{SpaceFight.File}: '{name}' is about a place, and nobody attacks it.");
-            return new SpaceTask(SpaceTaskKind.Hold, 1 - scene.Attacker, ImmutableArray<int>.Empty, Number(h, "n") * SecondTicks) { Place = place };
+            return new SpaceTask(SpaceTaskKind.Hold, 1 - scene.Attacker, ImmutableArray<int>.Empty, Number(h, "n") * SecondTicks) { Place = place, OneCount = h.Groups["one"].Success };
         }
         bool raid = words.StartsWith("raid:", StringComparison.Ordinal);
         var m = (raid ? Raid() : Escort()).Match(words);
-        if (!m.Success) throw new DataLoadException($"{SpaceFight.File}: '{name}' has the task '{words}'; known are 'escort: Class+Class after 210 s', 'raid: Class home 50' and 'hold: Place for 60 s'.");
+        if (!m.Success) throw new DataLoadException($"{SpaceFight.File}: '{name}' has the task '{words}'; known are 'escort: Class+Class after 210 s', 'raid: Class home 50' and 'hold: Place for 60 s', with ' one at a time' or without.");
         var classes = m.Groups["ships"].Value.Split('+').Select(c => c.Trim()).ToArray();
         var ships = Enumerable.Range(0, scene.Ships.Length).Where(i => classes.Contains(scene.Ships[i].Class)).ToImmutableArray();
         if (classes.FirstOrDefault(c => !ships.Any(i => scene.Ships[i].Class == c)) is { } missing) throw new DataLoadException($"{SpaceFight.File}: '{name}' has no '{missing}' for its task.");
@@ -62,7 +65,7 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
 
     private static int Number(Match m, string group) => int.Parse(m.Groups[group].Value, NumberStyles.None, CultureInfo.InvariantCulture);
 
-    [GeneratedRegex(@"^hold: (?<place>.+) for (?<n>[1-9][0-9]{0,2}) s$")]
+    [GeneratedRegex(@"^hold: (?<place>.+) for (?<n>[1-9][0-9]{0,2}) s(?<one> one at a time)?$")]
     private static partial Regex Hold();
 
     [GeneratedRegex(@"^escort: (?<ships>.+) after (?<n>[0-9]{1,4}) s$")]
