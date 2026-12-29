@@ -11,7 +11,7 @@ public static class WayOut
     private const long HeldSpareMm = 1_000_000; // an enemy whose hold beam is so far short of it still comes and takes hold. rule: m7-space-battle §30.6
     private const int SparePercent = 110; // it is played so long at most, and a little longer than the way takes. DEFAULT. rule: m7-space-battle §30.6
 
-    /// <summary>The player's question: true when this ship, told to retreat now, is expected to be destroyed before it has jumped.</summary>
+    /// <summary>The player's question: true when this ship, told to retreat now, is expected to be destroyed before it has jumped. One whose count at the edge runs already needs only what is left of it.</summary>
     public static bool TooLate(SpaceView v, int ship)
     {
         if (v.Ship(ship) is not { } s || s.CannotLeave != null || s.JumpHeld != JumpHold.None || v.Side != s.Side) return false; // who is held is told so already
@@ -21,17 +21,17 @@ public static class WayOut
         if (foes.Count == 0) return false;
         var table = new SandTable(v.Data, v.Scene);
         table.Set(own, foes, p.Waits); table.Bombers(v);
-        return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s, foes);
+        return !Lives(table, v, own.Select(x => ComputerAdmiral.JobOf(x, own, foes)).ToArray(), own.FindIndex(x => x.Id == ship), s, foes, s.JumpLeft);
     }
 
     /// <summary>How many seconds a retreat ordered now takes, with its count at the edge, without the spare time that <see cref="TooLate"/> is played with; -1: it cannot leave. For the player's screen.</summary>
     public static int Takes(SpaceView v, int ship) => v.Ship(ship) is { CannotLeave: null } s ? (int)Math.Min(MostS, Way(v, s).Seconds) : -1;
 
     /// <summary>It lives to jump when it goes now and everybody else does what he does; whoever will be held does not get away.</summary>
-    internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s, IEnumerable<Known> foes)
+    internal static bool Lives(SandTable table, SpaceView v, Job[] jobs, int i, ShipView s, IEnumerable<Known> foes, int counts = -1)
     {
         if (s.JumpHeld != JumpHold.None || foes.Any(f => Holds(v, f, s))) return false;
-        var (to, seconds) = Of(v, s);
+        var (to, seconds) = counts >= 0 ? ((s.Motion.Xmm, s.Motion.Ymm), (counts + 9) / 10) : Of(v, s);
         var had = jobs[i];
         jobs[i] = ComputerAdmiral.Goes(to, null);
         table.Play(jobs, seconds);

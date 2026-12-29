@@ -70,6 +70,43 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(SpaceChase.WhyNot(both, 1)); // the side that ran
     }
 
+    // m7-pursuit C7: with nothing left that can hurt the hunters it is a flight and no fight: troop ships, a Tender, also with its squadrons, for they take no shield down. A Mandate beside them, and it is one; or a hunter whose shield is broken for good, and bombers for him
+    [Theory]
+    [InlineData("Bond+Bond II", true)]
+    [InlineData("Bond+Tender", true)]
+    [InlineData("Bond+Mandate", false)]
+    [InlineData("Bond+Tender(Gleaner)", true)]
+    [InlineData("Bond+Tender(Thresher)", true)]
+    [InlineData("Bond+Tender(Thresher)", false, true)]
+    [InlineData("Bond+Tender(Gleaner)", true, true)] // no bomber, and a Rake has armour
+    [InlineData("Bond II+Tender", true, true)] // CIWS does something to bare engines, and that wins nothing
+    [InlineData("Bond+Bond", true, true)]
+    public void OnlyAFlight(string ran, bool flight, bool bare = false)
+    {
+        var broken = Enum.GetValues<SpaceSystem>().Select(s => bare && s == SpaceSystem.ShieldGen ? SpaceDamage.Broken : 0).ToImmutableArray();
+        var b = SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Parse(ran), new SpaceFleet(ImmutableArray.Create(new FleetShip("Rake") { Hits = broken }, new FleetShip("Grudge"), new FleetShip("Wasp"))), 0, 0, Real), Real, 1);
+        Assert.False(SpaceChase.OnlyFlight(b, 1)); // nobody has run yet
+        Fought(b, new RunsAtOnce(0), new SimpleEnemy(1));
+        Assert.Contains(b.Ships, s => s.Side == 0 && s.Fate is ShipFate.Left or ShipFate.GotAway);
+        Assert.Equal(flight, SpaceChase.OnlyFlight(b, 1)); var chase = SpaceChase.Start(b, 1, Shallows, 1).Battle(); Assert.Equal((flight, false), (chase.OnlyFlees(0), chase.OnlyFlees(1))); // the chase itself knows it too, before its first tick
+    }
+
+    // m7-pursuit C13: what a flight will come to: each of those who ran is told of once, caught, perhaps, or away, none of the hunters is lost, and the same question has the same answer
+    [Fact]
+    public void AFlightForetold()
+    {
+        var b = SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Of("Bond", "Bond", "Bond"), SpaceFleet.Of("Rake", "Grudge"), 0, 0, Real), Real, 1); Fought(b, new RunsAtOnce(0), new SimpleEnemy(1));
+        var chase = SpaceChase.Start(b, 1, Shallows, 1); ChaseOutlook Asked() => chase.ExpectFlight(() => new SimpleEnemy(0), () => new SimpleEnemy(1)); var told = Asked(); var again = Asked();
+        Assert.True(SpaceChase.OnlyFlight(b, 1)); Assert.Equal(SpaceChase.Hunted(b, 1).Select(s => s.Id), told.Sure.Concat(told.Maybe).Concat(told.Gone).Order()); Assert.Empty(told.Lost); Assert.False(told.Turn);
+        Assert.Equal((string.Join(" ", told.Sure), string.Join(" ", told.Maybe), string.Join(" ", told.Gone)), (string.Join(" ", again.Sure), string.Join(" ", again.Maybe), string.Join(" ", again.Gone)));
+    }
+
+    /// <summary>Everybody leaves in the first second.</summary>
+    private sealed class RunsAtOnce(int side) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v) => v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => SpaceOrder.Retreat(s.Id)).ToList();
+    }
+
     // m7-pursuit C2: the crews of the hunters mend their engines on the way, down to ChaseEngineHits; those who ran do not
     [Fact]
     public void CrewsMendTheEngines()

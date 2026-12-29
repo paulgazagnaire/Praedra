@@ -341,7 +341,7 @@ public partial class SpaceCommand
     {
         _lying.Add((ship, at)); var hull = SpaceOutline.Of(_s.Ships[ship].Kind, Pose(at, nose), Towards(at)); _over.Line(hull, Way * strong, full ? 1.8f : 1.4f, true); if (!full) return;
         var tip = Chevron(ship, (at, nose)); var f = Ahead(nose) * (10 * Pixel()); var side = new Vector3(-f.Z, 0, f.X); Span<Vector3> v = [tip - f + side, tip + f * 0.4f, tip - f - side]; _over.Line(v, White * 0.9f, 2.6f);
-        if (when != null) { float low = 0, high = 1e9f; foreach (var p in hull) { low = Math.Max(low, Screen(p).Y); high = Math.Min(high, Screen(p).Y); } var mid = Screen(at); float below = Math.Max(low + 24 * Tall, mid.Y + 36 * Tall); if (Under(new Vector2(mid.X, below - 6 * Tall)) >= 0) below = high - 12 * Tall; if (Under(new Vector2(mid.X, below - 6 * Tall)) < 0) Say(new Vector2(mid.X, below), when, Blue); } // never on a ship: above the outline then, or not at all, the list has it too
+        if (when != null) { float low = 0, high = 1e9f; foreach (var p in hull) { low = Math.Max(low, Screen(p).Y); high = Math.Min(high, Screen(p).Y); } var mid = Screen(at); float below = Math.Max(low + 24 * Tall, mid.Y + 36 * Tall); if (Under(new Vector2(mid.X, below - 6 * Tall)) >= 0) below = high - 12 * Tall; if (Under(new Vector2(mid.X, below - 6 * Tall)) < 0) Say(new Vector2(mid.X, below), when, HardlyHome(ship) ? Red : Blue); } // never on a ship: above the outline then, or not at all, the list has it too
     }
 
     /// <summary>The numbered waypoints, and thin straight lines to those the ship has not laid out its way to yet.</summary>

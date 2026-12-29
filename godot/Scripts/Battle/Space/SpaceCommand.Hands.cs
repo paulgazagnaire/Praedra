@@ -201,7 +201,7 @@ public partial class SpaceCommand
         switch (k)
         {
             case Key.Space: if (_page != null) ToggleControls(); else TogglePause(); return true;
-            case Key.O or Key.Home or Key.Key0 or Key.Kp0: Sends(); _eye.ShowWhole(); return true;
+            case Key.O or Key.Home or Key.Key0 or Key.Kp0: if (GivesBack && _eye.Wanted > _eye.Whole.Across * 0.98f) FollowAgain(); /* pressed again: back to the fight */ else { Sends(); _eye.ShowWhole(); } return true;
             case Key.Q or Key.E when _puts >= 0: TurnPut(k == Key.Q ? -1 : 1); return true;
             case Key.Q: if (Touches()) _eye.Go(turn: 55); return true;
             case Key.E: if (Touches()) _eye.Go(turn: -55); return true;
