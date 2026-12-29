@@ -73,6 +73,13 @@ public sealed class SpaceChase
         return grade != AdmiralGrade.Easy && Can(ended, hunter) && Prey(ended, hunter).Any() && Worth(Hunters(ended, hunter)) * 100 >= Worth(Hunted(ended, hunter)) * (hunter == 0 ? HandOddsPercent : CollectiveOddsPercent);
     }
 
+    /// <summary>
+    /// Nobody who ran can do anything to those who would come after them: three transports before three warships. A squadron aboard changes nothing as long as each of the hunters has a shield that works, for no squadron ever takes one down
+    /// (48 chases of a Tender or a Nest with every kind: not a point of hull, m7-space-battle §14.11). For them it is a flight and no fight, and the end card says so. rule: m7-pursuit §C7
+    /// </summary>
+    public static bool OnlyFlight(SpaceBattle ended, int hunter) => Hunted(ended, hunter).ToList() is { Count: > 0 } ran
+        && ended.Harmless(ran, Hunters(ended, hunter).ToList(), Aboard(ended, ran).SelectMany(a => a).Select(f => ended.Data[f]).ToList());
+
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
     // who is so much faster than the fastest ship that could hurt it, and has so much of its hull left, gets away: of 119 such ships 7 were caught, of the 219 others 160 (197 chases after the
@@ -181,16 +188,30 @@ public sealed class SpaceChase
     /// </summary>
     /// <param name="hunts">The heads that lead the hunters, one chase for each; the first is the one that would fight a chase that is over at once (<see cref="Quick"/>).</param>
     /// <param name="head">Who leads the hunted.</param>
-    public ChaseOutlook Expect(IReadOnlyList<Func<ISpaceCommander>> hunts, Func<ISpaceCommander> head)
+    public ChaseOutlook Expect(IReadOnlyList<Func<ISpaceCommander>> hunts, Func<ISpaceCommander> head) => Asked(hunts.Count, Hunter, i => (hunts[i](), new HuntedEnemy(1 - Hunter, head())));
+
+    /// <summary>
+    /// The same when it is the player who ran and nothing he has left can hurt anybody (<see cref="OnlyFlight"/>): once led as the computer leads the hunted, and once with everybody told to leave in the first second.
+    /// Gone: who gets away both times; Sure: who is caught both times. rule: m7-pursuit §C13
+    /// </summary>
+    /// <param name="head">Who leads him when the computer does; <paramref name="hunts"/>: who leads the hunters.</param>
+    public ChaseOutlook ExpectFlight(Func<ISpaceCommander> head, Func<ISpaceCommander> hunts) => Asked(2, 1 - Hunter, i => (hunts(), i == 0 ? new HuntedEnemy(1 - Hunter, head()) : new AllLeave(1 - Hunter)));
+    /// <summary>One key for the whole fleet: leave.</summary>
+    private sealed class AllLeave(int side) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v) => v.Ships.Where(s => s.Side == side && s.CannotLeave == null && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => SpaceOrder.Retreat(s.Id)).ToArray();
+    }
+
+    private ChaseOutlook Asked(int times, int person, Func<int, (ISpaceCommander Hunter, ISpaceCommander Hunted)> heads)
     {
         var ran = Hunted(First, Hunter).Select(s => s.Id).ToArray(); var went = Hunters(First, Hunter).Select(s => s.Id).ToArray();
-        var ends = new (bool[] Caught, bool[] Lost, bool Turn, bool Beaten, bool Quick)[hunts.Count];
-        Parallel.For(0, hunts.Count, i =>
+        var ends = new (bool[] Caught, bool[] Lost, bool Turn, bool Beaten, bool Quick)[times];
+        Parallel.For(0, times, i =>
         {
-            var b = SpaceBattle.Create(Scene with { Person = Hunter }, First.Data, Dice); var hunted = new HuntedEnemy(1 - Hunter, head()); var led = Hunter == 0 ? new[] { hunts[i](), hunted } : new[] { hunted, hunts[i]() };
+            var b = SpaceBattle.Create(Scene with { Person = person }, First.Data, Dice); var (hunting, hunted) = heads(i); var led = Hunter == 0 ? new[] { hunting, hunted } : new[] { hunted, hunting };
             while (b.Result == null) { b.Step(); for (int side = 0; side < 2; side++) foreach (var o in led[side].Think(b.View(side))) b.Submit(o); }
             bool[] Gone(int side) => b.Ships.Where(s => s.Side == side).Select(s => s.Fate == ShipFate.Destroyed).ToArray();
-            ends[i] = (Gone(1 - Hunter), Gone(Hunter), hunted.Stands?.Count == ran.Length, b.Result.Winner == 1 - Hunter, b.Tick <= First.Data.Params.QuickChaseTicks);
+            ends[i] = (Gone(1 - Hunter), Gone(Hunter), (hunted as HuntedEnemy)?.Stands?.Count == ran.Length, b.Result.Winner == 1 - Hunter, b.Tick <= First.Data.Params.QuickChaseTicks);
         });
         if (ends[0].Quick && ends[0].Caught.All(c => c)) ends = [ends[0]]; // that one is not guessed, it is what the player will be shown. rule: m7-pursuit §C11
         ImmutableArray<int> Of(int[] ids, Func<int, bool> which) => ids.Where((_, n) => which(n)).ToImmutableArray();

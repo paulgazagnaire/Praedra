@@ -214,7 +214,7 @@ public sealed partial class SpaceBattle
         long lost = Lost(1 - side);
         // whoever came for certain ships is praised for what he did to these, and not for the guards he shot on the way: they are what kept him from it. rule: m7-space-battle §15.7, §31.7 (order 224)
         var prey = Scene.Task is { Kind: SpaceTaskKind.Escort } t && t.Side != side ? t : null;
-        return Best(Together(side).Concat(Kept(side)).Concat(Struck(side)).Concat(Outgunned(1 - side, true)).Where(s => prey == null || s.Kind == StoryKind.Kept || prey.Ships.Contains(s.Enemy) && s is not { Kind: StoryKind.WhereFewGuns, Behind: true } /* a big ship that goes round behind it is late: that wins 46 of 96 and not 59 */), lost);
+        return Best(Together(side).Concat(Kept(side)).Concat(Struck(side)).Concat(Outgunned(1 - side, true)).Where(s => s is not { Kind: StoryKind.WhereFewGuns, Behind: true } /* nobody is praised for standing behind: whoever goes there wins less (order 220: 46 of 96 and not 59), and behind one that flees stands everybody */ && (prey == null || s.Kind == StoryKind.Kept || prey.Ships.Contains(s.Enemy))), lost);
     }
 
     /// <summary>The dearest one; of two that cost the same the one that comes first.</summary>
