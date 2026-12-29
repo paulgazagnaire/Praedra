@@ -275,6 +275,16 @@ public partial class SpaceDoorCheck : Node
         // the same after the page was closed and opened again, as after every battle
         foreach (bool b in All(On($"lead {1 - side}"), On("back"), Click("Battle test mode"), Drawn())) yield return b; Check("opened again, the page still knows that this is the other side of a fight", Page.Plain && Page.Now.Side == 1 - side);
         foreach (bool b in On($"lead {side}")) yield return b; Check("and a click back brings the fight back with its task", !Page.Plain && Page.Now.Fight == "the-convoy" && Page.Now.Side == side);
+        // the same on the page that stays open and on one opened anew: a look at another fight in between, another Admiral; and a row he has set himself makes it his own battle (its critic, 29 December)
+        foreach (bool anew in new[] { false, true })
+        {
+            string how = anew ? "opened again" : "on the same page"; IEnumerable<bool> Other(params string[] then) => All([On("fight the-convoy"), On($"lead {1 - side}"), .. then.Select(On), .. anew ? new[] { On("back"), Click("Battle test mode"), Drawn() } : []]);
+            foreach (bool b in All(Other(), On("fight five-wasps"), On("own"), On($"lead {side}"))) yield return b; Check($"{how}: a look at another fight, his own battle, and back: The Convoy", Page.Now.Fight == "the-convoy" && Page.Now.Side == side);
+            foreach (bool b in All(Other("fight five-wasps"), On("own"), On($"lead {side}"))) yield return b; Check($"{how}, while another fight was shown: the same", Page.Now.Fight == "the-convoy" && Page.Now.Side == side);
+            foreach (bool b in All(On("fight the-convoy"), On($"lead {1 - side}"), On("admiral 1"))) yield return b; string one = Page.Names.First(n => n.StartsWith("admiral 1 ") && !n.EndsWith("No Admiral") && n[10..] != Page.Admirals.Collective); foreach (bool b in On("admiral 1")) yield return b;
+            foreach (bool b in All(Other("admiral 1", one), On($"lead {side}"))) yield return b; Check($"{how}, with another Admiral: The Convoy, and {one[10..]} leads them", Page.Now.Fight == "the-convoy" && Page.Admirals.Collective == one[10..]);
+            foreach (bool b in All(Other("comes 2"), On($"lead {side}"))) yield return b; Check($"{how}, \"Both arrive\" set by him: his own battle, and both arrive", Page.Now.Fight == SpaceChoice.Own && Page.Now.Comes == SpaceChoice.Role.Both);
+        }
         foreach (bool b in All(On("enemy 1"), On("fight five-wasps"))) yield return b; foreach (bool b in On($"lead {1 - Page.Now.Side}")) yield return b; Check("and nothing is said where there was no task", !Page.Plain); foreach (bool b in All(On("fight what-the-hand-left"), Shot("the list of fights"))) yield return b;
         // whoever takes the other side of a fight attacks where the first one defends; what he has set himself stays (the Specials lead, 27 December, 19:55)
         var other = new List<string>(); int turned = 0; var moved = new List<string>();

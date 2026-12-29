@@ -115,7 +115,9 @@ public sealed partial class SpaceBattle
     /// <summary>As <see cref="CanHurt"/>, but with the target's shield up again, if its generator still works: so it meets the hunters. rule: m7-pursuit §C1</summary>
     internal bool CanHurtRested(SpaceShip s, SpaceShip t) => HurtsRestedFrom(s, t) > 0;
     /// <summary>The longest reach of its guns that can do something to this ship then; 0 when none can.</summary>
-    internal int HurtsRestedFrom(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0);
+    internal int HurtsRestedFrom(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, ShieldsRested(t));
+    /// <summary>Its shield comes up again when it has rested: there is one, and its generator works. rule: m7-pursuit §C1</summary>
+    internal static bool ShieldsRested(SpaceShip t) => t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0;
 
     /// <summary>The longest reach of its guns that can do something to this ship now; 0 when none can.</summary>
     private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines, t.Shield > 0);
