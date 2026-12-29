@@ -85,14 +85,14 @@ public partial class SpaceBodies : Node3D
     /// <summary>The parts of its shader that this look needs (ShaderCheck asks too).</summary>
     public static string[] How(BodyStuff stuff, BodyLook l, params string[] also)
     {
-        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Burst) how.Add("BURST"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero || l.Ember != null) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS"); if (l.Mirrored != Vector3.Zero) how.Add("GLASS"); return how.ToArray();
+        var how = also.ToList(); if (stuff == BodyStuff.Ice) how.Add("ICE"); if (l.Burst) how.Add("BURST"); if (l.Shine > 0) how.Add("SHINE"); if (l.Glow != Vector3.Zero || l.Ember != null) how.Add("GLOW"); if (l.Layers > 0) how.Add("LAYERS"); if (l.Mirrored != Vector3.Zero) how.Add("GLASS"); if (l.Silt != Vector3.Zero) how.Add("SILT"); return how.ToArray();
     }
     /// <summary>The skin of a stuff with this look, still without the light of the place.</summary>
     public static ShaderMaterial Paint(BodyStuff stuff, BodyLook l, params string[] also)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_body", How(stuff, l, also)) };
         m.Put("grain", SpaceGrain.Of(stuff, l)); m.Put("tone_dark", l.Dark); m.Put("tone_pale", l.Pale); m.Put("tone_dust", l.Dust); m.Put("dusty", l.Dusty); m.Put("edge_light", l.Edge); m.Put("bump", l.Bump);
-        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers); m.Put("mirrored", l.Mirrored);
+        m.Put("shine", l.Shine); m.Put("tile", l.Tile); m.Put("glow", l.Glow); m.Put("inside", l.Inside); m.Put("layers", l.Layers); m.Put("mirrored", l.Mirrored); if (l.Silt != Vector3.Zero) m.Put("silt", l.Silt);
         if (l.Ember is var (a, b, ink, reach)) { m.Put("ember_a", a); m.Put("ember_b", b); m.Put("ember_ink", ink); m.Put("ember_reach", reach); } return m;
     }
 
