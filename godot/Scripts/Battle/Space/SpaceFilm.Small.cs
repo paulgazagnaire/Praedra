@@ -6,10 +6,10 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// Three small ones from the five battles that were played as a stranger (records/five-battles-as-a-stranger). --space-trial small part=empty|wall|pointer|gone|first|held|corner [seed=1]
+// Three small ones from the five battles that were played as a stranger (records/five-battles-as-a-stranger). --space-trial small part=empty|wall|pointer|gone|once|first|held|corner [seed=1]
 public partial class SpaceFilm
 {
-    IEnumerable<int> Smalls() => Opt("part", "empty") switch { "wall" => Wall(), "pointer" => OnlyLooks(), "gone" => GoneShip(), "first" => FirstSecond(), "held" => HeldStill(), "corner" => InCorner(), _ => EmptyBays() };
+    IEnumerable<int> Smalls() => Opt("part", "empty") switch { "wall" => Wall(), "pointer" => OnlyLooks(), "gone" => GoneShip(), "once" => OnceIsNoHand(), "first" => FirstSecond(), "held" => HeldStill(), "corner" => InCorner(), _ => EmptyBays() };
     IEnumerable<int> Stage(string own, Rules.SpaceFleet foes, params string[] based)
     {
         RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Setup = "small", Seed = (ulong)F("seed", 1), Against = new Nobody(), Choice = new SpaceChoice { Place = Opt("place", "night"), Fleets = [Rules.SpaceFleet.Parse(own), foes], Based = [.. based] } }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
@@ -28,7 +28,7 @@ public partial class SpaceFilm
     /// <summary>Enemies who fall one after the other: only the last line says who goes on to whom, the older ones say what has happened.</summary>
     IEnumerable<int> Wall()
     {
-        var foes = Rules.SpaceFleet.Parse(Opt("foe", "Rake*4+Shiv")); foes = foes with { Ships = [.. foes.Ships.Select(s => s with { HullMilli = 60_000 })] }; foreach (int i in Stage(Opt("fleet", "Edict+Mandate+Decree"), foes)) yield return i; if (_c.Paused) Hit(Key.Space);
+        var foes = Rules.SpaceFleet.Parse(Opt("foe", "Rake*4+Shiv")); foes = foes with { Ships = [.. foes.Ships.Select(s => s with { HullMilli = 450_000 })] }; foreach (int i in Stage(Opt("fleet", "Edict+Mandate*2+Decree"), foes)) yield return i; if (_c.Paused) Hit(Key.Space);
         int kills = 0, most = 0, twice = 0, dead = 0, said = 0; string bad = ""; float last = -99, soonest = 1e9f; bool kept = false; foreach (int m in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(m, (0, 3_500_000)));
         while (View.Result == null && _c.Clock < 420)
         {
@@ -61,6 +61,15 @@ public partial class SpaceFilm
         GD.Print($"     lost at {lost:0} s; the game has the view {back:0.0} s later; at most {longest:0.0} s with nobody who fires in the picture, until {_c.Clock:0} s"); Check("the game has the view again", back is >= 0 and < 5, $"{back:0.0} s"); Check("and the fight stays in the picture", longest < 3, $"{longest:0.0} s"); Draws(true); yield return 0; yield return 0; foreach (int i in Keep("gone")) yield return i;
     }
 
+    /// <summary>The game has chosen a ship for him, at the start or at a stop: its number once, and one click on its row, leave the view with the game; twice goes there and stays with it (order 233).</summary>
+    IEnumerable<int> OnceIsNoHand()
+    {
+        foreach (int i in Stage("Mandate+Decree+Writ", Rules.SpaceFleet.Parse("Rake"))) yield return i; if (_c.Paused) Hit(Key.Space); Draws(true); foreach (int i in Wait(2)) yield return i; int first = _c.Chosen.FirstOrDefault(-1); Check("the game has chosen the first one", _c.Chosen.Count == 1, $"{_c.Chosen.Count}"); if (first < 0) yield break; string Says() => $"follows {_c.Eye.Follows}, the game's {_c.Keeps}";
+        Hit(_c.KeyOf(first)); yield return 0; yield return 0; Check("its number once: the view stays the game's", !_c.Eye.Follows && _c.Keeps, Says()); foreach (int i in Wait(3)) yield return i; Hit(_c.KeyOf(first)); yield return 0; yield return 0; Check("and once more after three seconds", !_c.Eye.Follows && _c.Keeps, Says());
+        foreach (int i in Wait(0.4f)) yield return i; Hit(_c.KeyOf(first)); yield return 0; yield return 0; Check("twice goes to it and stays with it", _c.Eye.Follows && !_c.Keeps && _c.Following.Ships.SequenceEqual([first]), Says()); foreach (int i in Wait(2)) yield return i; Hit(Key.F); foreach (int i in Wait(2)) yield return i; Lend(true); foreach (int i in Wait(1)) yield return i;
+        int other = Mine().First(m => m != first); Hit(_c.KeyOf(other)); yield return 0; foreach (int i in Go(() => _c.RowAt(other), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; Check("one click on the row of a ship that is chosen: the view stays the game's", !_c.Eye.Follows && _c.Keeps, Says()); foreach (int i in Wait(1.5f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; Check("and the second click goes to it", _c.Eye.Follows && !_c.Keeps && _c.Following.Ships.SequenceEqual([other]), Says());
+    }
+
     /// <summary>Nobody touches the camera and no enemy is in sight yet: his ships fly eight kilometres, and the view goes with them from the first second on.</summary>
     IEnumerable<int> FirstSecond()
     {
@@ -89,6 +98,6 @@ public partial class SpaceFilm
         var all = Mine().Where(m => _c.Log.Ships[m].Class != "Hauler").ToArray(); var from = all.Select(m => _c.Scene.Ships[m].Flight.Place(_c.Clock)).Aggregate(Vector3.Zero, (a, b) => a + b) / all.Length; var way = ((mid - from) with { Y = 0 }).Normalized(); var goal = mid - way * F("before", 2000); foreach (int m in all) { var to = goal + (_c.Scene.Ships[m].Flight.Place(_c.Clock) - from); if (m == all[^1]) to += Vector3.Right * F("apart", 4000); /* one small ship far to the right of all the others, as it was in that battle */ _c.Host.Give(Rules.SpaceOrder.Move(m, ((long)(to.X * 1000), (long)(-to.Z * 1000)))); }
         bool sent = false; while (_c.PlaceStops == 0 && View.Result == null && _c.Clock < 200) { yield return 0; if (_c.PlaceStops > 0) break; if (!sent && View.Ships.FirstOrDefault(s => s.Side != View.Side) is { } foe && _c.Clock > 30) { sent = true; foreach (int m in all[..^1]) _c.Host.Give(Rules.SpaceOrder.Attack(m, foe.Id)); } if (_c.Paused) { foreach (int i in Wait(1.5f)) yield return i; Hit(Key.Space); } }
         if (_c.PlaceStops == 0) { Check("they begin to take it", false, $"{_c.Clock:0} s"); yield break; } Draws(true); foreach (int i in Wait(2)) yield return i; var fight = View.Ships.Where(s => !s.Class.Small || s.Side != View.Side).Select(s => _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[s.Id].Node.Position)).ToArray(); var middle = fight.Aggregate(Vector2.Zero, (a, b) => a + b) / fight.Length; float off = Math.Abs(middle.X / Size.X - 0.5f), down = Math.Abs(middle.Y / Size.Y - 0.5f); int seen = View.Ships.Count(s => _c.InPicture(s.Id));
-        GD.Print($"     {setup}: {_c.Clock:0} s, {_c.WaitsSays}; {seen} of {View.Ships.Length} in the picture, their middle at {middle.X / Size.X:0.00} {middle.Y / Size.Y:0.00}, {_c.Eye.Across:0} m across"); var (first, taken) = _c.PlaceViews; var ships = View.Ships.Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); var mass = ships.Aggregate(Vector3.Zero, (a, b) => a + b) / ships.Length; if (first.Across > 0) GD.Print($"     the first picture that held them all: {first.Across:0} m across, the middle of the ships at {_c.WouldSee(first, mass).X:0.00} {_c.WouldSee(first, mass).Y:0.00}; taken: {taken.Across:0} m, {_c.WouldSee(taken, mass).X:0.00} {_c.WouldSee(taken, mass).Y:0.00}"); Check("the fight is not in a corner", off < 0.22f && down < 0.25f, $"{middle.X / Size.X:0.00} {middle.Y / Size.Y:0.00}"); foreach (int i in Keep($"corner-{setup}")) yield return i;
+        GD.Print($"     {setup}: {_c.Clock:0} s, {_c.WaitsSays}; {seen} of {View.Ships.Length} in the picture, their middle at {middle.X / Size.X:0.00} {middle.Y / Size.Y:0.00}, {_c.Eye.Across:0} m across"); var (first, taken) = _c.PlaceViews; var ships = View.Ships.Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); var mass = ships.Aggregate(Vector3.Zero, (a, b) => a + b) / ships.Length; if (first.Across > 0) GD.Print($"     the first picture that held them all: {first.Across:0} m across, the middle of the ships at {_c.WouldSee(first, mass).X:0.00} {_c.WouldSee(first, mass).Y:0.00}; taken: {taken.Across:0} m, {_c.WouldSee(taken, mass).X:0.00} {_c.WouldSee(taken, mass).Y:0.00}"); int[] hidden = [.. View.Ships.Where(s => s.Side != View.Side && !_c.InPicture(s.Id)).Select(s => s.Id)]; Check("none of theirs lies under a panel or outside", hidden.Length == 0, string.Join(", ", hidden.Select(_c.Which))); Check("the fight is not in a corner", off < 0.22f && down < 0.25f, $"{middle.X / Size.X:0.00} {middle.Y / Size.Y:0.00}"); foreach (int i in Keep($"corner-{setup}")) yield return i;
     }
 }
