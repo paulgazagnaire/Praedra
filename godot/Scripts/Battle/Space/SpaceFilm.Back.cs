@@ -89,13 +89,14 @@ public partial class SpaceFilm
     IEnumerable<int> Rolls()
     {
         if (Opt("part", "") == "click") { foreach (int i in OneClick()) yield return i; yield break; }
-        foreach (int i in Fresh("the-roll-call", (ulong)F("seed", 1), false, true)) yield return i; var place = View.Scene.Task.Place.Value; int all = _c.Names.Length, big = Mine().Where(i => !View.Ship(i).Class.Small).OrderByDescending(i => View.Ship(i).Hull).First(), looks = 0, last = -1, who = -1; var lamps = _c.Scene.Rolled; float next = 0;
+        if (Opt("part", "") == "reader") { foreach (int i in ReadToWhom()) yield return i; yield break; }
+        foreach (int i in Fresh("the-roll-call", (ulong)F("seed", 1), false, true)) yield return i; var place = View.Scene.Task.Place.Value; int all = _c.Names.Length, big = Mine().Where(i => !View.Ship(i).Class.Small).OrderByDescending(i => View.Ship(i).Flagship).ThenByDescending(i => View.Ship(i).Hull).First(), looks = 0, last = -1, who = -1; var lamps = _c.Scene.Rolled; float next = 0;
         Check("a lamp for each name", lamps != null && lamps.At.Length == all, $"{lamps?.At.Length} for {all}"); _c.Host.Give(Rules.SpaceOrder.Move(big, (place.X, place.Y)));
         while (View.Result == null && _c.Clock < F("for", 420))
         {
             yield return 0; if (_c.Paused) Hit(Key.Space); if (_c.Clock < next) continue; next = _c.Clock + 1;
             foreach (int i in Mine().Where(i => i != big && View.Ship(i).Order == null)) if (View.Ships.Where(f => f.Side != View.Side).OrderBy(f => new Vector2((f.Motion.Xmm - View.Ship(i).Motion.Xmm) / 1000f, (f.Motion.Ymm - View.Ship(i).Motion.Ymm) / 1000f).Length()).FirstOrDefault() is { } foe) _c.Host.Give(Rules.SpaceOrder.Attack(i, foe.Id));
-            int now = Array.IndexOf(_c.Names, _c.CalledNow), holds = View.TaskHeld.Ship; if (holds != who) (who, last) = (holds, -1); /* every ship has a clock of its own */ if (now < 0) continue;
+            int now = Array.IndexOf(_c.Names, _c.CalledNow), holds = View.TaskHeld.Ship; if (holds != who) { who = holds; if (now < last) last = -1; } /* one count: the flagship takes it over, anybody else begins again */ if (now < 0) continue;
             if (now == last) { looks++; Check("as many lamps burn as names have been read", lamps.Lit == now + 1, $"{lamps.Lit} at name {now + 1}, {_c.Clock:0} s"); } else if (last >= 0) Check("the names come one after the other", now == last + 1, $"{now + 1} after {last + 1}"); last = now;
         }
         GD.Print($"     {View.Result?.Reason} at {_c.Clock:0} s, {last + 1} names, {looks} looks"); Check("somebody stood there", looks > 0, $"{looks}"); if (View.Result?.Reason != Rules.SpaceEndReason.Task) yield break;
@@ -103,6 +104,23 @@ public partial class SpaceFilm
         var spots = lamps.At.Select(p => _c.Scene.Cam.UnprojectPosition(p)).ToArray(); var frame = new Rect2(Vector2.Zero, Size); Check("every lamp is in the picture", spots.All(frame.HasPoint), string.Join(" ", spots)); float near = spots.SelectMany((p, i) => spots.Skip(i + 1).Select(q => p.DistanceTo(q))).Min(); Check("no two of them are one", near >= 6, $"{near:0.0} points");
         var shot = GetViewport().GetTexture().GetImage(); float per = shot.GetWidth() / Size.X; float Light(Vector2 p) { float most = 0; for (int x = -4; x <= 4; x++) for (int y = -4; y <= 4; y++) if (new Rect2I(Vector2I.Zero, shot.GetSize()).HasPoint((Vector2I)(p * per) + new Vector2I(x, y))) most = Math.Max(most, shot.GetPixelv((Vector2I)(p * per) + new Vector2I(x, y)).Luminance); return most; } var dark = spots.Select(Light).ToArray(); Check("and one sees each of them: it is bright in the picture itself", dark.All(l => l > 0.6f), string.Join(" ", dark.Select(l => $"{l:0.00}")));
         while (_c.Clock < _c.CardAt + 2) yield return 0; Check("a moment of nothing, and then the card", _c.CardAt - at is > 4 and < 9, $"after {_c.CardAt - at:0.0} s"); foreach (int i in Keep("roll-card")) yield return i;
+    }
+
+    /// <summary>
+    /// --space-trial roll part=reader own=1 [seed=1]: to whom the names are read, and since when. The first ship comes: the line under the clock names it and it carries the pennant. The flagship comes: the names go on, for it. It leaves: they begin
+    /// again, for another one, and one line says so. Nobody leads the other side. rule: m7-space-battle §31.9 (the Admiral, 29 December, 06:06 and 06:58)
+    /// </summary>
+    IEnumerable<int> ReadToWhom()
+    {
+        foreach (int i in Fresh("the-roll-call", (ulong)F("seed", 1), false, false, new Sent { Who = 0 })) yield return i; if (_c.Paused) Hit(Key.Space); var place = View.Scene.Task.Place.Value; string Name(int i) => _c.Log.Ships[i].Class; bool In(int i) => View.Ship(i) is { } s && place.Has(s.Motion.Xmm, s.Motion.Ymm);
+        var big = Mine().Where(i => !View.Ship(i).Class.Small).ToArray(); int flag = big.First(i => View.Ship(i).Flagship); foreach (int i in Mine()) _c.Host.Give(Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Passive)); foreach (int i in big.Where(i => i != flag)) _c.Host.Give(Rules.SpaceOrder.Move(i, (place.X, place.Y)));
+        bool Sees(int who) => _c.TaskSays.StartsWith($"The names are read to your {Name(who)}: ") && _c.IsAbout(who) && big.Count(_c.IsAbout) == 1; bool Told(string words) => _c.News.Any(n => n.Contains(words));
+        while (View.TaskHeld.Ship < 0 && _c.Clock < 90) yield return 0; foreach (int i in Wait(2)) yield return i; int first = View.TaskHeld.Ship; if (first < 0) { Check("somebody is there", false, $"{_c.Clock:0} s"); yield break; }
+        Check("one sees to whom the names are read", first != flag && Sees(first), $"{Name(first)}: {_c.TaskSays}"); Check("and is told", Told($"The names are read to your {Name(first)}"), string.Join(" | ", _c.News)); foreach (int i in Keep("read-to-first")) yield return i;
+        _c.Host.Give(Rules.SpaceOrder.Move(flag, (place.X, place.Y))); int had = 0; while (!In(flag) && View.Result == null && _c.Clock < 160) { had = View.TaskHeld.Ticks; yield return 0; } foreach (int i in Wait(1)) yield return i;
+        Check("they go on for the flagship", View.TaskHeld.Ship == flag && View.TaskHeld.Ticks > had && Sees(flag), $"{had} and {View.TaskHeld}: {_c.TaskSays}"); Check("and that is told", Told("The names go on"), string.Join(" | ", _c.News)); foreach (int i in Keep("read-to-flagship")) yield return i;
+        while (!big.All(In) && View.Result == null && _c.Clock < 160) yield return 0; _c.Host.Give(Rules.SpaceOrder.Move(flag, (place.X, place.Y + 2L * place.ReachMm))); while (In(flag) && View.Result == null && _c.Clock < 240) yield return 0; foreach (int i in Wait(1)) yield return i; int next = View.TaskHeld.Ship;
+        Check("they begin again for another one", next >= 0 && next != flag && View.TaskHeld.Ticks < 40 && Sees(next), $"{View.TaskHeld}: {_c.TaskSays}"); Check("and one line says so", Told($"Your {Name(flag)} is out of") && Told("The names begin again, for your"), string.Join(" | ", _c.News)); foreach (int i in Keep("read-to-next")) yield return i;
     }
 
     /// <summary>

@@ -42,19 +42,21 @@ public class SpaceRollCallTests
         Assert.All(big, s => Assert.True(There(s), $"{s.Class.Name} {SpaceMath.Length(s.Motion.Xmm - place.X, s.Motion.Ymm - place.Y) / 1000000.0:0.0} km from the middle, tick {b.Tick}, {b.Result}"));
     }
 
-    // m7-space-battle T842: one count at a time, in this fight only: with all five there only the first that came is counted; when it leaves, the strongest of the others begins at nothing, and whoever is back waits. In a fight without
-    // these words each has its own (T371)
+    // m7-space-battle T842: one count at a time, in this fight only: the first that comes is counted; when the flagship comes it takes the count over as it stands; when that one leaves the strongest of the others begins
+    // at nothing, and when it is back they go on with it. In a fight without these words each has its own (T371)
     [Fact]
     public void TheNamesAreReadToOneShip()
     {
         var start = Fight.Scene(Design, Real, 1); var place = start.Task!.Place!.Value; Assert.Equal(new[] { Fight.Id }, SpaceFight.All(Design).Where(f => f.Scene(Design, Real, 1).Task is { OneCount: true }).Select(f => f.Id));
         var b = SB.Create(start, Real, 1); foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive)); var big = b.Ships.Where(s => s.Side == Fight.Side && !s.Class.Small).ToList();
-        bool There(SpaceShip s) => place.Has(s.Motion.Xmm, s.Motion.Ymm); foreach (var s in big) b.Submit(SpaceOrder.Move(s.Id, (place.X, place.Y))); int first = -1;
-        while (b.Tick < 1400 && !big.All(There)) { b.Step(); if (first < 0) first = big.Where(There).Select(s => s.Id).DefaultIfEmpty(-1).First(); Assert.True(big.Count(s => s.Holds > 0) == (big.Any(There) ? 1 : 0), $"tick {b.Tick}"); }
-        Assert.True(big.All(There)); int held = b.Ships[first].Holds; Assert.InRange(held, 2, start.Task.Ready - 1); Assert.Equal((first, held), b.View(Fight.Side).TaskHeld); Assert.Equal(5, b.View(Fight.Side).TaskThere);
-        b.Submit(SpaceOrder.Move(first, (place.X, place.Y + 2L * place.ReachMm))); while (b.Tick < 2800 && There(b.Ships[first])) { held = b.Ships[first].Holds; b.Step(); }
-        var next = b.View(Fight.Side).TaskHeld; Assert.Equal((big.Where(s => s.Id != first).OrderByDescending(s => s.Hull).ThenBy(s => s.Id).First().Id, 1), next); Assert.Equal((0, held), (b.Ships[first].Holds, b.Ships[first].Stood));
-        b.Submit(SpaceOrder.Move(first, (place.X, place.Y))); while (b.Tick < 3600 && !There(b.Ships[first])) b.Step(); b.Step(); Assert.Equal((next.Ship, 0), (b.View(Fight.Side).TaskHeld.Ship, b.Ships[first].Holds));
+        int flag = b.Flagship(Fight.Side); Assert.Equal("Jubilee", b.Ships[flag].Class.Name);
+        bool There(SpaceShip s) => place.Has(s.Motion.Xmm, s.Motion.Ymm); (int Ship, int Ticks) Held() => b.View(Fight.Side).TaskHeld;
+        void Until(Func<bool> so, int most) { for (int end = b.Tick + most; b.Tick < end && !so();) { b.Step(); Assert.Equal(big.Any(There) ? 1 : 0, big.Count(s => s.Holds > 0)); } Assert.True(so(), $"tick {b.Tick}"); }
+        foreach (var s in big.Where(s => s.Id != flag)) b.Submit(SpaceOrder.Move(s.Id, (place.X, place.Y))); Until(() => big.Any(There), 900); int first = Held().Ship; Assert.True(first >= 0 && first != flag);
+        b.Submit(SpaceOrder.Move(flag, (place.X, place.Y))); int had = 0; Until(() => { if (There(b.Ships[flag])) return true; had = b.Ships[first].Holds; return false; }, 900); Assert.True(had > 1); Assert.Equal((flag, had + 1), Held()); Assert.Equal((0, had), (b.Ships[first].Holds, b.Ships[first].Stood));
+        Until(() => big.All(There), 900); Assert.Equal(flag, Held().Ship); Assert.Equal(5, b.View(Fight.Side).TaskThere);
+        b.Submit(SpaceOrder.Move(flag, (place.X, place.Y + 2L * place.ReachMm))); Until(() => !There(b.Ships[flag]), 900); Assert.Equal((big.Where(s => s.Id != flag).OrderByDescending(s => s.Hull).ThenBy(s => s.Id).First().Id, 1), Held());
+        b.Submit(SpaceOrder.Move(flag, (place.X, place.Y))); Until(() => { if (There(b.Ships[flag])) return true; had = Held().Ticks; return false; }, 900); Assert.Equal((flag, had + 1), Held());
     }
 
     // m7-space-battle T841: beside the ring, for the side that guards it and in a fight about no place nothing has changed: each keeps its place to the others, to the millimetre

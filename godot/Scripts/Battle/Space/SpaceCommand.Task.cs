@@ -47,7 +47,7 @@ public sealed partial class SpaceCommand
 
     string HoldAim() => Watching ? $"One Admiral wants {Place1}, one guards it." : OnGuard ? $"Keep them away from {Place1}. It is lost when {Takers} has stood there for {HoldsFor}.{Alone}" : _called != null ? $"Your dead are in the wreck marked {Duty.Place?.Name}. {Capital(Takers)} has to stand there for {HoldsFor}.{Alone}" : $"Take {Place1}: {Takers} has to stand there for {HoldsFor}.{Alone}";
     /// <summary>With more than one that could: the clock does not go on from one ship to the next (QA-234). rule: m7-space-battle §31.9</summary>
-    string Alone => _log.Ships.Count(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side) > 1 ? !Duty.OneCount ? " Each has its own clock." : _called != null ? " The names are read to one ship at a time: when it goes, the next begins with the first name." : " One at a time: when it goes, the next begins anew." : "";
+    string Alone => _log.Ships.Count(s => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side) > 1 ? !Duty.OneCount ? " Each has its own clock." : _called != null ? " The names are read to one of them, to the flagship when it is there. If that one is lost, they begin again." : " One counts at a time, the flagship if it is there. When that one goes, the count begins again." : "";
     /// <summary>Who counts there: "the Ark or a Mender", and with more than two classes "one of their big ships". Small ships take no place.</summary>
     string Takers { get { var all = _log.Ships.Where((s, i) => _view.Data[s.Class] is { Small: false } c && c.Side != Duty.Side && (OnGuard || Watching || !Gone2(i) && (i == _view.TaskHeld.Ship || (_view.Ship(i)?.State & 4) is null or 0) /* its engines are shot out: it gets nowhere any more */) /* "Bring your Shiv, Grudge, Jubilee, Hauler or Rake" stood there when three of them were lost */).GroupBy(s => s.Class).OrderByDescending(g => g.First().Length).Select(g => g.Count() == 1 ? $"the {g.Key}" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}").ToArray(); if (!OnGuard && !Watching && all.Length > 2) { var mine = all.Select(a => a[(a.IndexOf(' ') + 1)..]).ToArray(); return $"your {string.Join(", ", mine[..^1])} or {mine[^1]}"; } /* by name: which ones are big is written nowhere, and a Dodger that stands there takes nothing (the critic of The Roll Call) */ return all.Length > 2 ? $"one of {(OnGuard ? "their" : "your")} big ships" : all.Length < 2 ? string.Concat(all) : string.Join(", ", all[..^1]) + " or " + all[^1]; } }
 
@@ -103,6 +103,7 @@ public sealed partial class SpaceCommand
     {
         if (_view.TaskHeld.Ship < 0 && !OnGuard && !Watching && Takers == "") return ("None of your big ships can get there any more: now only beating them all wins", Orange); if (_view.TaskHeld.Ship < 0) return (Watching ? "" : OnGuard ? $"Keep them off {Place1}" : $"Bring {Takers} to {Place2}{(_called != null ? " of your dead" : "")}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
         if (!_view.TaskStops && LeavesPlace(_view.TaskHeld.Ship) is var off && off <= Leaves0) return ($"{who} leaves {Place2} in {Mathf.CeilToInt(off)} s, {Clocked(HoldLeft)} short{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", Amber);
+        if (ReadTo && !_view.TaskStops) return ($"The names are read to {Lower1(who)}: {Clocked(HoldLeft)}{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", OnGuard ? Orange : Watching ? Amber : Blue);
         return _view.TaskStops ? ($"{who} is at {Place2}, a ship of {(OnGuard ? "yours" : "the guard")} stops it", Amber) : ($"{who} takes {Place2}: {Clocked(HoldLeft)}{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", OnGuard ? Orange : Watching ? Amber : Blue);
     }
 
@@ -132,7 +133,7 @@ public sealed partial class SpaceCommand
     /// <summary>The same small pennant everywhere (a shield looked like the button that says Defensive, and a pointed one like "play", right under "Space starts": so it has a notch; the critic of 27 December): at its name on the field and at the edge, in the list, on the card of an enemy, at the place, and before the line under the clock that says what it is about. In The Convoy a stranger did not find the two Bonds (order 187).</summary>
     static readonly string[] About = ["#######", "######.", "#####..", "######.", "#######", "#......", "#......"]; const float AboutWide = 12;
     /// <summary>The fight hangs on this ship: it has to get away, or it is what the raiders came for.</summary>
-    public bool IsAbout(int ship) => Duty != null && !Over && Duty.Ships.Contains(ship) && !Lost(ship);
+    public bool IsAbout(int ship) => Duty != null && !Over && (Duty.Ships.Contains(ship) || Duty.OneCount && _view.TaskHeld.Ship == ship) && !Lost(ship); // or it is the one that is counted: one sees at any moment to whom the names are read (the Admiral, 29 December, 06:06)
     static void Stamp(Overlay on, string[] of, Vector2 at, Color ink, bool ground = true) { if (ground) on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(of[0].Length + 4, of.Length + 4)), new Color(Look.Bg, 0.6f)); for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#') on.DrawRect(new Rect2(at + new Vector2(c, r), Vector2.One), ink); }
 
     int _holder = -1; string _aboutPlace = ""; // what is written at the place the fight is about: it carries the small pennant too
@@ -194,6 +195,8 @@ public sealed partial class SpaceCommand
     (int Ship, int Ticks) _atPlace = (-1, 0); // the longest that one of his stood at the place he came for
     /// <summary>He came for a place and has lost: how near he was to it, or that he never went there. "" for everybody else.</summary>
     public string StoodThere(Rules.SpaceResult r) => DutyIs != Rules.SpaceTaskKind.Hold || OnGuard || Watching || r.Winner != 1 - Side ? "" : _atPlace.Ship < 0 ? $"None of your big ships ever stood at {Place1}. " : $"Your {_log.Ships[_atPlace.Ship].Class} stood at {Place1} for {Clocked(MathF.Floor(_atPlace.Ticks * SpaceLog.Tenth))} of the {Clocked(Duty.Ready * SpaceLog.Tenth)} it takes. ";
+    /// <summary>The one count there is a list of names, read to one ship.</summary>
+    bool ReadTo => _called != null && Duty.OneCount; bool AtIt(int ship) => _view.Ship(ship) is { } s && Duty.Place is { } at && at.Has(s.Motion.Xmm, s.Motion.Ymm); string Anew => _called != null ? "The names begin again" : "The count begins again"; static string Lower1(string who) => char.ToLowerInvariant(who[0]) + who[1..];
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>
     void TellPlace()
     {
@@ -203,10 +206,13 @@ public sealed partial class SpaceCommand
         {
             // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
             string who = $"{(Yours(_holder) ? "Your" : "The")} {_log.Ships[_holder].Class}", then = $"and it is {(OnGuard ? "lost" : "taken")}."; int stood = (int)(Duty.Ready * SpaceLog.Tenth - MathF.Ceiling(HoldLeft)); // whole seconds, so that both numbers add up
+            if (Duty.OneCount && was >= 0 && (Lost(was) || !AtIt(was))) { Put(_holder, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is {(Lost(was) ? "lost" : $"out of {Place2}")}. {Anew}, for {Lower1(who)}.", true); return; } // said as a loss: whoever loses here and does not know why it began anew hates this fight (the Admiral, 29 December, 06:06)
+            if (Duty.OneCount && was >= 0) { Put(_holder, $"{(Yours(_holder) ? "Your" : "Their")} flagship is at {Place2}. {(_called != null ? "The names go on" : "The count goes on")}, for the {_log.Ships[_holder].Class}: {Clocked(HoldLeft)} more.", OnGuard); return; } // and he is not punished for the arrival of his own flagship (the Admiral, 06:58)
+            if (ReadTo) { Put(_holder, $"The names are read to {Lower1(who)}: {HoldsFor}, {then}", OnGuard); return; }
             if (was >= 0 && !Lost(was) && stood >= 5) { Put(_holder, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is out of {Place2}, its {Clocked(before)} are gone. {who} has been there for {Clocked(stood)}: {Clocked(HoldLeft)} more, {then}", OnGuard); return; }
-            if (was >= 0 && Duty.OneCount) { Put(_holder, $"{(_called != null ? "The names begin again" : "The count begins again")}, with {(Yours(_holder) ? "your" : "the")} {_log.Ships[_holder].Class}: {HoldsFor}, {then}", OnGuard); return; } // the one before it is gone, and its count with it
             Put(_holder, stood < 5 ? $"{who} is at {Place2}: {HoldsFor}, {then}{(OnGuard && !_view.Data.Params.HoldGuardStops ? " A ship of yours beside it does not stop that: destroy it." : "")}" : $"{who} has been at {Place2} for {Clocked(stood)} already: {Clocked(HoldLeft)} more, {then}", OnGuard); return;
         }
+        if (Lost(was) && Duty.OneCount && Yours(was)) Put(-1, $"Your {_log.Ships[was].Class} is lost at {Place2}, after {Clocked(before)}. {Anew}, for the next one there.", true);
         if (!Lost(was)) Put(was, $"{(Yours(was) ? "Your" : "The")} {_log.Ships[was].Class} is away from {Place2}{(Yours(was) && before >= 5 ? $", its {Clocked(before)} are gone" : "")}. The count begins again.", Yours(was)); /* his own count: kept as long as a loss, "Enemy Statute: shield down" had pushed it out after two seconds (its critic) */
     }
 

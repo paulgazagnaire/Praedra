@@ -28,7 +28,7 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
     /// <summary>Hold: the place it is about. Else null.</summary>
     public GroundMark? Place { get; init; }
 
-    /// <summary>Hold: only one of them at a time counts, the first that came and then the strongest that stands there. When it is lost or leaves, the next one begins at nothing. Else each has a count of its own, side by side. rule: m7-space-battle §31.9</summary>
+    /// <summary>Hold: only one of them at a time counts: the flagship when it is there, else the first that came, and when that one is lost or leaves the strongest that stands there, from the beginning. The flagship takes over a count that has begun. Else each has a count of its own, side by side. rule: m7-space-battle §31.9</summary>
     public bool OneCount { get; init; }
 
     private const int NeverTicks = 100_000_000; // these ships lie in a dock: their drives are cold for longer than any battle lasts
