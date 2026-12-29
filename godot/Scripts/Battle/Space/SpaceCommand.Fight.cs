@@ -222,7 +222,7 @@ public partial class SpaceCommand
     /// <summary>The camera glides to a ship that breaks up and stays with it. While it bursts it has the whole picture; just before the card comes the picture moves on until the wreck stands in the middle of what the card leaves free.</summary>
     void ToWreck(int ship, float takes = Glides)
     {
-        float l = _s.Ships[ship].Kind.Length, across = Math.Clamp(_eye.Across, l / MostWide, l / LeastWide);
+        float l = _s.Ships[ship].Long, across = Math.Max(SpaceEye.Closest, Math.Clamp(_eye.Across, l / MostWide, l / LeastWide)); // the eye goes no nearer than that, and the place under the card is reckoned from the same width
         _eye.Go(across: across, takes: takes, near: true, follow: () => _s.Ships[ship].Flight.Pose(_clock).Origin with { Y = 0 } - From(across, _eye.Turn).On(GetViewportRect().Size * new Vector2(0.5f, 0) + Vector2.Down * Mathf.Lerp(GetViewportRect().Size.Y * Bursts, _card == null ? 0 : CardFrom / 2, Mathf.SmoothStep(0, 1, (_clock - _cardAt) / Rises + 1)))); // the card is made when the battle ends
     }
 }

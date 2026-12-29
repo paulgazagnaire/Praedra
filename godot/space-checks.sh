@@ -47,6 +47,7 @@ for r in $(seq $runs); do
   beside "names-$r" roll quiet=1 own=1 "seed=$r" # the whole list to its last name: a lamp for each, the last one alone, and the card
   beside "reader-$r" roll part=reader own=1 "seed=$r" # to whom the names are read: the first that comes, then the flagship, then another one
   beside "wreck-$r" dying part=wreck setup=the-roll-call own=1 "seeds=1,$((r + 1))" # who takes the place is dying: both answers speak of the count
+  beside "alone-$r" alone own=$((r % 2)) # what he came for is the last of the guard and lies in its dock: the line counts down to the end, the news and the card say why (order 242)
   beside "burnt-$r" burnt part=$(echo home click stay | cut -d' ' -f$r) # what he came for burns: nobody starts a new fight by himself, and the battle stops once and asks (order 223)
   beside "ward-$r" ward part=fire "seed=$r"; beside "clock-$r" ward part=clock "seed=$(echo 6 2 3 | cut -d" " -f$r)" # the ship he has to bring home: who shoots at it stops the battle once, and its clock counts to the jump itself (order 223); other starts of The Convoy are over before anybody can jump
   beside "killers-$r" killers setup=$(echo the-roll-call river-of-stone rose-weather | cut -d' ' -f$r) "seed=$r" $([ $r != 2 ] && echo own=1) # the news and the end card name the same one for a ship that is lost

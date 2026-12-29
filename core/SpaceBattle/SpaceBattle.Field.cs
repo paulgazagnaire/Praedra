@@ -126,6 +126,7 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++) if (_helplessHeld[side] > 0) h.Add(_helplessHeld[side]);
         for (int side = 0; side < 2; side++) if (_outruns[side] > 0) h.Add(_outruns[side]);
         foreach (var s in _ships) if (s.Holds > 0) { h.Add(s.Id); h.Add(s.Holds); }
+        foreach (var s in _ships) if (s.AloneTicks > 0) { h.Add(s.Id); h.Add(s.AloneTicks); } // it gives up by this count. rule: m7-space-battle §31.8
         if (AdmiralPercent(0) + AdmiralPercent(1) > 0) { h.Add(_flag[0]); h.Add(_flag[1]); }
         if (_frontFrom >= 0 || _allSeen) { h.Add(_frontFrom); h.Add(_frontIn); h.Add(_allSeen ? 1 : 0); }
     }

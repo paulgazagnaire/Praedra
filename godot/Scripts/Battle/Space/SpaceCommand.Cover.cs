@@ -19,13 +19,13 @@ public partial class SpaceCommand
     {
         nose = null; _hides = (ship, -1); _snugBy = Vector3.Zero; Vector3? feared = null;
         if (_view.Ship(ship) is not { } s) return goal; var p = Flat(goal); (Vector2 At, float R)[] rock = null; (Vector2 At, float R) by = default; float near = CoverFrom;
-        foreach (var shape in _view.Scene.Rocks) { var all = shape.Circles.Select(Flat).ToArray(); if (Across(all) < s.Class.LengthMm / 1000f * CoverWide) continue; foreach (var c in all) if (p.DistanceTo(c.At) - c.R is var d && d < near) { near = d; rock = all; by = c; } }
+        foreach (var shape in _view.Scene.Rocks) { var all = shape.Circles.Select(Flat).ToArray(); if (Across(all) < s.Class.BoxLengthMm / 1000f * CoverWide) continue; foreach (var c in all) if (p.DistanceTo(c.At) - c.R is var d && d < near) { near = d; rock = all; by = c; } }
         if (rock == null || near >= 0) return goal; /* under the pointer itself (order 171): the rules lay it alongside the rock as near to that as its hull has room (order 216) */ var from = by.At; var way = p - by.At;
         if (near < 0 && Feared(ship, goal).Select(k => ((int Id, Vector3 At)?)(k.Id, k.At)).FirstOrDefault() is (int id, { } foe)) { _hides = (ship, id); feared = foe; from = rock.Aggregate(Vector2.Zero, (a, c) => a + c.At) / rock.Length; way = from - Flat(foe); }
         if (feared == null || way.LengthSquared() < 1) return goal; /* nobody to hide from: alongside the rock, where the rules find room for its hull (order 216) */ way = way.Normalized(); float room = s.Class.RockRoomMm / 1000f + CoverOff, far = 0; var rooms = _view.Scene.RockCircles.Select(Flat).ToArray(); bool moved = true;
         while (moved && far < 20000) { moved = false; foreach (var c in rooms) { var a = from + way * far - c.At; float r = c.R + room; if (a.LengthSquared() >= r * r) continue; float along = a.Dot(way); far += -along + MathF.Sqrt(Math.Max(0, along * along - a.LengthSquared() + r * r)) + 0.5f; moved = true; } } // out along that line until there is room beside every rock
         var to = from + way * far; if (to.DistanceTo(p) > CoverMost || to.Length() > Scene.Radius - 5) return goal; var place = new Vector3(to.X, goal.Y, to.Y);
-        if (feared is { } fear) { var side = way.Orthogonal() * (s.Class.LengthMm / 1000f * 0.45f); if (!new[] { to - side, to + side }.All(end => rooms.Any(r => Between(Flat(fear), end, r.At) < r.R))) nose = Facing(place, fear); }
+        if (feared is { } fear) { var side = way.Orthogonal() * (s.Class.BoxLengthMm / 1000f * 0.45f); if (!new[] { to - side, to + side }.All(end => rooms.Any(r => Between(Flat(fear), end, r.At) < r.R))) nose = Facing(place, fear); }
         _snugBy = place - goal; return place;
         static float Across((Vector2 At, float R)[] all) => Math.Max(all.Max(c => c.At.X + c.R) - all.Min(c => c.At.X - c.R), all.Max(c => c.At.Y + c.R) - all.Min(c => c.At.Y - c.R));
     }
@@ -87,8 +87,8 @@ public partial class SpaceCommand
     /// <summary>Whether the line between these two goes through the hull of that friend, as it lies now.</summary>
     bool Stops(int friend, Vector3 from, Vector3 to)
     {
-        var pose = _s.Ships[friend].Flight.Pose(_clock); var turn = pose.Basis.Orthonormalized().Transposed(); Vector3 a = turn * (from - pose.Origin), d = turn * (to - pose.Origin) - a; float begins = 0, ends = 1;
-        foreach (var (p, way, half) in new[] { (a.X, d.X, _log.Ships[friend].Width / 2), (a.Z, d.Z, _log.Ships[friend].Length / 2) }) { if (Math.Abs(way) < 1e-3f) { if (Math.Abs(p) > half) return false; continue; } float one = (-half - p) / way, two = (half - p) / way; begins = Math.Max(begins, Math.Min(one, two)); ends = Math.Min(ends, Math.Max(one, two)); }
+        if (_view.Ship(friend)?.Class is not { } hull) return false; var pose = _s.Ships[friend].Flight.Pose(_clock); var turn = pose.Basis.Orthonormalized().Transposed(); Vector3 a = turn * (from - pose.Origin), d = turn * (to - pose.Origin) - a; float begins = 0, ends = 1;
+        foreach (var (p, way, half) in new[] { (a.X, d.X, hull.BoxWidthMm / 2000f), (a.Z, d.Z, hull.BoxLengthMm / 2000f) }) { if (Math.Abs(way) < 1e-3f) { if (Math.Abs(p) > half) return false; continue; } float one = (-half - p) / way, two = (half - p) / way; begins = Math.Max(begins, Math.Min(one, two)); ends = Math.Min(ends, Math.Max(one, two)); }
         return begins <= ends;
     }
 
