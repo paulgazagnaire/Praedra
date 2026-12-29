@@ -14,6 +14,7 @@ public sealed class Rings : SpaceMap
     public override string Words => "Two fords through a river of stones. Hold one.";
     /// <summary>The ring bends round its stones and its shadow runs over them: neither may turn without them.</summary>
     public override bool Stands => true;
+    public override float StepsBack => 0.44f;
     public override SunLook Sun => new() { From = 17, Up = 37, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.135f, 0.132f, 0.150f), Below = new(0.160f, 0.130f, 0.100f), Back = new(0.80f, 0.75f, 0.68f) };
     public override GasLook Gas => null;
 

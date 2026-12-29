@@ -149,7 +149,7 @@ public partial class SpaceCommand
     (string Then, string Left)? AtPlace(int[] go)
     {
         if (DutyIs != Rules.SpaceTaskKind.Hold || OnGuard || Watching || Duty.Place is not { } at || !go.Contains(_view.TaskHeld.Ship)) return null;
-        return (_view.TaskThere > go.Count(i => _view.Ship(i) is { } s && at.Has(s.Motion.Xmm, s.Motion.Ymm)) ? "but the next one there needs longer" : "but the count begins again", $"{(go.Length == 1 ? "It" : $"Your {_log.Ships[_view.TaskHeld.Ship].Class}")} needs {Clocked(HoldLeft)} more at {Place2}");
+        return (!Duty.OneCount && _view.TaskThere > go.Count(i => _view.Ship(i) is { } s && at.Has(s.Motion.Xmm, s.Motion.Ymm)) ? "but the next one there needs longer" : $"but {Lower1(Anew)}", $"{(go.Length == 1 ? "It" : $"Your {_log.Ships[_view.TaskHeld.Ship].Class}")} needs {Clocked(HoldLeft)} more at {Place2}");
     }
     /// <summary>One of theirs that he knows of can shut everybody in, but its field is not on: it goes on by itself as soon as somebody leaves (rule: m7-space-battle §21.2). "Retreat takes about 25 s" and "about half of them get away" stood there, and nine seconds later nobody could jump (QA-252: with such a ship 34 of 100 jump, without one 68). A Subpoena or a Snare; null: none.</summary>
     public string Jailers() => Watching ? null : _view.Ships.Where(s => s.Side != Side && s.Class.HasField && !ShotOut(s)).Select(s => s.Class.Name).Concat(_view.Marks.Where(m => !Yours(m.Id) && m.Class.HasField).Select(m => m.Class.Name)).FirstOrDefault();
