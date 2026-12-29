@@ -161,10 +161,10 @@ public static partial class SpaceChart
     {
         float mix = ((SpaceIcons.Sieve(cx, cy) + 0.5f) / 64 - 0.5f) * 0.12f; switch (place)
         {
-            case "rings": // streams that bend round their planet, straw and grey, broad and narrow, with two true gaps; the moon to the east has cut its lane into them; and the planet's shadow, aslant over the whole field
+            case "rings": // streams that bend round their planet, cold grey, only the river golden, broad and narrow, with two true gaps; the moon to the east has cut its lane into them; and the planet's shadow, aslant over the whole field
             {
                 var (from, lane, sun) = Rings.OnChart(u * 7.5f, v * 7.5f); bool In(float a, float b) => from > a && from < b; float fine = Noise(from * 1.9f + 40, 3) * 0.55f + Noise(from * 5.3f + 40, 9) * 0.45f, way = Step(1.5f, 0.6f, MathF.Abs(from - 25.95f)), gap = In(21.0f, 21.7f) || In(21.85f, 22.4f) || In(31.3f, 31.7f) || In(31.85f, 32.2f) ? 1 : 0;
-                float light = In(20.6f, 21.0f) || In(32.2f, 32.6f) ? 0.90f : 0.22f + 0.62f * fine; return (light * (1 - 0.94f * Math.Max(gap, 0.8f * (1 - lane))) * (1 - 0.45f * way) * (0.55f + 0.45f * sun), In(14.9f, 20.6f) || In(24.5f, 27.9f) || In(32.6f, 37.4f));
+                float light = In(20.6f, 21.0f) || In(32.2f, 32.6f) ? 0.90f : 0.22f + 0.62f * fine; return (light * (1 - 0.94f * Math.Max(gap, 0.8f * (1 - lane))) * (1 - 0.45f * way) * (0.55f + 0.45f * sun), In(24.5f, 27.9f));
             }
             case "dustring": // the ring's own streams bent round their planet, broad and narrow, sand and dark; a clean gap to the south; and the planet's shadow, aslant over the whole field
             {
