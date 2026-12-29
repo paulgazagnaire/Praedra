@@ -262,6 +262,8 @@ public sealed record SpaceParams
     public int CiwsThinPercent { get; init; } = 100;
     /// <summary>So many points of CIWS damage at the bare engines of an armoured ship are one engine hit. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
     public int EngineBitePoints { get; init; } = 100;
+    /// <summary>A ship in its dock that is all that is left of its side gives up when an armed enemy has had it in reach for so long; 0 = never. Admiral (order 242). rule: m7-space-battle §31.8</summary>
+    public int DockGivesUpTicks { get; init; } = 600;
     /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
     public int HelplessTicks { get; init; } = 150;
     /// <summary>... but not while a ship of that side has lost hull within so many ticks: whoever is being shot to pieces has not got away; 0 = at once. rule: m7-space-battle §15.3 (QA-238)</summary>

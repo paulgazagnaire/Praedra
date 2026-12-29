@@ -175,6 +175,9 @@ public sealed partial class SpaceShip
     internal long ShieldLost, HullLost;
     internal int HurtBy = -1;       // who did the last damage to it
     internal int LastBy = -1;
+    /// <summary>Alone in its dock it gave up: it is destroyed, and no shell did it. rule: m7-space-battle §31.8</summary>
+    public bool GaveUp { get; internal set; }
+    internal int AloneTicks; internal bool Pressed; // in its dock, the last of its side: so long an armed enemy has had it in reach, and whether one has now. rule: m7-space-battle §31.8
     internal int[] OverIt = Array.Empty<int>(); internal int OverAt = -1; // who lies over or under it, and when that was asked. rule: m7-space-battle §12.15
     internal int FriendAhead = -1, HeldAt = -1_000, SilentSince = -1; // the friend that stands before half of its turrets, the last tick in which one of them had to wait, and since when half of them do. rule: m7-space-battle §11.9
     internal SquadronState? Squadron; // only a squadron has it. rule: m7-space-battle §14
@@ -479,6 +482,7 @@ public sealed partial class SpaceBattle
         CloseIn();
         MoveFlags();
         CountHold();
+        DocksGiveUp();
         CheckEnd();
         _done = Tick;
         CloseTick();
