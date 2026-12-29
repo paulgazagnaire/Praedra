@@ -19,17 +19,17 @@ public class SpaceConvoyAtTheRiverTests
         return b;
     }
 
-    // m7-space-battle T755: the player's ships without a gun hold the places of those that wait. Sent home at once they are all away, none lost, and everybody who waited is on the field within 65 s, before the big guns speak at the
-    // earliest a little later; twelve starts. Whoever keeps them has nobody more by then
+    // m7-space-battle T755: the player's ships without a gun hold the place of the one that waits. Sent home at once they are all away, none lost, and the Mandate is on the field within 50 s; twelve starts. Whoever keeps them does not have
+    // it by then
     [Theory, InlineData(true), InlineData(false)]
     public void WhoeverIsSentHomeMakesRoom(bool home)
     {
         var later = Fight.Later[Fight.Side]; var start = Fight.Fleets[Fight.Side].Ships; int unarmed = start.Count(s => Real[s.Class].Batteries.IsEmpty);
-        Assert.Equal(SpaceFleet.MostShips, start.Length); Assert.InRange(later.Length, 1, unarmed); // there is a place for each of them without losing a warship
+        Assert.Equal(SpaceFleet.MostShips, start.Length); Assert.Equal("Mandate", Assert.Single(later).Class); Assert.True(unarmed > 0);
         Assert.True(later.Min(s => Real[s.Class].Cost) > start.Where(s => Real[s.Class].Batteries.IsEmpty).Max(s => Real[s.Class].Cost)); // and it pays
         Parallel.For(1, 13, n =>
         {
-            var b = Begun((ulong)n, home, 650); var own = b.Ships.Where(s => s.Side == Fight.Side).ToList();
+            var b = Begun((ulong)n, home, 500); var own = b.Ships.Where(s => s.Side == Fight.Side).ToList();
             Assert.Equal(home ? 0 : later.Length, b.Reserve(Fight.Side).Count());
             Assert.Equal(home ? unarmed : 0, own.Count(s => s.Left)); Assert.Equal(home ? start.Length - unarmed + later.Length : start.Length, own.Count(s => !s.Gone && !s.InDeep));
         });
