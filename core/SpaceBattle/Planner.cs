@@ -130,12 +130,18 @@ internal sealed partial class Planner
         s.RoundGas = _p.Fog && _scene.Gas.Length > 0;
         LayRooms(s);
         foreach (var w in ways()) yield return w;
-        if (s.Best != null || s.OnlyClear || !s.RoundGas) yield break;
+        if (s.OnlyClear || !s.RoundGas || s.Best != null && !StandsBeforeACloud(s)) yield break;
         s.RoundGas = false;
         LayRooms(s);
         s.Attack = new AttackState { PassSide = s.Attack.PassSide, Flow = s.Attack.Flow };
         foreach (var w in ways()) yield return w;
     }
+
+    /// <summary>
+    /// A small ship on its way behind the stern of its target steers by the nearest wall and knows no way round a wide one: with a cloud in front it would lie still there. That is no way round, so it goes through.
+    /// rule: m7-space-battle §10.9 (order 234)
+    /// </summary>
+    private bool StandsBeforeACloud(Search s) => _p.RoundGasPercent > 0 && s.Attack.Post.Kind == PostKind.Astern && NeverStands(s.Q.Class) && Rests(s.Q.Class, s.Best!.Plan.Frames) > RestTicks;
 
     /// <summary>A search for the way on from a plan. rule: m7-space-battle §7.7</summary>
     public Search Onward(PlanRequest q, Plan on, bool rests)
