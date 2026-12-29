@@ -77,19 +77,19 @@ vec3 heap(vec2 at, float seed, float up_wall, float torn) {
 // The machine at work: every drum along its front throws up what it tears off, a pale fan over the old ground before it, and where the teeth bite the lamps make it bright. q: as the first cut lies (km)
 vec3 at_work(vec3 c, vec3 q, float on_floor) {
 	float whole = machine_at.w / 0.165, ahead = machine_at.y - 0.205 * whole - q.z, side = abs(q.x - machine_at.x) / machine_at.z, aside = max(side - 0.85, 0.0) * machine_at.z; if (machine_at.w <= 0.0) return c;
-	float far = max(ahead, 0.0), near = smoothstep(mix(-3.6, -1.9, on_floor), mix(-0.4, -0.3, on_floor), ahead), off = sqrt(far * far + aside * aside); vec2 p = vec2(q.x * 0.13, q.z * 0.10 + drift * 0.006);
+	float far = max(ahead, 0.0), near = smoothstep(mix(-3.6, -1.9, on_floor), mix(-0.4, -0.3, on_floor), ahead), off = sqrt(far * far + 2.5 * aside * aside); vec2 p = vec2(q.x * 0.13, q.z * 0.10 + drift * 0.006);
 	vec4 big = textureLod(grain, p, 1.0); vec2 swim = q.xz + vec2(0.0, -drift * 0.02) + 0.5 * (big.xy - 0.5); float crust = 0.62 * texture(grain, swim * 0.23).r + 0.38 * texture(grain, swim * 0.71 + 0.3).r, plates = smoothstep(0.47, 0.53, crust + 0.10 * smoothstep(0.3, 3.0, off) - 0.10 * exp(-off / 0.5));
 	c += vec3(0.085, 0.0080, 0.0030) * near * exp(-off / 2.6) * (0.35 + 1.2 * (1.0 - plates)); // what it lights round about
-	float rests = exp(-off * off / 5.5), heat = near * rests * (1.12 - 0.30 * smoothstep(0.0, 1.6, off) + 1.1 * (0.47 - crust)) * (1.0 - (0.72 - 0.35 * exp(-off / 0.35)) * plates); // molten where it bites; black plates swim on it, more and more of them farther out
-	vec3 fire = mix(vec3(0.0), vec3(0.30, 0.020, 0.008), smoothstep(0.02, 0.24, heat)); fire = mix(fire, vec3(0.80, 0.090, 0.030), smoothstep(0.22, 0.55, heat)); fire = mix(fire, vec3(1.25, 0.88, 0.48), smoothstep(0.55, 1.00, heat));
+	float rests = exp(-off * off / 5.5) * smoothstep(3.0, 1.9, off + 1.2 * (crust - 0.5)), heat = near * rests * (1.12 - 0.30 * smoothstep(0.0, 1.6, off) + 1.1 * (0.47 - crust)) * (1.0 - (0.72 - 0.35 * exp(-off / 0.35)) * plates); // molten where it bites; black plates swim on it, more and more of them farther out
+	vec3 fire = mix(vec3(0.0), vec3(0.26, 0.016, 0.007), smoothstep(0.02, 0.24, heat)); fire = mix(fire, vec3(0.74, 0.070, 0.024), smoothstep(0.24, 0.80, heat)); fire = mix(fire, vec3(1.95, 1.28, 0.52), smoothstep(0.50, 0.95, heat) * smoothstep(0.75, 0.20, off + 0.9 * (crust - 0.4))); // one hot mouth under the hull, duller the farther out
 	return mix(c, fire * mix(1.0, quiet, 0.6), smoothstep(0.0, 0.25, heat));
 }
 
 // what one sees where a cut runs out behind the horizon: the thin air where the edge of the world ran, and deeper in the pit's own dust, so that no star shines through what was the world and its steps go down into something. a: how full it is
-vec4 pit_of(vec3 rim_n, float in_, float sun_side) {
+vec4 pit_of(vec3 rim_n, float in_, float sun_side, float warm) { // warm: how red it is; the pit beside the machine is dark, or it takes the eye from the fire
 	vec2 at = on_map(rim_n); float full = smoothstep(0.6, 4.5, in_), billow = 0.6 * textureLod(gas_map, folded(at * vec2(0.05, 0.09) + 0.3), 1.0).x + 0.4 * textureLod(gas_map, folded(at * 0.21 + in_ * 0.03), 1.0).x;
-	vec3 c = sulphur * (exp(-in_ * 1.6) * 0.09 + exp(-in_ * 0.6) * 0.03) * (0.10 + 1.15 * sun_side * sun_side) + vec3(0.024, 0.009, 0.006) * smoothstep(0.3, 8.5, in_) * smoothstep(0.10, 0.80, textureLod(gas_map, folded(at * vec2(0.03, 0.05) + in_ * 0.012), 1.5).x);
-	return vec4(c + mix(vec3(0.013, 0.0105, 0.0075), vec3(0.012, 0.0070, 0.0052), smoothstep(2.5, 9.0, in_)) * full * (0.15 + 1.75 * billow), full);
+	vec3 c = sulphur * (exp(-in_ * 1.6) * 0.09 + exp(-in_ * 0.6) * 0.03) * (0.10 + 1.15 * sun_side * sun_side) + mix(vec3(0.024, 0.009, 0.006), vec3(0.150, 0.026, 0.011), warm) * smoothstep(0.3, 8.5, in_) * smoothstep(0.10, 0.80, textureLod(gas_map, folded(at * vec2(0.03, 0.05) + in_ * 0.012), 1.5).x);
+	return vec4(c + mix(vec3(0.013, 0.0105, 0.0075), mix(vec3(0.012, 0.0070, 0.0052), vec3(0.046, 0.0125, 0.0070), warm), smoothstep(2.5, 9.0, in_)) * full * (0.15 + 1.75 * billow), full);
 }
 
 void fragment() {
@@ -129,19 +129,19 @@ void fragment() {
 				c = mix(c, vec3(0.210, 0.190, 0.148) * (0.6 + 0.7 * b1.r) * (sun * 4.6 * lit + shade * 2.6), 0.80 * far_in * smoothstep(line * 1.3, line * 0.4, over_it));
 			}
 			// it was hot down there, and the deepest still is: dull red between plates that have gone cold, and what it lights
-			float hot = smoothstep(7.5, 15.5, deep), plates = smoothstep(0.40, 0.72, 0.55 * b0.g + 0.45 * b1.r); c += vec3(0.80, 0.085, 0.022) * (box_from[which].w < 0.5 ? 0.15 : 0.75) * hot * (0.020 + (face == 1 ? 0.15 * plates : 0.16 * exp(-foot_of / 1.1) + 0.22 * plates * die(floor(deep * 1.35) + 0.5)));
-			if (face != 1 && (face == 2 || w.x > 0.0)) { vec4 pit = pit_of(rim_n, -over, sun_side); c = mix(c, pit.rgb, 1.0 - smoothstep(1.0, 10.0, out_at - a1 + 5.0 * (b0.r - 0.5))); } // a plane through a ball ends in an arc, and the wall stands there like a hill: its far end goes down in the dust
+			float hot = smoothstep(7.5, 15.5, deep), plates = smoothstep(0.40, 0.72, 0.55 * b0.g + 0.45 * b1.r); c += vec3(0.80, 0.085, 0.022) * mix(0.12, 1.4, smoothstep(7.0, 17.0, on_map(normalize(at)).y)) * hot * (0.020 + (face == 1 ? 0.15 * plates : 0.16 * exp(-foot_of / 1.1) + 0.22 * plates * die(floor(deep * 1.35) + 0.5)));
+			if (face != 1 && (face == 2 || w.x > 0.0)) { vec4 pit = pit_of(rim_n, -over, sun_side, smoothstep(7.0, 17.0, on_map(rim_n).y)); c = mix(c, pit.rgb, 1.0 - smoothstep(1.0, 10.0, out_at - a1 + 5.0 * (b0.r - 0.5))); } // a plane through a ball ends in an arc, and the wall stands there like a hill: its far end goes down in the dust
 			float mist = 1.0 - exp(-(a1 - t) * 0.020); c = mix(c, sulphur * 0.16 * (0.25 + sun_side), mist * 0.22); air = 0.0;
 		}
 		if (gone) { // here was the world: only the thin air still lies where its edge ran, and dust that the heat below lights
-			vec4 pit = pit_of(rim_n, -over, sun_side); halo = pit.rgb;
+			vec4 pit = pit_of(rim_n, -over, sun_side, smoothstep(7.0, 17.0, on_map(rim_n).y)); halo = pit.rgb;
 			ALBEDO = world_out(halo, FRAGCOORD.xy); ALPHA = max(clamp(max(halo.r, halo.g) * 14.0, 0.0, 1.0), 0.96 * pit.a);
 		} else {
 			if (!cut) {
 				float rim = -rim_of(n * radius); vec2 p = on_map(n); vec4 a = texture(grain, p * 0.043), b = texture(grain, p * 0.27 + a.xy * 0.08), g = texture(gas_map, folded(p * 0.019 + 0.3)), far = texture(gas_map, folded(p * 0.0085 + 0.4));
 				// the ground: black ash, paler where the wind has swept it, the beds of dead rivers and the salt of the lakes they fed
 				vec4 l = texture(land, p / 72.0 + 0.5 + (b.rg - 0.5) * 0.0011); float swept = smoothstep(0.42, 0.72, 0.5 * a.r + 0.5 * far.x), salt = smoothstep(0.02, 0.30, l.g) * (0.55 + 0.45 * smoothstep(0.35, 0.65, a.r)), shore = 1.0 - 0.35 * smoothstep(0.35, 0.0, abs(fract(l.g * 5.0) - 0.5)) * (1.0 - l.g);
-				vec3 ground = mix(vec3(0.0062, 0.0060, 0.0064), vec3(0.0135, 0.0128, 0.0125), 0.5 * l.a + 0.5 * swept * (0.4 + 0.9 * b.r)); ground = mix(ground, vec3(0.022, 0.0215, 0.021), 0.35 * salt); // burnt out: one dark ground, so that the ships, the rim and the fire are all there is to see
+				vec3 ground = mix(vec3(0.0062, 0.0060, 0.0064), vec3(0.0135, 0.0128, 0.0125), 0.5 * l.a + 0.5 * swept * (0.4 + 0.9 * b.r)); float behind = smoothstep(9.0, 19.0, max(p.y, p.x)); ground = mix(ground, vec3(0.022, 0.0215, 0.021), 0.35 * salt); ground = mix(ground, ground * 1.9 + vec3(0.115, 0.120, 0.124) * (0.75 * salt * shore + 0.6 * l.r) * (0.45 + 0.9 * b.r), behind); // whoever turns round to where no fire is still sees that rivers ran here; // burnt out: one dark ground, so that the ships, the rim and the fire are all there is to see
 				float under = 1.0 - 0.38 * exp(-dot(p, p) / 420.0), light = 0.05 + 2.1 * clamp(nl, 0.0, 1.0) + 0.45 * (3.2 * (l.b - 0.5) + 2.2 * (a.r - texture(grain, (p + vec2(day_from.x, -day_from.z) * 0.10) * 0.043).r) + 0.9 * (b.r - texture(grain, (p + 0.03) * 0.27 + a.xy * 0.08).r)) * smoothstep(-0.1, 0.35, nl); light = max(light, 0.02);
 				vec3 sun = vec3(1.0, 0.86, 0.58) * 1.55; c = under * ground * (sun * light * 1.35 + vec3(0.16, 0.16, 0.19) * 1.2);
 				c = mix(c, vec3(0.060, 0.054, 0.044) * (sun * light * 0.75 + 0.05) * (0.35 + 1.1 * b.r), 0.85 * smoothstep(-1.1, -0.1, rim) * smoothstep(0.42, 0.62, b.r + 0.35 * smoothstep(-0.6, 0.0, rim))); // the rind, broken along the edge

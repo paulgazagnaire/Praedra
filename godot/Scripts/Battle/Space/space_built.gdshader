@@ -112,7 +112,7 @@ void fragment() {
 	sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
 #endif
 #ifdef DEEP
-	if (hearth.w > 0.0) { vec3 to = hearth.xyz - v_world; to += hearth_along * clamp(-dot(to, hearth_along) / dot(hearth_along, hearth_along), -1.0, 1.0); float away = length(to); sky += hearth_ink * clamp(dot(wn, to / away) * 0.85 + 0.15, 0.0, 1.0) / (1.0 + away * away / (hearth.w * hearth.w)); }
+	if (hearth.w > 0.0) { vec3 to = hearth.xyz - v_world; to += hearth_along * clamp(-dot(to, hearth_along) / dot(hearth_along, hearth_along), -1.0, 1.0); float away = length(to); sky += hearth_ink * max(dot(wn, to / away), 0.0) * smoothstep(0.75, 0.15, wn.y) / (1.0 + away * away / (hearth.w * hearth.w)); }
 #endif
 	v_albedo = skin; v_shade = shade; v_sky = sky; v_gas_dark = v_gas_lit = vec3(0.0); v_sunk = 0.0; // all of them always: one that is left out shifts the others
 #ifdef BEHIND // in the small picture (SpaceBehind) no lamp shines: the sun is worked out here, and the gas comes when that picture is laid under the ships
