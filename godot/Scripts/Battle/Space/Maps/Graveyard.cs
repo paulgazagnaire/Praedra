@@ -15,6 +15,7 @@ public sealed class Graveyard : SpaceMap
     public override string Words => "Dead ships make walls and doors. Hold a door.";
     public override Color ChartGas => new("#6f8794"); public override Color ChartSolid => new("#a5b3bb");
 
+    public override float Quieter => 0.62f; public override float DeadSteel => 1; // two strangers looked for the ships here and gave 2 of 10: once those have their names, whatever is dead goes cold, dull and dark
     public override SunLook Sun { get; } = new() { From = 284, Up = 12, Colour = new(0.84f, 0.94f, 1.0f), Strength = 1.40f, Above = new(0.072f, 0.105f, 0.138f), Below = new(0.058f, 0.080f, 0.102f) };
     public override GasLook Gas { get; } = new() { Deep = new(0.0038f, 0.0062f, 0.0088f), Middle = new(0.0150f, 0.0245f, 0.0335f), Bright = new(0.150f, 0.205f, 0.245f), Amount = 0.45f, Open = 0.93f, Banks = 0.85f, Shore = 0.17f, Seed = 21, Sunlight = 2.0f, Veils = 0.10f, VeilColour = new(0.012f, 0.020f, 0.030f) };
 
