@@ -19,11 +19,13 @@ public static class RimWatch
         return foes.Find(s => s.Class.Small && !s.Leaving && AlongTheEdge(s.Motion, v.Scene.RadiusMm) && s.Motion.Speed > s.Class.TopSpeed / 2 && foes.TrueForAll(f => f == s || Far(f, s) > AloneMm))?.Id ?? -1;
     }
 
-    /// <summary>The ship of ours that must get away and that they see now, while no big one of ours is near it; -1 when there is none.</summary>
+    /// <summary>
+    /// The ship of ours that must get away and that they see now, while no big one of ours is near it; -1 when there is none. Not one that is told to leave: its drive shines, the order itself has said that they see it from then on (§31.7), and nobody has found it.
+    /// </summary>
     public static int Found(SpaceView v, int side)
     {
         if (v.Scene.Task is not { Kind: SpaceTaskKind.Escort } task || task.Side != side) return -1;
-        return v.Ships.Where(s => task.Ships.Contains(s.Id) && (s.SeenBy >> 1 - side & 1) != 0 && !v.Ships.Any(f => f.Side == side && f.Id != s.Id && !f.Class.Small && !task.Ships.Contains(f.Id) && Far(f, s) <= NearMm)).Select(s => s.Id).OrderBy(i => i).DefaultIfEmpty(-1).First();
+        return v.Ships.Where(s => task.Ships.Contains(s.Id) && !(v.Data.Params.GuardedShine && s.Order?.Kind == SpaceOrderKind.Retreat) && (s.SeenBy >> 1 - side & 1) != 0 && !v.Ships.Any(f => f.Side == side && f.Id != s.Id && !f.Class.Small && !task.Ships.Contains(f.Id) && Far(f, s) <= NearMm)).Select(s => s.Id).OrderBy(i => i).DefaultIfEmpty(-1).First();
     }
 
     private static long Far(ShipView a, ShipView b) => SpaceMath.Length(a.Motion.Xmm - b.Motion.Xmm, a.Motion.Ymm - b.Motion.Ymm);
