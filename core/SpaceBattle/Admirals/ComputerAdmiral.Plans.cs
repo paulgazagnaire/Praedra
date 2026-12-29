@@ -223,10 +223,11 @@ public sealed partial class ComputerAdmiral
         if (AllAtOnce)
         {
             int had = _bendAt; long most = Math.Max(SplitTicks, Spread(Bends(_round), true));
+            // the way with the little more room may turn up to SwingAtWorst here: with 80 degrees for both he came round the same side 34 times of 34 in What the Hand Left. rule: m7-space-battle §30.3 (From one side)
             foreach (int at in BendsAt)
             {
                 _bendAt = at;
-                if (Roomy(-_round) && Bends(-_round) is var bends && bends.TrueForAll(c => Swing(c.Ship, c.At, c.On) <= SwingMost) && Spread(bends, true) <= most) { _round = -_round; return; }
+                if (Roomy(-_round) && Bends(-_round) is var bends && bends.TrueForAll(c => Swing(c.Ship, c.At, c.On, false) <= SwingMost && Swing(c.Ship, c.At, c.On, true) <= SwingAtWorst) && Spread(bends, true) <= most) { _round = -_round; return; }
             }
             _bendAt = had;
             return;
