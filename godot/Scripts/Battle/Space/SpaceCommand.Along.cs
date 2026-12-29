@@ -7,7 +7,7 @@ using Rules = Praedra.Core.SpaceBattle;
 namespace PraedraViewer.Battle.Space;
 
 // The view goes with a chase (order 114). Both fleets fly off over the field, so from the first moment on the nearest of those who run and the nearest of those who hunt stay in the middle of the picture, as near as that allows. The last seconds of a ship, before it jumps or breaks, belong to it:
-// it is seen to go. The first slide, pinch or turn takes the view for good; "Follow" under the clock, or its key, gives it back. The same in every other battle, and there a second press of 0 does it too.
+// it is seen to go. The first slide, pinch or turn takes the view for good; "Follow" under the clock, or its key, gives it back. The same in every other battle, where it says "To the fight", and there a second press of 0 does it too.
 public partial class SpaceCommand
 {
     const float InMiddle = 0.66f, LastWide = 9000; // share of the picture both stay inside, a little less than the 70 of 100 that were ordered, for the view comes a moment later; metres across at the most while it belongs to one that jumps
@@ -118,7 +118,7 @@ public partial class SpaceCommand
     /// <summary>Under the clock, as long as the view stands where the player has left it, in a chase always, else when somebody who shoots is not in it; returns how much room it took.</summary>
     float WriteFollow(SpacePane p, float mid, float y)
     {
-        if (!CanFollow) return 0; var box = new Rect2(mid - FollowWide / 2, y + 2, FollowWide, FollowHigh); bool on = box.HasPoint(Pointer), key = FollowKey; if (on) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, 0.25f)); p.Frame(box, on ? Ui.You : Look.Line);
-        float wide = SpacePane.Wide("Follow"), all = wide + (key ? 10 + SpacePane.Wide("F") : 0), x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, "Follow", on ? Bright : Look.Text); if (key) p.Words(x + wide + 10, box.Position.Y + 2, "F", Look.Muted); p.Spots.Add(new(box, "follow", 0)); return FollowHigh + 6;
+        if (!CanFollow) return 0; bool key = FollowKey; string says = Chased ? "Follow" : "To the fight"; float wide = SpacePane.Wide(says), all = wide + (key ? 10 + SpacePane.Wide("F") : 0), broad = Math.Max(FollowWide, all + 24); var box = new Rect2(MathF.Round(mid - broad / 2), y + 2, MathF.Round(broad), FollowHigh); bool on = box.HasPoint(Pointer); if (on) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, 0.25f)); p.Frame(box, on ? Ui.You : Look.Line);
+        float x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, says, on ? Bright : Look.Text); if (key) p.Words(x + wide + 10, box.Position.Y + 2, "F", Look.Muted); p.Spots.Add(new(box, "follow", 0)); return FollowHigh + 6;
     }
 }

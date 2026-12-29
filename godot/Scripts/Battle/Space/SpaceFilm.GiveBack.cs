@@ -7,7 +7,7 @@ using Rules = Praedra.Core.SpaceBattle;
 namespace PraedraViewer.Battle.Space;
 
 // The view that he has taken and gives back (River of Stone as a stranger, 29 December: one press of 0, and it followed nobody for almost four minutes): --space-trial giveback [setup=first] [seed=1].
-// A second press of 0 is back at the fight, also while the battle stands; "Follow" stands under the clock once somebody who shoots has been outside for three seconds, and not before; a click on it or F does the same.
+// A second press of 0 is back at the fight, also while the battle stands; "To the fight" stands under the clock once somebody who shoots has been outside for three seconds, and not before; a click on it or F does the same.
 public partial class SpaceFilm
 {
     IEnumerable<int> GivesBack()
@@ -27,8 +27,8 @@ public partial class SpaceFilm
             if (View.Result != null) break; if (_c.Paused) Hit(Key.Space); foreach (int i in Go(() => Size * new Vector2(0.55f, 0.5f), 0.2f)) yield return i;
             foreach (int i in Pan(new Vector2(14, 0), 0.5f)) yield return i; yield return 0; Check("a slide takes the view, and as long as he sees who shoots nothing is said", !_c.Keeps && (Out() > 0 || Button().X < 0), $"{_c.Keeps}, {Out()}, {Button()}"); var shoots = View.Ships.Where(s => _c.Fires(s.Id)).Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); var lone = View.Ships.Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).OrderByDescending(p => shoots.Select(p.DistanceTo).DefaultIfEmpty(0).Max()).First(); Over(lone, Math.Min(6000, shoots.Select(lone.DistanceTo).Max() * 1.2f), 0); yield return 0; // near one of them, and others who shoot are outside
             float since = _c.Clock; for (float t = 0; t < 8 && Button().X < 0 && Out() > 0 && !_c.Keeps; t += Dt) { if (_c.Paused) Hit(Key.Space); yield return 0; } if (_c.Keeps || Button().X < 0 && Out() == 0) { GD.Print($"     {way}: {(_c.Keeps ? "the middle was empty, the game took it back by itself" : "they came back into the picture")}"); continue; }
-            seen++; Check("\"Follow\" stands under the clock when somebody who shoots is outside", Button() is { X: > 0, Y: < 160 }, $"after {_c.Clock - since:0.0} s, {Button()}, {Who()}"); foreach (int i in Keep($"follow-{seen}")) yield return i;
-            if (way == "a click") { foreach (int i in Press("follow")) yield return i; } else if (way == "F") Hit(Key.F); else { Hit(Key.Key0); foreach (int i in Wait(1)) yield return i; Hit(Key.Key0); } yield return 0; Check($"{way} gives it back", _c.Keeps && Button().X < 0, $"{_c.Keeps}, {Button()}"); foreach (int i in Wait(3)) yield return i;
+            seen++; Check("\"To the fight\" stands under the clock when somebody who shoots is outside", Button() is { X: > 0, Y: < 160 }, $"after {_c.Clock - since:0.0} s, {Button()}, {Who()}"); foreach (int i in Keep($"follow-{seen}")) yield return i;
+            if (way == "a click") { foreach (int i in Press("follow")) yield return i; } else if (way == "F") Hit(Key.F); else { Hit(Key.Key0); foreach (int i in Wait(1)) yield return i; Hit(Key.Key0); } yield return 0; yield return 0; Check($"{way} gives it back", _c.Keeps && Button().X < 0, $"{_c.Keeps}, {Button()}"); foreach (int i in Wait(3)) yield return i;
         }
         Check("there was such a moment", seen > 0, $"{seen}");
     }

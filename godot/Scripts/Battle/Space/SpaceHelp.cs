@@ -33,7 +33,7 @@ public static class SpaceHelp
             ("Start and stop the battle", "Space bar", "Space bar"),
             ("Sound on and off", "M", "M"),
             ("The whole field, and back", "0", "0"),
-            ("The view follows again", K(Key.F), K(Key.F)),
+            ("Back to the fight", K(Key.F), K(Key.F)),
         ];
     }
 
