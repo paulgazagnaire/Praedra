@@ -49,7 +49,7 @@ public sealed class SpaceForm
         var low = -new Vector3(nx - 1, ny - 1, nz - 1) * cell / 2; var g = new float[nx * ny * nz]; var near = new bool[bx * by * bz]; float reach = B * cell * 0.87f * 1.5f;
         Parallel.For(0, near.Length, b =>
         {
-            int x0 = b % bx * B, y0 = b / bx % by * B, z0 = b / bx / by * B; float mid = f(low + new Vector3(x0 + 3.5f, y0 + 3.5f, z0 + 3.5f) * cell); near[b] = MathF.Abs(mid) < reach;
+            SpaceWork.GoesOn(); int x0 = b % bx * B, y0 = b / bx % by * B, z0 = b / bx / by * B; float mid = f(low + new Vector3(x0 + 3.5f, y0 + 3.5f, z0 + 3.5f) * cell); near[b] = MathF.Abs(mid) < reach;
             for (int z = z0; z < z0 + B; z++) for (int y = y0; y < y0 + B; y++) for (int x = x0; x < x0 + B; x++)
                 g[(z * ny + y) * nx + x] = x == 0 || y == 0 || z == 0 || x == nx - 1 || y == ny - 1 || z == nz - 1 ? cell : near[b] ? f(low + new Vector3(x, y, z) * cell) : mid;
         });
@@ -58,7 +58,7 @@ public sealed class SpaceForm
         var at = new int[g.Length]; var found = new List<Vector3>[bz];
         Parallel.For(0, bz, zb =>
         {
-            var l = found[zb] = new(); Span<float> c = stackalloc float[8];
+            SpaceWork.GoesOn(); var l = found[zb] = new(); Span<float> c = stackalloc float[8];
             for (int z = zb * B; z < Math.Min(zb * B + B, nz - 1); z++) for (int y = 0; y < ny - 1; y++) for (int xb = 0; xb < bx; xb++)
             {
                 if (!also[(zb * by + y / B) * bx + xb]) continue;
@@ -74,7 +74,7 @@ public sealed class SpaceForm
         var start = new int[bz + 1]; for (int i = 0; i < bz; i++) start[i + 1] = start[i] + found[i].Count; var v = found.SelectMany(l => l).ToArray(); var sides = new List<int>[bz];
         Parallel.For(0, bz, zb =>
         {
-            var l = sides[zb] = new(); int At(int i) => start[i / (nx * ny) / B] + at[i] - 1; int sx = 1, sy = nx, sz = nx * ny;
+            SpaceWork.GoesOn(); var l = sides[zb] = new(); int At(int i) => start[i / (nx * ny) / B] + at[i] - 1; int sx = 1, sy = nx, sz = nx * ny;
             for (int z = Math.Max(1, zb * B); z < Math.Min(zb * B + B, nz - 1); z++) for (int y = 1; y < ny - 1; y++) for (int xb = 0; xb < bx; xb++)
             {
                 if (!also[(zb * by + y / B) * bx + xb]) continue;
@@ -93,7 +93,7 @@ public sealed class SpaceForm
         var nor = new Vector3[v.Length]; var col = new Color[v.Length]; var hot = own == null ? null : new Vector2[v.Length]; float e = cell * 0.6f;
         Parallel.For(0, (v.Length + 255) / 256, part =>
         {
-            for (int i = part * 256; i < Math.Min(v.Length, part * 256 + 256); i++)
+            SpaceWork.GoesOn(); for (int i = part * 256; i < Math.Min(v.Length, part * 256 + 256); i++)
             {
                 var p = v[i]; Vector3 Slope(Vector3 q) { float a = f(q + new Vector3(e, -e, -e)), b = f(q + new Vector3(-e, -e, e)), c = f(q + new Vector3(-e, e, -e)), d = f(q + new Vector3(e, e, e)); return new Vector3(a - b - c + d, -a - b + c + d, -a + b - c + d) / (4 * e); }
                 var s = Slope(p); float steep = Math.Max(s.Length(), 0.2f); p -= s / (steep * steep) * Math.Clamp(f(p), -cell * 0.5f, cell * 0.5f); v[i] = p; var n = nor[i] = s / steep; if (n.LengthSquared() < 0.5f) n = nor[i] = n.Normalized();

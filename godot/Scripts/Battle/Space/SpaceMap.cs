@@ -40,6 +40,13 @@ public abstract class SpaceMap
     public virtual (float Much, Vector3 Shines) Under => default;
     /// <summary>Stones, ice, dust, glints: below, at and above the ships.</summary>
     public virtual IEnumerable<StrewnLook> Strewn() { yield break; }
+
+    /// <summary>Its bodies and what is strewn round them, as they stand in the narrow field.</summary>
+    public sealed record Standing(SpaceBody[] Bodies, StrewnLook[] Strewn);
+    readonly object _oneBuilt = new(); WeakReference<Standing> _built;
+    /// <summary>The same, worked out once and kept as long as any place holds it (<see cref="SpacePlace.Built"/>): that is most of what one waits for before a battle, and the second battle in a place, the question whether it is still the same place
+    /// and the lamps on the wrecks (More) ask for the very same ones. Two places can be worked out beside each other: nobody waits for the stones of the other one.</summary>
+    public Standing AsBuilt { get { lock (_oneBuilt) { if (_built != null && _built.TryGetTarget(out var b)) return b; b = new(Bodies().ToArray(), Strewn().ToArray()); _built = new(b); return b; } } }
     /// <summary>Something huge in the sky stands before the sun: how much of it a spot at the height of the ships still gets (metres, 0 to 1). Ships, rocks and what lies under them go dark there, and the ships light their windows. Nothing: the sun is everywhere.</summary>
     public virtual Func<Vector3, float> Night(Basis sky) => null;
     /// <summary>A shadow like that, of a planet far away: only stones and thick clouds get darker in it (<see cref="SpaceBake.Dusk"/>), ships must stay to be seen. The place draws its ground itself and lays the same shadow there.</summary>

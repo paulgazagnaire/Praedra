@@ -128,7 +128,7 @@ public partial class SpaceBefore : Control
 
     void Start()
     {
-        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast, Lies), out var chart)) SpaceLoading.Painted = (_page.Of(_now.Place).Over(_now.Over), Lies, ChartSize, InItsColours(chart)); Fight?.Invoke(_now);
+        if (!_now.Ready) return; if (Goes == _early) SpaceCommand.AlsoFor(_now); _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast, Lies), out var chart)) SpaceLoading.Painted = (_page.Of(_now.Place).Over(_now.Over), Lies, ChartSize, InItsColours(chart)); Fight?.Invoke(_now);
     }
 
     // ---------------------------------------------------------------- the charts
@@ -165,10 +165,20 @@ public partial class SpaceBefore : Control
     /// <summary>The places the arrows lead to next.</summary>
     IEnumerable<string> Near() { int i = Array.FindIndex(_places, p => p.Id == _now.Place); return new[] { 1, _places.Length - 1 }.Select(k => _places[(i + k) % _places.Length].Id); }
 
+    /// <summary>What says which stones have to stand there, and nothing else; Own: the fight that brings a scene of its own (Five Wasps), whose stones stand elsewhere than those of the place it goes by.</summary>
+    (string Place, string Over, int Lies, bool Vast, string Own) Goes => (_now.Place, _now.Over, Lies, Vast, Raid ? _now.Fight : "");
+    (string Place, string Over, int Lies, bool Vast, string Own) _early, _goes; SpaceChoice _rests; float _rested; const float Settled = 0.6f;
+    /// <summary>He has gone to no other place for a moment and the chart hangs: the place of this battle begins to build itself while he still reads, so that he hardly waits for it once he has pressed "Fight".</summary>
+    void Early(float dt)
+    {
+        if (_rests != _now) { _rests = _now; if (Goes != _goes) { _goes = Goes; _rested = 0; } } if (_early == _goes || (_rested += dt) < Settled || !_now.Ready || !_charts.ContainsKey((_goes.Place, true, _goes.Vast, _goes.Lies))) return;
+        _early = _goes; SpaceCommand.Ahead(this, _now, _data);
+    }
+
     float _asked; public override void _Process(double delta)
     {
         while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big, one.Wide, one.Turn)] = one.Sheet.Texture(); QueueRedraw(); }
-        Fades(); if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
+        Early((float)delta); Fades(); if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
     }
 
     // ---------------------------------------------------------------- mouse and keys
