@@ -10,20 +10,24 @@ public sealed partial class ComputerAdmiral
     private const int NewSideTicks = 50;     // and so often at most they go to another side of it. DEFAULT
     private int _bombersAt = -1;             // when one of the enemy's bombers was last seen in the air
     private int _ward = -1, _sideAt;         // the big ship they stay beside, and when they were last told on which side
+    private const int BareTicks = 600;       // a shield that is down counts so long after the last bomber was seen, no longer. DEFAULT
+    private const int WardTicks = 250;       // once they are on the way to a ship whose shield is down they stay with it so long: round a big ship they fly a minute. DEFAULT
+    private int _wardAt; private bool _wardBare; // when they went to this one, and that they did because its shield was down
     private readonly SortedSet<int> _escorts = new();
     /// <summary>Those that stay beside a big one now, for the checks.</summary>
     internal IReadOnlyCollection<int> Escorting => _escorts;
 
     /// <summary>
     /// Bombers strike the big ship whose shield is nearly down, and it has no gun against them. From the first bomber that it sees on a small ship with CIWS stays beside its dearest big ship, on the side the bombers come from, as
-    /// long as bombers are out or a shield of its big ships is down: the player sees it there and can strike another one. On Hard two of them, and they go over to the one that is struck next. Those that hunt for the task go on
+    /// long as bombers are out, and up to a minute longer while a shield of its big ships is down: the player sees it there and can strike another one. On Hard two of them, and they go over to the one that is struck next. Those that hunt for the task go on
     /// hunting. A beginner sends nobody.
     /// </summary>
     private void Escort()
     {
         var ward = _d.Escorts == 0 || !_p.View.Data.Params.CiwsAtTorpedoes ? null : Ward(); // without rule 14.19 an escort shoots at no torpedo
         if (ward == null || ward.Order?.Kind == SpaceOrderKind.Retreat) { _escorts.Clear(); _ward = -1; return; }
-        if (ward.Id != _ward) { _ward = ward.Id; _escorts.Clear(); _sideAt = -NewSideTicks; }
+        bool bare = _d.EscortsGo && Bare(ward);
+        if (ward.Id != _ward) { _ward = ward.Id; _escorts.Clear(); _sideAt = -NewSideTicks; _wardAt = _p.Tick; _wardBare = bare; } else if (bare && !_wardBare) { _wardBare = true; _wardAt = _p.Tick; }
         _escorts.RemoveWhere(i => _p.Mine(i) is not { } s || !Fit(s));
         foreach (var s in _p.Small.Where(s => Fit(s) && !_escorts.Contains(s.Id)).OrderBy(s => s.Class.LongReachMm > 0).ThenBy(s => Picture.Far(s.Motion, ward.Motion)).ThenBy(s => s.Id).Take(Math.Max(0, _d.Escorts - _escorts.Count)).ToList()) _escorts.Add(s.Id); // whoever has nothing but CIWS first: it is missed least at the enemy
         int? side = Bomber(ward); bool anew = side != null && _p.Tick - _sideAt >= NewSideTicks; int nth = 0;
@@ -43,7 +47,8 @@ public sealed partial class ComputerAdmiral
     private ShipView? Ward()
     {
         if (_p.View.Fighters.Any(f => f.Side != _side && f.Motion != null && f.Class.Fighter!.Bomber)) _bombersAt = _p.Tick;
-        if (_bombersAt < 0 || _p.Big.Count == 0 || _p.Tick - _bombersAt > EscortTicks && !_p.Big.Exists(Bare)) return null;
+        int ago = _p.Tick - _bombersAt; if (_bombersAt < 0 || _p.Big.Count == 0 || ago > EscortTicks && (ago > BareTicks || !_p.Big.Exists(Bare))) return null;
+        if (_wardBare && _p.Tick - _wardAt < WardTicks && _p.Big.Find(s => s.Id == _ward && s.Order?.Kind != SpaceOrderKind.Retreat) is { } same) return same; // five ships in 26 s, and beside none of them
         return _p.Big.Where(s => s.Order?.Kind != SpaceOrderKind.Retreat).OrderBy(s => !(_d.EscortsGo && Bare(s))).ThenBy(s => s.Id != _ward).ThenByDescending(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault();
     }
 

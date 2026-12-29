@@ -293,7 +293,7 @@ public sealed partial class ComputerAdmiral
         if (_off && _stage != Stage.Fight && Contact()) { _stage = Stage.Fight; _foughtAt = v.Tick; } // a scout that comes and goes lures nobody out
         if (_off) Hurts(); // who lies in wait has not given up because nobody has been hurt for two minutes: in Night Shift a whole fleet went home while the others lay still
         Slip();
-        if (_off) Escort();
+        if (_off) { _hunters.ExceptWith(_escorts); Escort(); } // nobody hunts for the task in a charge, so nobody else takes them off that list: they were sent anew every half second until there was no small ship left
         if (!_off && _aside != 0 && (v.Tick % StepTicks == 1 || v.Tick <= 1)) LieAside();
         if (_stage != Stage.Fight || v.Tick - _seenAt <= LostTicks) return true;
         Change(AdmiralPlan.Press);

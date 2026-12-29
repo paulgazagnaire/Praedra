@@ -75,6 +75,21 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
         for (int k = 0; k < 300; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); Assert.Empty(head.Escorting); }
     }
 
+    // m7-space-battle T785: in a charge too. The Canyon and Thunderheads on Hard, start 1, where he charges: from the first moment on in which somebody escorts, and as long as the player's bombers are out, somebody does, and it is seldom another one. They were
+    // sent anew every half second until there was no small ship left, and nobody escorted anybody for the rest of the battle
+    [Theory, InlineData("the-canyon"), InlineData("thunderheads")]
+    public void InAChargeTheyStay(string id)
+    {
+        var f = SpaceFight.All(Design).Single(x => x.Id == id).On(AdmiralGrade.Hard); int side = 1 - f.Side, looks = 0, nobody = 0, others = 0; var b = SB.Create(f.Scene(Design, Real, 1), Real, 1, false, true);
+        ISpaceCommander you = new SimpleEnemy(f.Side); var foe = new ComputerAdmiral(side, AdmiralGrade.Hard, 1_000_004); string was = "";
+        while (b.Result == null && b.Tick < 2500)
+        {
+            b.Step(); foreach (var o in you.Think(b.View(f.Side))) b.Submit(o); foreach (var o in foe.Think(b.View(side))) b.Submit(o); b.DrainEvents(); string now = string.Join(",", foe.Escorting); if (now == "" && was == "") continue;
+            if (now != "" && now != was) { others++; was = now; } if (!b.View(side).Fighters.Any(x => x.Side != side && x.Motion != null && x.Class.Fighter!.Bomber) || b.Ships.Count(s => s.Side == side && s.Class.Small && !s.Gone) < 2) continue; looks++; if (now == "") nobody++;
+        }
+        output.WriteLine($"{foe.Plan}: bombers out for {looks / 10} s, nobody beside anybody for {nobody / 10} s of it, others {others} times"); Assert.Equal(AdmiralPlan.Charge, foe.Plan); Assert.True(looks > 100); Assert.InRange(nobody * 10, 0, looks); Assert.InRange(others, 1, 12);
+    }
+
     // m7-space-battle T786: 20 s after the last bomber was seen they are free again, unless the shield of a big one is down
     [Theory, InlineData(false, 0), InlineData(true, 1)]
     public void WhenTheyAreGoneTheEscortsAreFree(bool bare, int stay)
@@ -88,15 +103,15 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T787: in the fights of the game: the same battles with the escorts and without, the player's bombers against his big ships; with them his small ships shoot down at least half as many more pairs of torpedoes
-    [Fact]
-    public void InTheFightsOfTheGame()
+    [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    public void InTheFightsOfTheGame(AdmiralGrade grade)
     {
         var fights = new[] { "burn-the-books", "thunderheads", "the-canyon" }; var down = new int[2];
         Parallel.For(0, fights.Length * 4, j =>
         {
             var f = SpaceFight.All(Design).Single(x => x.Id == fights[j / 4]); int side = 1 - f.Side, with = j % 2; ulong n = (ulong)(j % 4 / 2) + 1;
             var b = SB.Create(f.Scene(Design, Real, n), Real, n, false, true);
-            ISpaceCommander you = new SimpleEnemy(f.Side), foe = new ComputerAdmiral(side, Real.Admirals[1] with { Escorts = with * Real.Admirals[1].Escorts }, n + 1_000_003); int shot = 0;
+            ISpaceCommander you = new SimpleEnemy(f.Side), foe = new ComputerAdmiral(side, Real.Admirals[(int)grade] with { Escorts = with * Real.Admirals[(int)grade].Escorts }, n + 1_000_003); int shot = 0;
             while (b.Result == null)
             {
                 b.Step(); foreach (var o in you.Think(b.View(f.Side))) b.Submit(o); foreach (var o in foe.Think(b.View(side))) b.Submit(o);

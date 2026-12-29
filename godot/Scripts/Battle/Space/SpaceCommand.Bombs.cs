@@ -28,7 +28,8 @@ public partial class SpaceCommand
         var bombers = Enumerable.Range(_log.Ships.Length, _log.Crafts.Length).Where(u => !_log.Units[u].Hand && _view.Data[_log.Units[u].Class].Fighter is { Torpedoes: > 0 } && !_log.Downs.Any(d => d.Unit == u)).ToArray(); TellBare(bombers); if (bombers.Length < _screen.BombsLeast && before.Length == 0) return;
         var outside = new Dictionary<int, Rules.Motion>(); foreach (var f in _view.Fighters) if (f.Side != Side && f.Motion is { } m) outside[f.Id] = m; var taken = new HashSet<int>();
         foreach (int u in bombers) { bool isOut = outside.ContainsKey(u); if (!_deck1.TryGetValue(u, out var deck) || deck.Out != isOut) _deck1[u] = deck = (isOut, _view.Tick); if (!isOut && _bombsGone.ContainsKey(u) && _view.Tick - deck.Since >= BombsBack) _bombsGone.Remove(u); }
-        var low = Own().Where(s => !s.Class.Small && s.Class.ShieldMilli > 0 && s.Shield * 100 <= s.Class.ShieldMilli * (before.Any(b => b.Ship == s.Id) ? 50 : _screen.BombsShieldPercent)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToArray();
+        var struck1 = _bombsGone.Values.Where(g => _view.Tick - g.Tick <= StrikesIn * 10).GroupBy(g => g.At).Where(g => g.Count() >= _screen.BombsLeast || before.Any(b => b.Ship == g.Key)).Select(g => g.Key).ToHashSet(); /* their torpedoes are in the air: from then on it is about whom they fly at, whatever its shield. The line told of the Mandate while 22 pairs came down on the Decree II */
+        var low = Own().Where(s => !s.Class.Small && s.Class.ShieldMilli > 0 && (struck1.Contains(s.Id) || s.Shield * 100 <= s.Class.ShieldMilli * (before.Any(b => b.Ship == s.Id) ? 50 : _screen.BombsShieldPercent))).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).ToArray();
         foreach (var s in low)
         {
             Vector3 it = Place(s.Motion); var old = before.FirstOrDefault(b => b.Ship == s.Id); var coming = new List<int>(); var from = new HashSet<int>(); var who = new HashSet<int>(); int waiting = 0; bool struck = old is { Strikes: true }; float secs = float.MaxValue;
@@ -63,7 +64,7 @@ public partial class SpaceCommand
     /// <summary>In every picture: one red line, for the ship that is worth most, as long as they wait or come. It is written once and kept up to date, and once more when they set out.</summary>
     void TellBombs()
     {
-        CountBombs(); int at = _bombSays == null ? -1 : _news.FindIndex(n => n.Text == _bombSays); if (_bombs.Count == 0 || Opening) { if (at >= 0 && !Opening && _clock >= _bombSeen && _clock - _bombSeen <= BombLineStays) return; if (at >= 0 && Reads < 0) _news.RemoveAt(at); _bombSays = null; _bombFor = -1; return; } _bombSeen = _clock; // over: the line goes with it, after a moment, for a wave can be gone for half a second and come back. It was let go of here without being taken away, and "Two bombers go for your Injunction. 7 s." stood for seven seconds more
+        CountBombs(); int at = _bombSays == null ? -1 : _news.FindIndex(n => n.Text == _bombSays); if (_bombs.Count == 0 || Opening) { if (at >= 0 && !Opening && _clock >= _bombSeen && _clock - _bombSeen <= BombLineStays) return; if (at >= 0) _news.RemoveAt(at); /* also under the pointer: after the click on its button the hand rests there, and "5 s." stood still for half a minute */ _bombSays = null; _bombFor = -1; return; } _bombSeen = _clock; // over: the line goes with it, after a moment, for a wave can be gone for half a second and come back. It was let go of here without being taken away, and "Two bombers go for your Injunction. 7 s." stood for seven seconds more
         var w = _bombs[0]; string says = BombWords(w); bool comes = w.Go, anew = w.Ship != _bombFor || comes && !_bombCame; if (at >= 0) _news[at] = (w.Ship, says, _clock, true); else if (anew) { _bombSays = says; Put(w.Ship, says, true); } if (anew) _bombAnew = _real; _bombSays = says; _bombFor = w.Ship; _bombCame = comes;
         StopForBombs(w);
     }
@@ -86,10 +87,13 @@ public partial class SpaceCommand
     }
 
     /// <summary>Only who escorts a ship shoots at the torpedoes that fly at it, and every ship at those that fly at itself. rule: m7-space-battle §14.19 (7)</summary>
-    bool OnlyGuards => _view.Data.Params.CiwsAtTorpedoes; static bool HasCiws(Rules.ShipView s) => s.Guns.Any(g => g.Gun == Rules.GunKind.Ciws);
+    bool OnlyGuards => _view.Data.Params.CiwsAtTorpedoes;
     /// <summary>The word at the order: somebody who is chosen would shoot torpedoes down for that ship.</summary>
-    bool ShieldsIt(int ship) => OnlyGuards && !_view.Data[_log.Ships[ship].Class].Small && _chosen.Any(i => i != ship && _view.Ship(i) is { } s && HasCiws(s));
-    static bool Escorts(Rules.ShipView s, int ship) => s.Id != ship && s.Class.Small && HasCiws(s) && s.Order is { Kind: Rules.SpaceOrderKind.Escort } o && o.Target == ship; int _bombersLeft;
+    bool ShieldsIt(int ship) => OnlyGuards && !_view.Data[_log.Ships[ship].Class].Small && _chosen.Any(i => i != ship && _view.Ship(i) is { } s && CiwsWorks(s));
+    /// <summary>As he has ordered it, also while the clock stands: until the next tick the view does not know it.</summary>
+    bool Escorts(Rules.ShipView s, int ship) => s.Id != ship && ShootsPairs(s) && OrderOf(s.Id) is { Kind: Rules.SpaceOrderKind.Escort } o && o.Target == ship;
+    /// <summary>It has close-in guns that work, and does not hold its fire. A big one with such guns shoots them down for its ward as well.</summary>
+    bool ShootsPairs(Rules.ShipView s) => BehaviourOf(s) != Rules.SpaceBehaviour.Passive && CiwsWorks(s); static bool CiwsWorks(Rules.ShipView s) => s.Guns.Any(g => g.Gun == Rules.GunKind.Ciws && g.ShellsLeft > 0); int _bombersLeft;
     /// <summary>For the list: what this escort does as long as their bombers are about.</summary>
     bool StopsPairs(Rules.ShipView s, int ship) => OnlyGuards && _bombersLeft > 0 && !_view.Data[_log.Ships[ship].Class].Small && Escorts(s, ship);
     readonly HashSet<int> _escorted = new(); bool _toldBare; int _bareSince = -1; const int BareFor = 10; // big ones that somebody has escorted in this battle; ticks
@@ -97,7 +101,7 @@ public partial class SpaceCommand
     void TellBare(int[] bombers)
     {
         _bombersLeft = bombers.Length; if (!OnlyGuards) return; var own = Own().ToArray(); var bare = new List<Rules.ShipView>(); foreach (var s in own) if (!s.Class.Small) { if (own.Any(e => Escorts(e, s.Id))) _escorted.Add(s.Id); else if (_escorted.Contains(s.Id) && !Retreats(s.Id)) bare.Add(s); }
-        if (_toldBare || bare.Count == 0 || !own.Any(e => e.Class.Small && HasCiws(e) && !Retreats(e.Id)) || !bombers.Any(u => BelongsTo(u) is >= 0 and var c && _view.Ship(c) != null)) { _bareSince = -1; return; }
+        if (_toldBare || bare.Count == 0 || !own.Any(e => e.Class.Small && CiwsWorks(e) && !Retreats(e.Id)) || !bombers.Any(u => BelongsTo(u) is >= 0 and var c && _view.Ship(c) != null)) { _bareSince = -1; return; }
         if (_bareSince < 0) _bareSince = _view.Tick; if (_view.Tick - _bareSince < BareFor) return; _toldBare = true; int ship = bare.OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).First().Id; Put(ship, $"Nobody escorts your {Which(ship)} now: torpedoes get through.", false);
     }
 
@@ -107,7 +111,7 @@ public partial class SpaceCommand
         if (_toldAlone || Watching || !OnlyGuards) return; var struck = _log.WingShots.Where(s => s.Gun == SpaceLog.Gun.Torpedo && s.Lands <= _clock && _pairs.Contains(s.N) && Yours(s.At) && !_view.Data[_log.Ships[s.At].Class].Small && s.Shells.Any(q => q.Hit) && _log.PairShots.All(p => p.N != s.N || !p.Down)).GroupBy(s => s.At).Where(g => g.Count() >= PairsHome).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).ToArray();
         foreach (int ship in struck)
         {
-            if (_view.Ships.Any(s => s.Side == Side && Escorts(s, ship))) continue; var there = _s.Ships[ship].Node.Position; var could = Own().Where(s => s.Class.Small && s.Id != ship && HasCiws(s) && !Retreats(s.Id)).OrderBy(s => Place(s.Motion).DistanceTo(there)).ThenBy(s => s.Id).FirstOrDefault(); if (could == null) continue;
+            if (_view.Ships.Any(s => s.Side == Side && Escorts(s, ship))) continue; var there = _s.Ships[ship].Node.Position; var could = Own().Where(s => s.Class.Small && s.Id != ship && CiwsWorks(s) && !Retreats(s.Id)).OrderBy(s => Place(s.Motion).DistanceTo(there)).ThenBy(s => s.Id).FirstOrDefault(); if (could == null) continue;
             _toldAlone = true; string cls = could.Class.Name, a = $"{("AEIOU".Contains(cls[0]) ? "An" : "A")} {cls}"; bool gone = _view.Ship(ship) == null;
             // over a ship that is gone "a Writ that escorts it shoots them down" sent him to a wreck: then it is about the next big one that he has, and without one it is what it would have been
             var next = !gone ? null : Own().Where(s => !s.Class.Small && !Retreats(s.Id)).OrderByDescending(s => s.Class.Worth).ThenBy(s => s.Id).FirstOrDefault();
@@ -117,12 +121,19 @@ public partial class SpaceCommand
 
     // ---- one click that answers the line (order 201; the Admiral, 29 December, 03:06)
 
-    int[] _guards = []; int _guardsFor = -1, _guardRows; Rect2 _guardBox; const int GuardsMost = 2; /* one takes 66 of 100 pairs down, two take 79 (records/bombers-225) */ const int GuardsApart = 45; // degrees between the two
-    /// <summary>The nearest small ships with close-in guns that could go and escort it: two of them with those that do already. Not the one that the battle is about, not whoever leaves, and nobody who shoots them down for another big ship.</summary>
+    int[] _guards = []; int _guardsFor = -1, _guardRows; Rect2 _guardBox; const int GuardsMost = 2; /* one takes 66 of 100 pairs down, two take 79 (records/bombers-225) */ const int GuardsApart = 45; /* degrees between the two */ const float GuardsWithin = 60; // seconds of flight: who is farther off comes too late
+    bool Guarding(int ship, int whom) => OrderOf(ship) is { Kind: Rules.SpaceOrderKind.Escort } o && o.Target == whom;
+    /// <summary>
+    /// The nearest small ships that could go and escort it: two of them with those that do already. They fly, their close-in guns work, they are there within a minute. Not the ship the battle is about nor whoever escorts that one, not whoever leaves or lies in its dock, and nobody who shoots them down
+    /// for another big ship. Whom he has sent to a place goes last.
+    /// </summary>
     int[] CouldGuard(int ship)
     {
-        if (!OnlyGuards || Watching || Over || _view.Ship(ship) is not { } it || Retreats(ship)) return []; var small = Own().Where(s => s.Id != ship && s.Class.Small && HasCiws(s) && !Retreats(s.Id) && !(Duty != null && OnGuard && Duty.Ships.Contains(s.Id))).ToArray(); int there = small.Count(s => Escorts(s, ship)); var at = Place(it.Motion);
-        return there >= GuardsMost ? [] : [.. small.Where(s => !(s.Order is { Kind: Rules.SpaceOrderKind.Escort } o && _view.Ship(o.Target) is { Class.Small: false })).OrderBy(s => Place(s.Motion).DistanceTo(at)).ThenBy(s => s.Id).Take(GuardsMost - there).Select(s => s.Id)];
+        if (!OnlyGuards || Watching || Over || _view.Ship(ship) == null || Retreats(ship)) return []; int there = Own().Count(s => Escorts(s, ship)); if (there >= GuardsMost) return [];
+        return [.. Own().Where(s => s.Id != ship && s.Class.Small && CiwsWorks(s) && (s.State & 4) == 0 && s.HeldBy == null && !Retreats(s.Id) && !Docked(s.Id) && !About(s.Id) && !Escorts(s, ship) && !Busy(OrderOf(s.Id)) && Secs(s) <= GuardsWithin)
+            .OrderBy(s => OrderOf(s.Id)?.Kind == Rules.SpaceOrderKind.Move).ThenBy(Secs).ThenBy(s => s.Id).Take(GuardsMost - there).Select(s => s.Id)];
+        bool About(int i) => Duty != null && OnGuard && Duty.Ships.Contains(i); bool Busy(Rules.SpaceOrder o) => o is { Kind: Rules.SpaceOrderKind.Escort } && o.Target != ship && (About(o.Target) || _view.Ship(o.Target) is { Class.Small: false });
+        float Secs(Rules.ShipView s) => Math.Max(0, Apart(s.Id, ship) - _view.Data.Params.CiwsAtTorpedoM) / _log.Units[s.Id].TopSpeed;
     }
     /// <summary>In every picture: who would go, and the line above all the others while there is a button on it, so that it does not slide away from the hand when an older one goes. Its rows never get fewer while it is about the same ship.</summary>
     void LayGuards()
@@ -131,24 +142,38 @@ public partial class SpaceCommand
         if (_guardsFor != _bombFor) { _guardsFor = _bombFor; _guardRows = LinesOf(BombWords(_bombs[0] with { Go = true, Strikes = false, Secs = 10 })).Count(); } _guardRows = Math.Max(_guardRows, LinesOf(_bombSays).Count()); var line = _news[at]; _news.RemoveAt(at); _news.Insert(0, line);
     }
     /// <summary>
-    /// Between the line and its button, always one row: why nobody shoots those torpedoes down. "2 Writs are near, but escort nobody.": a Writ that sees them fly past and does not fire has to say why (the Admiral, 29 December, 03:39); else who is with it.
+    /// Between the line and its button, always one row: why nobody shoots those torpedoes down. "2 Writs are near, but escort nobody.": a Writ that sees them fly past and does not fire has to say why (the Admiral, 29 December, 03:39).
     /// </summary>
     string GuardWhy()
     {
-        int[] near = [.. _guards.Where(i => Apart(i, _guardsFor) <= _view.Data.Params.CiwsAtTorpedoM && _view.Ship(i)?.Order is not { Kind: Rules.SpaceOrderKind.Escort })]; int there = Own().Count(s => Escorts(s, _guardsFor)); if (near.Length == 0) return there == 0 ? "Nobody escorts it." : "Only one ship escorts it.";
-        string[] of = [.. near.Select(i => _log.Ships[i].Class).Distinct()]; return near.Length == 1 ? $"{("AEIOU".Contains(of[0][0]) ? "An" : "A")} {of[0]} is near, but escorts nobody." : $"{near.Length} {(of.Length == 1 ? of[0] + "s" : "small ships")} are near, but escort nobody.";
+        int[] near = [.. _guards.Where(i => Apart(i, _guardsFor) <= _view.Data.Params.CiwsAtTorpedoM && OrderOf(i)?.Kind != Rules.SpaceOrderKind.Escort)]; string[] of = [.. near.Select(i => _log.Ships[i].Class).Distinct()];
+        if (Own().Any(s => Guarding(s.Id, _guardsFor) && CiwsWorks(s) && BehaviourOf(s) == Rules.SpaceBehaviour.Passive)) return "Its escort holds its fire."; if (near.Length == 1) return $"{("AEIOU".Contains(of[0][0]) ? "An" : "A")} {of[0]} is near, but escorts nobody."; if (near.Length > 1) return $"{near.Length} {(of.Length == 1 ? of[0] + "s" : "small ships")} are near, but escort nobody.";
+        return Own().Any(s => Escorts(s, _guardsFor)) ? "Only one ship shoots their torpedoes down." : Own().Any(s => Guarding(s.Id, _guardsFor)) ? "Its escort has no guns against torpedoes." : "Nobody escorts it.";
     }
-    /// <summary>"Send 2 Writs to escort it"</summary>
-    string GuardWords() => $"Send {string.Join(" and ", _guards.Select(i => _log.Ships[i].Class).GroupBy(c => c).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}"))} to escort it";
-    /// <summary>The button: they go to the side of it that the bombers come from. On the far side a Writ hardly stops anything (T684).</summary>
+    /// <summary>"Send 2 Writs to escort the Mandate": the name too, for the line can go over to another ship under the hand</summary>
+    string GuardWords()
+    {
+        string who = string.Join(" and ", _guards.Select(i => _log.Ships[i].Class).GroupBy(c => c).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}")), says = $"Send {who} to escort the {Which(_guardsFor)}"; return SpacePane.Wide(says) <= NewsWide ? says : $"Send {_guards.Length} ships to escort the {Which(_guardsFor)}";
+    }
+    /// <summary>The button: they go to the side of it that the bombers come from, the second one beside it; on the far side a Writ hardly stops anything (T684). Whoever holds its fire is told to shoot.</summary>
     void SendGuards()
     {
-        var go = _guards; int ship = _bombFor; if (go.Length == 0 || _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w || _view.Ship(ship) is not { } it) return; var there = Place(it.Motion); int taken = Own().Count(s => Escorts(s, ship));
+        var go = _guards; int ship = _guardsFor; if (go.Length == 0 || _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w || _view.Ship(ship) is not { } it) return; var there = Place(it.Motion);
         var from = _view.Fighters.Where(f => w.Coming.Contains(f.Id) && f.Motion != null).Select(f => f.Motion.Value).Concat(w.From.Where(c => _view.Ship(c) != null).Select(c => _view.Ship(c).Motion)).OrderBy(m => Place(m).DistanceTo(there)).Cast<Rules.Motion?>().FirstOrDefault(); int side = from is { } m1 ? SideOf(ship, m1) : 0;
-        Give([.. go.Select((i, k) => Rules.SpaceOrder.Escort(i, ship, Rules.SpaceMath.Wrap(side + (long)(k + taken) * GuardsApart * Rules.SpaceMath.Degree)))]); _guards = [];
+        var taken = Own().Where(s => Escorts(s, ship)).Select(s => OrderOf(s.Id).Bearing).ToList(); var orders = new List<Rules.SpaceOrder>();
+        foreach (int i in go)
+        {
+            int place = new[] { 0, 1, -1, 2 }.Select(k => Rules.SpaceMath.Wrap(side + (long)k * GuardsApart * Rules.SpaceMath.Degree)).First(p => taken.All(t => Math.Abs(Rules.SpaceMath.Delta(t, p)) >= (GuardsApart - 10) * Rules.SpaceMath.Degree)); taken.Add(place);
+            if (BehaviourOf(_view.Ship(i)) == Rules.SpaceBehaviour.Passive) orders.Add(Rules.SpaceOrder.Behave(i, Rules.SpaceBehaviour.Defensive)); orders.Add(Rules.SpaceOrder.Escort(i, ship, place));
+        }
+        Give([.. orders]); _guards = [];
     }
+    readonly Dictionary<string, (Rect2 Box, int For, float At)> _laid = new(); const float TooFresh = 0.35f;
+    /// <summary>A button on a line of news that has just come, has moved or is about another ship now takes no click: it was meant for what stood there before. "Fire" can lie where the other one was a moment ago, and a double click would have woken everybody who hides.</summary>
+    void NoteButton(string name, Rect2 box, int of) { if (!box.HasArea()) _laid.Remove(name); else if (!_laid.TryGetValue(name, out var was) || was.Box.Position != box.Position || was.For != of) _laid[name] = (box, of, _real); }
+    bool JustLaid(string name) => _laid.TryGetValue(name, out var l) && _real - l.At < TooFresh;
     /// <summary>For the checks: who would go now.</summary>
-    public IReadOnlyList<int> WouldEscort => _guards; public string WhyBare => _guards.Length == 0 ? "" : GuardWhy();
+    public IReadOnlyList<int> WouldEscort => _guards; public string WhyBare => _guards.Length == 0 ? "" : GuardWhy(); public string ButtonSays => _guards.Length == 0 ? "" : GuardWords();
 
     string _bombStop = "";
     /// <summary>
