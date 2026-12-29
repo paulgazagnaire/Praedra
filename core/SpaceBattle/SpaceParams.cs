@@ -242,7 +242,7 @@ public sealed record SpaceParams
     public int DogfightPercent { get; init; } = 100;
     /// <summary>CIWS at a squadron never does less than this, percent: order 192 made battles longer, not bombers safer. rule: m7-space-battle §12.6 (order 192, T130)</summary>
     public int CiwsAtSquadronPercent { get; init; } = 60;
-    /// <summary>CIWS shoots at torpedoes that fly at the ship it was told to escort, or at itself, before anything else. Off = they always get through. Admiral, order 201. rule: m7-space-battle §14.19</summary>
+    /// <summary>CIWS of a ship that was told to escort shoots at torpedoes that fly at the ship it escorts, or at itself, before anything else. Off = they always get through. Admiral, order 201. rule: m7-space-battle §14.19</summary>
     public bool CiwsAtTorpedoes { get; init; } = true;
     /// <summary>One turn of CIWS takes a pair of torpedoes down in so many of 100. rule: m7-space-battle §14.19 (order 201)</summary>
     public int CiwsAtTorpedoPercent { get; init; } = 90;

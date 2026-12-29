@@ -86,7 +86,7 @@ public partial class SpaceCommand
         var who = by.Distinct().ToArray(); var classes = who.Select(i => _log.Ships[i].Class).Distinct().ToArray(); Put(who.Length == 1 ? who[0] : -1, $"Your {(who.Length == 1 ? Which(who[0]) : classes.Length == 1 ? classes[0] + "s" : "ships")} shot down {by.Length * 2} of {all * 2} torpedoes.", false);
     }
 
-    /// <summary>Only who escorts a ship shoots at the torpedoes that fly at it, and every ship at those that fly at itself. rule: m7-space-battle §14.19 (7)</summary>
+    /// <summary>Only who escorts a ship shoots at the torpedoes that fly at it, or at itself; nobody else shoots at any. rule: m7-space-battle §14.19 (7)</summary>
     bool OnlyGuards => _view.Data.Params.CiwsAtTorpedoes;
     /// <summary>The word at the order: somebody who is chosen would shoot torpedoes down for that ship.</summary>
     bool ShieldsIt(int ship) => OnlyGuards && !_view.Data[_log.Ships[ship].Class].Small && _chosen.Any(i => i != ship && _view.Ship(i) is { } s && CiwsWorks(s));

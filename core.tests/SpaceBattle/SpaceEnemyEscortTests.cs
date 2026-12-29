@@ -103,13 +103,14 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T787: in the fights of the game: the same battles with the escorts and without, the player's bombers against his big ships; with them his small ships shoot down at least half as many more pairs of torpedoes
-    [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    // (24 battles each: 179 against 105 on Normal, 142 against 2 on Hard, 2026-12-29, since only whoever escorts shoots at torpedoes; without this rule some escort for other reasons)
+    [Trait("Category", "Play"), Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
     public void InTheFightsOfTheGame(AdmiralGrade grade)
     {
         var fights = new[] { "burn-the-books", "thunderheads", "the-canyon" }; var down = new int[2];
-        Parallel.For(0, fights.Length * 4, j =>
+        Parallel.For(0, fights.Length * 16, j =>
         {
-            var f = SpaceFight.All(Design).Single(x => x.Id == fights[j / 4]); int side = 1 - f.Side, with = j % 2; ulong n = (ulong)(j % 4 / 2) + 1;
+            var f = SpaceFight.All(Design).Single(x => x.Id == fights[j / 16]); int side = 1 - f.Side, with = j % 2; ulong n = (ulong)(j % 16 / 2) + 1;
             var b = SB.Create(f.Scene(Design, Real, n), Real, n, false, true);
             ISpaceCommander you = new SimpleEnemy(f.Side), foe = new ComputerAdmiral(side, Real.Admirals[(int)grade] with { Escorts = with * Real.Admirals[(int)grade].Escorts }, n + 1_000_003); int shot = 0;
             while (b.Result == null)
@@ -119,7 +120,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
             }
             Interlocked.Add(ref down[with], shot);
         });
-        output.WriteLine($"pairs shot down in 6 battles: {down[0]} without escorts, {down[1]} with them");
-        Assert.InRange(down[1], Math.Max(20, down[0] * 3 / 2), int.MaxValue);
+        output.WriteLine($"pairs shot down in 24 battles: {down[0]} without escorts, {down[1]} with them");
+        Assert.InRange(down[1], Math.Max(80, down[0] * 3 / 2), int.MaxValue);
     }
 }
