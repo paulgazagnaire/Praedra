@@ -96,7 +96,11 @@ public sealed partial class SpaceBattle
     /// rule: m7-space-battle §15.7 (Swarmed)
     /// </summary>
     private bool Aims(SpaceShip by, SpaceShip t, GunKind gun) =>
-        by.Squadron == null && !by.Class.Small && !by.OwnWill && !(by.Order == null && Tick - _freeAt.GetValueOrDefault(by.Id, -NextTicks) < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
+        by.Squadron == null && !by.Class.Small && !by.OwnWill && !Unasked(by) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
+
+    /// <summary>It has no order, for it is done with its last one or has just come out of the Deep, and nobody can have told it yet who is next: what it does in these seconds, and what it leaves undone, is no choice of its player's.
+    /// rule: m7-space-battle §15.7 (order 179)</summary>
+    private bool Unasked(SpaceShip s) => s.Order == null && Tick - _freeAt.GetValueOrDefault(s.Id, -NextTicks) < NextTicks;
 
     /// <summary>It does what it was told, and flies away from this enemy: home, or to a place that is further from it. A ship that was sent at it is not being saved: whether it goes there alone, or with
     /// its weak side to the guns, is its player's doing. rule: m7-space-battle §15.7 (order 179)</summary>
@@ -118,7 +122,7 @@ public sealed partial class SpaceBattle
             if (f.Side != t.Side || f.Gone) continue;
             int on = f.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
             chased |= on == by.Id; // it cannot get at it, but it was not forgotten
-            if (by.Squadron == null && CanHurt(f, by) && !Saved(f) && !(f.EnginesOut && Apart(f.M, by.M) > f.Class.LongReachMm)) /* one that drifts cannot go for it */ { answered = true; one &= on >= 0 && (all < 0 || all == on); all = on; }
+            if (by.Squadron == null && CanHurt(f, by) && !Saved(f) && !Unasked(f) && !(f.EnginesOut && Apart(f.M, by.M) > f.Class.LongReachMm)) /* one that drifts cannot go for it */ { answered = true; one &= on >= 0 && (all < 0 || all == on); all = on; }
             if (f == t || f.Class.LongReachMm == 0) continue;
             helped |= Apart(f.M, by.M) <= f.Class.LongReachMm;
             if (f.Class.Small) continue; // "7 km from your Wasp" is no lesson: only a big friend could have saved it. rule: m7-space-battle §15.7 (Alone); QA-228
@@ -220,8 +224,8 @@ public sealed partial class SpaceBattle
         var all = new List<List<Blow>> { new() };
         foreach (var b in hits)
             if (!b.Answered) all.Add(new());
-            // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
-            else if (!(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)) all[^1].Add(b);
+            // all of them at one other enemy, until that one was gone, destroyed or driven off the field: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179, T748)
+            else if (!(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate != ShipFate.OnField)) all[^1].Add(b);
         return all.Where(l => l.Count > 0).ToList();
     }
 

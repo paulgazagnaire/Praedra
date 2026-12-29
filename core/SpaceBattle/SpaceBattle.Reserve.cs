@@ -75,6 +75,7 @@ public sealed partial class SpaceBattle
             if (instead >= 0) _open[side].RemoveAt(0);
             next.M = at; next.InDeep = next.Gone = false;
             if (_flag[side] >= 0 && _ships[_flag[side]].Gone || _flag[side] < 0) _flag[side] = MostPowerful(side);
+            _freeAt[next.Id] = Tick; // for the card: whom it shoots at by itself before he can have told it anything is no choice of his (§15.7, T635)
             Tell(new ShipArrived(Tick, next.Id, instead, at.Xmm, at.Ymm, at.H), Own(next));
             // the light of its way out is seen across the whole field, as at the start. rule: m7-space-battle §32.2, §13.6
             _marks[1 - side][next.Id] = new LastSeen { M = at, Tick = Tick, Shown = true };
