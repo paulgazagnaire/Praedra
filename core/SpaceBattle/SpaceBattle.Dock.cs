@@ -24,7 +24,7 @@ public sealed partial class SpaceBattle
             s.Pressed = true;
             if (s.AloneTicks++ == 0) Tell(new DockGivesUp(Tick, id, by.Id, false), AllSides);
             if (s.AloneTicks < Data.Params.DockGivesUpTicks) continue;
-            s.LastBy = by.Id; Die(s);
+            s.LastBy = by.Id; s.GaveUp = true; Die(s);
             Tell(new DockGivesUp(Tick, id, by.Id, true), AllSides); // after its end: the news of a destroyed ship takes away every line about it
         }
     }
