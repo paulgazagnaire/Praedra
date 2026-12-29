@@ -306,6 +306,34 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         static string Said(int tick) => tick < 0 ? "never" : $"{tick / 10} s";
     }
 
+    // m7-space-battle T784: what the guard is told, from its own view: a small enemy that flies along the edge far from the others looks for its ship; not one that crosses the field, one that has a friend beside it, or one that sees that ship
+    // already; and its ship is found when they see it and no big friend is within 4 km of it
+    [Fact]
+    public void TheGuardIsToldOfTheHunter()
+    {
+        Assert.Equal(("Dodger", ""), Told((-7000, 0), ("Dodger", 6800, 0, 0, 5400, 4600)));                                        // along the edge
+        Assert.Equal(("", ""), Told((-7000, 0), ("Dodger", 6800, 0, 270, 1500, 0)));                                              // away from it, to the middle
+        Assert.Equal(("", ""), Told((-7000, 0), ("Dodger", 6800, 0, 0, 5400, 4600), ("Rake", 5600, 1500, 0, 4600, 4600)));         // with the others
+        Assert.Equal(("", ""), Told((-7000, 0), ("Grudge", 6800, 0, 0, 5400, 4600)));                                             // a big one goes there to fight
+        Assert.Equal(("", "Bond"), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600)));                                        // it has found it
+        Assert.Equal(("", ""), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600), ("Mandate", 4500, 2500, 0, 4500, 2400)));   // its guard is there
+
+        (string Looks, string Found) Told((int X, int Y) bond, params (string Name, int X, int Y, int H, int ToX, int ToY)[] others)
+        {
+            var b = SB.Create(Open with
+            {
+                Ships = ImmutableArray.CreateRange(new[] { At("Bond", bond.X, bond.Y, 0), At("Writ", 5200, -300, 0) }.Concat(others.Select(o => At(o.Name, o.X, o.Y, o.H)))),
+                Task = new SpaceTask(SpaceTaskKind.Escort, 0, ImmutableArray.Create(0), 9000),
+            }, Blunt, 1, false, true);
+            for (int i = 0; i < 2; i++) b.Submit(SpaceOrder.Behave(i, SpaceBehaviour.Passive));
+            for (int i = 0; i < others.Length; i++) b.Submit(SpaceOrder.Move(2 + i, (others[i].ToX * 1000L, others[i].ToY * 1000L)));
+            for (int i = 0; i < 80; i++) b.Step();
+            var v = b.View(0); string Name(int id) => id < 0 ? "" : v.Ship(id)!.Class.Name; Assert.All(others, o => Assert.Contains(v.Ships, s => s.Class.Name == o.Name));
+            Assert.Equal(-1, RimWatch.LooksFor(b.View(1), 1)); Assert.Equal(-1, RimWatch.Found(b.View(1), 1)); // whoever hunts is told nothing
+            return (Name(RimWatch.LooksFor(v, 0)), Name(RimWatch.Found(v, 0)));
+        }
+    }
+
     // m7-space-battle T784: he looks by what he has seen and never by where it is: two battles that differ only in where the transport lies get the same orders to the letter until one of the two is in sight
     [Fact]
     public void HeDoesNotKnowWhereItIs()
