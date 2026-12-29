@@ -105,7 +105,7 @@ public sealed partial class SpaceBattle
     private const int BerthTurnDegrees = 15;    // in so many directions, and
     private const int BerthTries = 4;           // of so many places the way out is asked for;
     private const long BerthWorthMm = 25_000;   // it has to be this much nearer than where the ship may turn,
-    private const long OffRimMm = 250_000;      // or no further off than this when it would lie over the rim of a rock there,
+    private const long OffRimMm = 250_000;      // or no further off than this and as far as it would lie over the rim of a rock there (QA-262),
     private const long AlongWorthMm = 50_000;   // and this much more to turn the nose along the rock when nobody has said where it is to point
     private const int EasePercent = 25;         // of its top speed: no faster it moves in and out
     private const long AtOutMm = 60_000;        // so near the place outside its flight has to end, or somebody lies there
@@ -136,10 +136,10 @@ public sealed partial class SpaceBattle
         {
             // where it may turn it needs no berth: a place like any other, or a few metres beside it
             var free = _planner.Reachable(c, (b.X, b.Y), starts);
-            return SpaceMath.Length(free.X - b.X, free.Y - b.Y) <= BerthWorthMm ? To(free) : In(b);
+            return SpaceMath.Length(free.X - b.X, free.Y - b.Y) <= BerthWorthMm ? To(free) with { Facing = b.Heading } : In(b); // the place was tried with this heading: with the nose it arrives with it may lie over the rock's foot after all (T750)
         }
         SpaceOrder In(Berth b) => To((b.OutX, b.OutY)) with { Facing = b.Heading, Berth = b };
-        if (shown != null && shown.Shows(told) && shown.Ship.Order is { Points.IsDefaultOrEmpty: false } was) return was.Berth is { } known ? In(known) : To(was.Points[^1]); // what was shown is what is flown. rule: m7-space-battle §17.3
+        if (shown != null && shown.Shows(told) && shown.Ship.Order is { Points.IsDefaultOrEmpty: false } was) return was.Berth is { } known ? In(known) : To(was.Points[^1]) with { Facing = was.Facing }; // what was shown is what is flown, the nose too. rule: m7-space-battle §17.3
         var want = _planner.OnField(told.Points[^1]);
         long room = c.RockRoomMm + Planner.RockSpareMm;
         var near = Scene.RockCircles.Where(r => SpaceMath.Length(want.X - r.X, want.Y - r.Y) < Planner.Easy(r.R + room)).ToList();
@@ -149,9 +149,10 @@ public sealed partial class SpaceBattle
         var from = told.Points.Length > 1 ? told.Points[^2] : (starts.Xmm, starts.Ymm);
         int comes = SpaceMath.Length(want.X - from.Item1, want.Y - from.Item2) > Planner.ComesFromMm ? SpaceMath.Direction(want.X - from.Item1, want.Y - from.Item2) : starts.H;
         // where it may turn it may still lie over what is seen of a rock below it: then a place beside that, even one that is a little further off
-        bool over = SpaceScene.RockAir(c, goes.X, goes.Y, told.Facing ?? comes, under) < 0;
+        long air = under.Count == 0 ? 0 : SpaceScene.RockAir(c, goes.X, goes.Y, told.Facing ?? comes, under);
+        bool over = air < 0;
         if (near.Count == 0) { if (!over) return null; near = under; }
-        long most = SpaceMath.Length(goes.X - want.X, goes.Y - want.Y) + (over ? OffRimMm : -BerthWorthMm);
+        long most = SpaceMath.Length(goes.X - want.X, goes.Y - want.Y) + (over ? OffRimMm - air : -BerthWorthMm);
         Berth? best = null;
         if (told.Facing is int asked) best = Nearest(asked, most);
         else

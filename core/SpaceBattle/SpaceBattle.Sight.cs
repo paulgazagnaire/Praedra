@@ -147,7 +147,7 @@ public sealed partial class SpaceBattle
         if (_units.All(s => s.Side == 0) || _units.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
         if (Scene.Task is { } task && task.Over(_ships))
         {
-            // the last of them has jumped or is lost, or the raiders are home: that is what they came for, whoever is still here. rule: m7-space-battle §31.7, §31.8
+            // the last of them has jumped, is lost or cannot leave any more, or the raiders are home: that is what they came for, whoever is still here. rule: m7-space-battle §31.7, §31.8
             Finish(task.Stands(_ships), SpaceEndReason.Task);
             return;
         }
@@ -161,6 +161,7 @@ public sealed partial class SpaceBattle
             Finish(winner, left ? SpaceEndReason.Left : SpaceEndReason.Destroyed);
             return;
         }
+        if (LetsThemGo()) return; // rule: m7-space-battle §19.11
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
         foreach (var s in _ships)
             foreach (var t in _ships)
@@ -278,9 +279,9 @@ public sealed partial class SpaceBattle
     private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && s.Shield == 0)
         || _fighters.Length > 0 && _ships.Any(s => !s.Gone && s.Side != side && Uncovered(s, null) && _fighters.Any(f => !f.Gone && f.Side == side && HurtsFrom(f, s, false, false) > 0));
 
-    private void Finish(int winner, SpaceEndReason reason)
+    private void Finish(int winner, SpaceEndReason reason, bool letGo = false)
     {
-        Result = new SpaceResult(winner, reason, Tick) { LongestSilence = _longestSilence };
+        Result = new SpaceResult(winner, reason, Tick) { LongestSilence = _longestSilence, LetGo = letGo };
         Tell(new BattleEnded(Tick, winner, reason), AllSides);
     }
 }
@@ -290,6 +291,8 @@ public sealed record SpaceResult(int Winner, SpaceEndReason Reason, int Tick)
 {
     /// <summary>The longest time without a shot while somebody had an enemy in reach.</summary>
     public int LongestSilence { get; init; }
+    /// <summary>The winner let those who ran go before they had left. rule: m7-space-battle §19.11</summary>
+    public bool LetGo { get; init; }
 }
 
 /// <summary>

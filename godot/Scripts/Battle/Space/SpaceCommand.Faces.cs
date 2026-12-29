@@ -62,7 +62,7 @@ public partial class SpaceCommand
         _wishes.RemoveAll(q => !_faces || Over || _real - q.At > (q.Grave ? GraveWaits : FaceWaits)); if (free && !Opening && _window == null)
         {
             if (_began) foreach (var q in _wishes.Where(q => (q.First || _real - _spokeAt >= FaceEvery) && (q.Grave || q.Moment == null || q.Side != _spoke)).OrderByDescending(q => q.Grave).ThenByDescending(q => q.Moment).ThenBy(q => q.Side != Side).ToArray())
-                { if (PlaceOf(q.Side, q.Line) is not { } at) continue; _window = new(q.Side, q.Line, _real + FaceStays, at, Grave: q.Grave); _wishes.RemoveAll(o => o.Side == q.Side); _spokeAt = _real; if (q.Moment != null) _spoke = q.Side; break; }
+                { if (PlaceOf(q.Side, q.Line) is not { } at) continue; _window = new(q.Side, q.Line, _real + FaceStays, at, Grave: q.Grave); _wishes.RemoveAll(o => o.Side == q.Side); if (!q.First || Watching) _spokeAt = _real; /* the Mandate he waited for, ten seconds before the first enemy: the face of that one's Admiral is not lost for it */ if (q.Moment != null) _spoke = q.Side; break; }
             if (_window == null && _pointsAt > FaceRests && Flag(1 - Side) is { } theirs && PlaceOf(1 - Side, Aboard(theirs)) is { } there) _window = new(1 - Side, Aboard(theirs), float.MaxValue, there, Points: true);
         }
         if (_window is { Beside: >= 0 } b) _window = BesideOf(b) is var (at, round) ? b with { At = at, Round = round } : b.At.HasArea() ? null : b; // the camera may move under it
@@ -115,15 +115,16 @@ public partial class SpaceCommand
 
     /// <summary>The ship an Admiral with a name is aboard, as far as the player knows.</summary>
     public bool HasStar(int ship) => _view.Ship(ship) is { Flagship: true } s && _admirals[s.Side] != "";
-    static void Star(SpacePane p, float x, float y, Color ink, string[] of = null) { of ??= Star5; for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#' && (c == 0 || of[r][c - 1] != '#')) { int long1 = 1; while (c + long1 < of[r].Length && of[r][c + long1] == '#') long1++; p.Fill(x + c, y + r, long1, 1, ink); } }
+    internal static void Star(SpacePane p, float x, float y, Color ink, string[] of = null) { of ??= Star5; for (int r = 0; r < of.Length; r++) for (int c = 0; c < of[r].Length; c++) if (of[r][c] == '#' && (c == 0 || of[r][c - 1] != '#')) { int long1 = 1; while (c + long1 < of[r].Length && of[r][c + long1] == '#') long1++; p.Fill(x + c, y + r, long1, 1, ink); } }
     /// <summary>Before the name on the field.</summary>
     void DrawStars(Overlay on)
     {
-        foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; if (HasStar(ship)) { Stamp(on, Star5, at, ink); at.X -= 11; } if (IsAbout(ship)) Stamp(on, About, at, ink); }
+        foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; if (HasStar(ship)) { Stamp(on, Star5, at, ink); at.X -= 11; } if (IsAbout(ship)) { Stamp(on, About, at, ink); at.X -= 11; } }
+        if (_skullAt is { } skull) Stamp(on, Skull, (skull - new Vector2(4, 4)).Round(), Alarm);
     }
     readonly List<(int Ship, Rect2 Box)> _starAt = new();
-    void Stars() { _starAt.Clear(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && (HasStar(n.Ship) || IsAbout(n.Ship)) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y))) && n.Spots.Any(q => Legible(new Vector3(q.X, 0, q.Y))) /* no star and no mark alone in the line under the clock or on a button, over a name that lies under it */) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
+    void Stars() { _starAt.Clear(); LaySkull(); if (Over || Opening) return; foreach (var n in _s.Names()) if (n.Lit > 0.5f && (HasStar(n.Ship) || IsAbout(n.Ship)) && n.Spots.All(q => InFront(new Vector3(q.X, 0, q.Y))) && n.Spots.Any(q => Legible(new Vector3(q.X, 0, q.Y))) /* no star and no mark alone in the line under the clock or on a button, over a name that lies under it */) { var p = n.Spots.Select(q => Screen(new Vector3(q.X, 0, q.Y))).ToArray(); var box = new Rect2(p[0], Vector2.Zero); foreach (var q in p) box = box.Expand(q); _starAt.Add((n.Ship, box.Grow(n.Half / Pixel()))); } }
 
     /// <summary>On the card at the end: the Admiral of the side that has won, with a line.</summary>
-    (string Name, string Line)? VictorOf(Rules.SpaceBattle ended) => _faces && Rules.SpaceLeaders.AtTheEnd(ended) is { } moment && _leaders[_admirals[ended.Result.Winner]] is { } who ? (who.Name, who.Says(moment)) : null;
+    (string Name, string Line)? VictorOf(Rules.SpaceBattle ended) => _faces && ended.Result is { Winner: >= 0, Reason: Rules.SpaceEndReason.Task } taken && _called is { Last: not "" } called && taken.Winner != Duty?.Side && _admirals[taken.Winner] == called.By ? (called.By, called.Last) /* every name has been read */ : _faces && Rules.SpaceLeaders.AtTheEnd(ended) is { } moment && _leaders[_admirals[ended.Result.Winner]] is { } who ? (who.Name, who.Says(moment)) : null;
 }

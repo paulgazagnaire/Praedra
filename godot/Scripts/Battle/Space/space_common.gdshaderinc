@@ -70,11 +70,12 @@ vec3 given(vec3 c) {
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 float bayer8(vec2 a) { return bayer4(0.5 * a) * 0.25 + bayer2(a); }
+uniform float dark_steps = 1.0; // over 1: so many steps for one in its darkest fifth. In the wide shadow of a planet everything lies between two steps, and the pattern would be louder there than what it draws
 vec3 dots_toned(vec3 c, vec2 px, float size, float levels) {
 	vec3 r1 = sqrt(tone(c)), r2 = sqrt(r1); // the way to the picture's colours and back without a pow: half the screen is gas. Less than one step of 255 off
 	vec3 v = max(0.662002687 * r1 + 0.684122060 * r2 - 0.323583601 * sqrt(r2) - 0.0225411470 * r1 * r1, vec3(0.0));
 	float l = max(dot(v, vec3(0.30, 0.55, 0.15)), 1e-4);
-	float q = floor(l * levels + bayer8(floor(px / size)) + 1.0 / 128.0) / levels;
+	float fine = l * levels < 3.0 ? levels * dark_steps : levels, q = floor(l * fine + bayer8(floor(px / size)) + 1.0 / 128.0) / fine;
 	v = mix(vec3(l), v, 0.25 + 0.75 * smoothstep(0.05, 0.3, l * levels)); // nearly black: one dot in 64 is lit, and in its full hue it blinked up bright blue (P11)
 	v *= q / l;
 	return v * (v * (v * 0.305306011 + 0.682171111) + 0.012522878);

@@ -237,4 +237,70 @@ public class SpaceBerthTests(ITestOutputHelper output)
         Assert.True(all >= 10 && shut >= 5 && shown >= 5, $"{all}, {shut}, {shown}");
         Assert.True(wrong.Count == 0, string.Join("; ", wrong));
     }
+
+    // m7-space-battle T750 (QA-262): sent to where it may turn, but over the wide foot of a rock as it is seen, however far in, a ship is given a place beside that foot, on every map: a Mender rested 506 m inside one
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void NobodyIsSentOntoAFoot(int which)
+    {
+        int all = 0, deep = 0; var stays = new List<string>();
+        foreach (var g in Grounds)
+        {
+            var s = Free(SpaceScene.Of(g, Hand, Collective, -1, 0, Data)) with { Person = 0 };
+            var c = Data[s.Ships[which].Class]; var rng = new GameRng(742); int here = 0;
+            for (int k = 0; k < 20000 && here < 12; k++)
+            {
+                if (s.RockSeen.Length == 0) break;
+                var r = s.RockSeen[rng.NextInt(0, s.RockSeen.Length - 1)]; int way = rng.NextInt(0, 359) * SpaceMath.Degree, nose = rng.NextInt(0, 359) * SpaceMath.Degree; long off = r.R * rng.NextInt(0, 100) / 100;
+                long x = r.X + SpaceMath.Scale(off, SpaceMath.Sin(way)), y = r.Y + SpaceMath.Scale(off, SpaceMath.Cos(way));
+                if (SpaceMath.Length(x, y) > s.RadiusMm - 2 * Km || SpaceScene.RockAir(c, x, y, nose, s.RockSeen) is var over && over > -20 * M) continue;
+                if (s.RockCircles.Any(q => SpaceMath.Length(q.X - x, q.Y - y) < q.R + c.LengthMm / 2 + 150 * M)) continue; // there it may turn
+                var b = Quiet(s); b.Step();
+                b.Submit(SpaceOrder.Move(which, (x, y)) with { Facing = nose }); b.Step();
+                if (b.Ships[which].Order is not { } o) continue;
+                all++; here++; if (over < -250 * M) deep++;
+                var (lx, ly) = o.Berth is { } at ? (at.X, at.Y) : o.Points[^1];
+                if (SpaceScene.RockAir(c, lx, ly, nose, s.RockSeen) is var air && air < 0) stays.Add($"{g.Id} {over / M}>{air / M}");
+            }
+        }
+        output.WriteLine($"{all} sent onto a foot, {deep} of them more than 250 m in; {stays.Count} go there: {string.Join(", ", stays)}");
+        Assert.True(all >= 12 && deep >= 3 && stays.Count == 0, $"{stays.Count} of {all}");
+    }
+
+    // m7-space-battle T750 (QA-262), as most people do it: a plain click, nobody says where the nose is to point. The ship flies there, and where it comes to rest it lies beside the foot too. 15 m: it arrives a little off the way that was reckoned
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(0, true)] // as in the running game: the way is on the screen before the click
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public void NobodyComesToRestOnAFoot(int which, bool shown)
+    {
+        var all = new List<(SpaceScene S, long X, long Y, string Id)>();
+        foreach (var g in Grounds)
+        {
+            var s = Free(SpaceScene.Of(g, Hand, Collective, -1, 0, Data)) with { Person = 0 };
+            var c = Data[s.Ships[which].Class]; var rng = new GameRng(742); int here = 0;
+            for (int k = 0; k < 20000 && here < 24 && s.RockSeen.Length > 0; k++)
+            {
+                var r = s.RockSeen[rng.NextInt(0, s.RockSeen.Length - 1)]; int way = rng.NextInt(0, 359) * SpaceMath.Degree, nose = rng.NextInt(0, 359) * SpaceMath.Degree; long off = r.R * rng.NextInt(0, 100) / 100;
+                long x = r.X + SpaceMath.Scale(off, SpaceMath.Sin(way)), y = r.Y + SpaceMath.Scale(off, SpaceMath.Cos(way));
+                if (SpaceMath.Length(x, y) > s.RadiusMm - 2 * Km || SpaceScene.RockAir(c, x, y, nose, s.RockSeen) > -20 * M || s.RockCircles.Any(q => SpaceMath.Length(q.X - x, q.Y - y) < q.R + c.LengthMm / 2 + 150 * M)) continue;
+                here++; all.Add((s, x, y, g.Id));
+            }
+        }
+        var ends = new string[all.Count]; int rested = 0;
+        Parallel.For(0, all.Count, i =>
+        {
+            var (s, x, y, id) = all[i]; var b = Quiet(s); b.Step(); var go = SpaceOrder.Move(which, (x, y)); b.Submit(shown ? go with { Shown = b.Preview(go) } : go); b.Step(); var ship = b.Ships[which];
+            for (int t = 0, still = 0, nose = -1; t < 6000; t++) { b.Step(); still = Lies(ship) && ship.Motion.H == nose && !ship.EasesIn ? still + 1 : 0; nose = ship.Motion.H; if (still == 100) { Interlocked.Increment(ref rested); break; } } // it turns its nose when it is there
+            ends[i] = SpaceScene.RockAir(ship.Class, ship.Motion.Xmm, ship.Motion.Ymm, ship.Motion.H, s.RockSeen) is var air && air < -15 * M ? $"{id} {air / M}" : "";
+        });
+        var stays = ends.Where(e => e != "").ToList();
+        output.WriteLine($"{all.Count} plain clicks onto a foot, {rested} at rest; {stays.Count} lie on one: {string.Join(", ", stays)}");
+        Assert.True(all.Count >= 12 && rested >= all.Count * 3 / 4 && stays.Count == 0, $"{stays.Count} of {all.Count}, {rested} at rest");
+    }
 }

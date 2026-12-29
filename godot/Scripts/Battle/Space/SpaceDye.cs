@@ -35,6 +35,8 @@ public static class SpaceDye
         return Image.CreateFromData(picture.GetWidth(), picture.GetHeight(), false, Image.Format.Rgba8, px);
     }
     public static VeilInk Dyed(this VeilInk v, Basis dye) => v == null || dye == Basis.Identity ? v : v with { Lit = v.Lit.Dyed(dye), Other = v.Other.Dyed(dye), Shade = v.Shade.Dyed(dye), Pale = Pale };
+    /// <summary>Rocks that have the colour of the cloud they stand in: over another world they are the colour that cloud has there. Those without colours of their own stay plain stone.</summary>
+    public static SpaceBody Dyed(this SpaceBody b, Basis dye) => dye == Basis.Identity || b.Look is not { } l ? b : b with { Look = l with { Dark = l.Dark.Dyed(dye), Pale = l.Pale.Dyed(dye), Dust = l.Dust.Dyed(dye) } };
     /// <summary>The sun stays a sun: as bright as it was, and only half as coloured as the dust it shines through. What the gas throws back is dyed like the gas.</summary>
     public static SunLook Dyed(this SunLook s, Basis dye) => dye == Basis.Identity ? s : s with { Colour = SpaceHome.Tone(Vector3.One.Lerp(SpaceHome.Tone(s.Colour.Dyed(dye), 1), 0.5f), s.Colour.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f))), Above = s.Above.Dyed(dye), Below = s.Below.Dyed(dye), Fill = s.Fill.Dyed(dye) };
 }

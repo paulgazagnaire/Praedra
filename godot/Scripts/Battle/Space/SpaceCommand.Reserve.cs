@@ -27,11 +27,29 @@ public partial class SpaceCommand
             for (int g = 0; g < _groups.Length; g++) if (_groups[g] is { } kept && a.For >= 0 && kept.Contains(a.For)) _groups[g] = kept.Select(i => i == a.For ? a.Ship : i).ToArray(); // whoever led three ships with one key leads three again
         }
         _came.RemoveAll(c => _clock - c.At > 1); var with = _came.Where(c => Yours(c.Ship) == Yours(a.Ship)).Select(c => c.Ship).ToArray(); _came.Add((_clock, a.Ship)); if (with.Length > 0) _news.RemoveAll(q => with.Contains(q.Ship) && q.Text == CameOut(with, own)); Put(a.Ship, CameOut([.. with, a.Ship], own), false); if (!own && !Watching) _sighted.Add(CameOut([.. with, a.Ship], own)); // it stays as long as one that comes into sight
+        if (own && !_joined && StopsAtContact && _stopsSight && _screen.StopAtFirstContact && _ready && Biggest(a.Ship)) (_joins, _joinsAt) = (a.Ship, _clock + Appears);
+    }
+
+    int _joins = -1; float _joinsAt; bool _joined; /// <summary>For the check: the ship for which the battle has stopped, or is about to.</summary>
+    public int Joins { get; private set; } = -1;
+    /// <summary>Worth more than every other ship the player has on the field: the one he waited for.</summary>
+    bool Biggest(int ship) { int worth = _view.Data[_log.Ships[ship].Class].Worth; return Own().All(s => s.Id == ship || s.Class.Worth < worth); }
+    /// <summary>In every picture until it stands there, once in a battle: his biggest ship has come out of the Deep. The battle stops, a ring closes onto it and his Admiral says so. In River of Stone the Mandate for which he sends a Bond home came with one line of news (the stones' stranger, 29 December). rule: m7-space-battle §32.2</summary>
+    void Join()
+    {
+        if (_joins < 0 || _clock < _joinsAt) return; int ship = Joins = _joins; _joins = -1; if (_view.Ship(ship) == null || Over || _host.Paused || _meets >= 0 || _sightStop > 0 && _clock - _sightStop < AfterDying || _dyingStops > 0 && _clock - _dyingAt < AfterDying) return; /* it has just stopped, or is about to: the news is enough */
+        string cls = _log.Ships[ship].Class; _joined = true; _stoppedAt = _real; _host.Paused = true; _stopFor = $"Your {cls} is here. "; _closing.TryAdd(ship, -1); _restsAt = _mouse; if (!InPicture(ship)) { ShowAll(ship); _arrives = _real + SpaceEye.Takes * 0.8f; if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0; }
+        if (_admirals[Side] != "" && Flag(Side) != null) _wishes.Add(new(Side, null, $"The {cls} is here.", _real, true));
     }
     /// <summary>" Five more of theirs wait in the Deep. One comes for each that they lose.", in a fight whose line on the page says it too; in the campaign nobody tells him. rule: m7-space-battle §31.1, §32.2</summary>
     string MoreOfThem()
     {
         int more = Campaign != null || Chase != null ? 0 : _view.Scene.Ships.Count(s => s.Waits && _view.Data[s.Class].Side != Side); return more == 0 ? "" : $" {Ui.NumberWord(more, true)} more of theirs {(more == 1 ? "waits" : "wait")} in the Deep. One comes for each that they lose.";
+    }
+    /// <summary>" Your Mandate and Decree wait in the Deep. One comes for each ship you send home or lose.", the player's own, in a fight of the list: without it nobody learns that a ship he sends home brings another one in. rule: m7-space-battle §31.1, §32.2</summary>
+    string MoreOfYours()
+    {
+        if (Campaign != null || Chase != null || Watching || _view.Reserve.IsDefaultOrEmpty) return ""; bool one = _view.Reserve.Length == 1; return $" Your {Counted(_view.Reserve.Select(i => _log.Ships[i].Class))} {(one ? "waits" : "wait")} in the Deep. {(one ? "It comes as soon as" : "One comes for each ship")} you send {(one ? "a ship home or lose one" : "home or lose")}.";
     }
     /// <summary>"Your Rake has come out of the Deep. Its number is 3.", "A Rake and a Dodger have come out of the Deep."</summary>
     string CameOut(int[] ships, bool own)

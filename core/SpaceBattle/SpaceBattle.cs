@@ -4,7 +4,7 @@ using Praedra.Core.Clock;
 namespace Praedra.Core.SpaceBattle;
 
 /// <summary>Launch and Recall are for a carrier (all of its squadrons) or for one squadron. rule: m7-space-battle §8, §14.5</summary>
-public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat, Field, Launch, Recall }
+public enum SpaceOrderKind { Move, Back, Stop, Attack, Escort, Behaviour, Retreat, Field, Launch, Recall, LetGo }
 
 /// <summary>What a ship does by itself. rule: m7-space-battle §9</summary>
 public enum SpaceBehaviour { Defensive, Aggressive, Passive }
@@ -70,6 +70,8 @@ public sealed record SpaceOrder(int Ship, SpaceOrderKind Kind)
     public static SpaceOrder Launch(int unit) => new(unit, SpaceOrderKind.Launch);
     /// <summary>Home with the squadrons of this carrier, or with this one. rule: m7-space-battle §14.3, §14.5</summary>
     public static SpaceOrder Recall(int unit) => new(unit, SpaceOrderKind.Recall);
+    /// <summary>The side of this ship lets the others go, who all run: the battle is over. rule: m7-space-battle §19.11</summary>
+    public static SpaceOrder LetGo(int ship) => new(ship, SpaceOrderKind.LetGo);
 }
 
 /// <summary>Why a ship got a new plan; Onward: the next stretch of a long list of waypoints. rule: m7-space-battle §7.6, §16.5</summary>
@@ -142,7 +144,10 @@ public sealed partial class SpaceShip
     internal bool Returned;         // it has fought, found nobody it could hurt and went back to a big friend: it escorts that one, and strikes from there. rule: m7-space-battle §9
     internal int? Guarded;          // it escorted a friend that is gone, on this bearing: the next big friend gets the escort. rule: m7-space-battle §9
     /// <summary>So many ticks without a break it has stood at the place that the battle is about. rule: m7-space-battle §31.9</summary>
-    public int Holds { get; internal set; }
+    public int Holds { get; private set; }
+    /// <summary>The longest it has stood there: for the card at the end, no rule reads it.</summary>
+    public int Stood { get; private set; }
+    internal void Holding(int ticks) { Holds = ticks; Stood = Math.Max(Stood, ticks); }
     internal bool Told;             // it was told to stop: an aggressive ship then waits for a new order
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
@@ -504,6 +509,7 @@ public sealed partial class SpaceBattle
             if (FighterOrder(told)) continue;
             var order = OnField(told, told.Shown);
             if (Refusal(order) is string why) { Tell(new OrderRefused(Tick, order, why), order.Ship < 0 || order.Ship >= _ships.Length ? AllSides : Own(_ships[order.Ship])); continue; }
+            if (order.Kind == SpaceOrderKind.LetGo) { _letsGo = _ships[order.Ship].Side; continue; } // the ship keeps the order it has. rule: m7-space-battle §19.11
             Take(_ships[order.Ship], order, false, told.Shown is { } shown && shown.Shows(told) ? shown : null);
             // it leaves: its squadrons come home, or they stay behind. rule: m7-space-battle §14.3
             if (order.Kind == SpaceOrderKind.Retreat) foreach (var f in Of(_ships[order.Ship])) if (f.Out || f.Squadron!.Leaves) TakeFighter(f, SpaceOrder.Recall(f.Id));
@@ -550,6 +556,7 @@ public sealed partial class SpaceBattle
     private void FightOn(SpaceShip s)
     {
         if (Free(s) && s.Guarded is int bearing && NextFriend(s) is { } next) { Take(s, SpaceOrder.Escort(s.Id, next.Id, bearing), true); return; }
+        if (HasDoneIt(s)) { if (Free(s) && s.Class.Small && NextFriend(s) is { } big) Take(s, SpaceOrder.Escort(s.Id, big.Id, PlaceBeside(s, big)), true); return; }
         int now = s.OwnWill && s.Order is { Kind: SpaceOrderKind.Attack } a ? a.Target : -1;
         if (!Free(s) && now < 0 && !(s.Returned && s.OwnWill)) return;
         if (now >= 0 && !Seen(s.Side, _ships[now])) return; // the attack itself looks for one that is lost
@@ -575,7 +582,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private bool Turns(SpaceShip s)
     {
-        if (Data.Params.TurnsTicks == 0 || Better(s, out bool ghost) is not { } to || Tick < (ghost ? s.GhostAt : s.BiggerAt)) return false;
+        if (Data.Params.TurnsTicks == 0 || HasDoneIt(s) || Better(s, out bool ghost) is not { } to || Tick < (ghost ? s.GhostAt : s.BiggerAt)) return false;
         if (ghost) s.GhostAt = Tick + Data.Params.TurnsTicks; else s.BiggerAt = Tick + Data.Params.TurnsTicks;
         Take(s, AsBefore(s, to.Id), true, leaves: s.Order!.Target);
         return true;
@@ -675,6 +682,13 @@ public sealed partial class SpaceBattle
     /// <summary>It is led by a person, and that one is what his side came to destroy. The computer has its own head for that. rule: m7-space-battle §9 (order 158), §31.7, §31.8</summary>
     private bool CameFor(SpaceShip s, SpaceShip x) => s.Side == Scene.Person && Scene.Task is { } task && task.Side != s.Side && task.Ships.Contains(x.Id);
 
+    /// <summary>
+    /// A raid that a person leads has destroyed what it came for, and enough of it is left to go home: from now on nobody of it looks for another enemy by itself. It stays and shoots at whoever is in reach,
+    /// a small ship goes back beside its big friend, and what comes next is for the person to say. With too few left only beating them all wins, and it fights on. rule: m7-space-battle §9 (order 223), §31.8
+    /// </summary>
+    private bool HasDoneIt(SpaceShip s) => s.Side == Scene.Person && Scene.Task is { Kind: SpaceTaskKind.Raid } task && task.Side != s.Side
+        && task.Ships.All(i => _ships[i].Fate == ShipFate.Destroyed) && task.RaidersLeft(_ships) >= task.Home;
+
     /// <summary>What it came for, when that is in sight and it can hurt it now; of several the nearest. rule: m7-space-battle §9 (order 158)</summary>
     private SpaceShip? Cause(SpaceShip s) => Nearest(s, x => CameFor(s, x) && CanHurt(s, x));
 
@@ -736,6 +750,7 @@ public sealed partial class SpaceBattle
         if (Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Launch or SpaceOrderKind.Recall) return FighterRefusal(o);
         if (o.Ship < 0 || o.Ship >= _ships.Length || _ships[o.Ship].Gone) return "gone";
         if (o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) return null;
+        if (o.Kind == SpaceOrderKind.LetGo) return MayLetGo(_ships[o.Ship].Side) ? null : "stay"; // rule: m7-space-battle §19.11
         var s = _ships[o.Ship];
         if (o.Kind == SpaceOrderKind.Field) return !s.Class.HasField ? "nofield" : !FieldWorks(s) ? "broken" : null; // rule: m7-space-battle §21.2
         if (o.Kind == SpaceOrderKind.Retreat && CannotLeave(s) is { } why) return why;

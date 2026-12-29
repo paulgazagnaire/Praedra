@@ -45,7 +45,7 @@ public static partial class SpaceChart
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
-        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "icering" or "harvested" ? 1.25f : 0.92f); // the stones and the wrecks, as fine as the picture is
+        Light(sheet, high, built, most, stone, back, look.Id is "ice" or "icering" or "harvested" ? 1.25f : 0.92f, look.Id is "rings" or "icering" or "dustring" ? (x, y) => { float u = (x - mid.X) / radius * 7.5f, v = (y - mid.Y) / radius * 7.5f; return 0.55f + 0.45f * (look.Id switch { "rings" => Rings.OnChart(u, v), "icering" => IceRing.OnChart(u, v), _ => DustRing.OnChart(u, v) }).Sun; } : null); // the stones and the wrecks, as fine as the picture is
         // where the field ends: dots, as on the field itself
         int marks = beyond > 0 ? 180 : 48; for (int i = 0; i < marks; i++) { float a = i * Mathf.Tau / marks; int x = (int)(mid.X + MathF.Cos(a) * radius), y = (int)(mid.Y + MathF.Sin(a) * radius), big = beyond > 0 && i % 15 == 0 ? 2 : 1; for (int dy = 0; dy < big; dy++) for (int dx = 0; dx < big; dx++) if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h) Set(x + dx, y + dy, big > 1 ? Look.Muted : new Color("45557f")); }
         return sheet;
@@ -100,12 +100,12 @@ public static partial class SpaceChart
     /// <summary>Something higher stands between this point and the sun.</summary>
     static bool Dark(float[] high, int w, int h, float most, int x, int y, float from) { for (float s = 1.5f; s * Slope + from < most; s += 1.5f) { int qx = (int)(x + SunX * s), qy = (int)(y + SunY * s); if (qx < 0 || qy < 0 || qx >= w || qy >= h) return false; if (high[qy * w + qx] > from + s * Slope) return true; } return false; }
     /// <summary>What stands up, in the sun: stones in the ink of the place, wrecks in their own.</summary>
-    static void Light(Sheet sheet, float[] high, byte[] built, float most, Color[] stone, Color back, float sun = 0.92f)
+    static void Light(Sheet sheet, float[] high, byte[] built, float most, Color[] stone, Color back, float sun = 0.92f, Func<int, int, float>? planet = null)
     {
         int w = sheet.Wide, h = sheet.High; for (int y = 1; y < h - 1; y++) for (int x = 1; x < w - 1; x++)
         {
             int i = y * w + x; float here = high[i]; if (here <= 0) continue; float gx = Slant(high[i - 1], high[i + 1], here), gy = Slant(high[i - w], high[i + w], here); var n = new Vector3(-gx, -gy, 1.15f).Normalized(); float lit = Math.Max(0, n.Dot(new Vector3(SunX * 0.84f, SunY * 0.84f, 0.54f).Normalized()));
-            if (Dark(high, w, h, most, x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * sun; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.66f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; else if (built[i] == Rib) tone *= 0.55f; sheet.Set(x, y, Tone(built[i] == 0 ? stone : Burnt, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
+            if (Dark(high, w, h, most, x, y, here)) lit *= 0.22f; float tone = 0.08f + lit * sun; if (high[i - 1] <= 0 || high[i - w] <= 0) tone = Math.Max(tone, 0.66f); else if (high[i + 1] <= 0 || high[i + w] <= 0) tone *= 0.55f; else if (built[i] == Rib) tone *= 0.55f; if (planet is not null) tone *= planet(x, y); sheet.Set(x, y, Tone(built[i] == 0 ? stone : Burnt, tone, (SpaceIcons.Sieve(x, y) + 0.5f) / 64, back));
         }
         static float Slant(float a, float b, float here) => (Math.Max(b, here * 0.4f) - Math.Max(a, here * 0.4f)) / 2;
     }
@@ -161,16 +161,15 @@ public static partial class SpaceChart
     {
         float mix = ((SpaceIcons.Sieve(cx, cy) + 0.5f) / 64 - 0.5f) * 0.12f; switch (place)
         {
-            case "rings": // the pale bands of a giant to the north, the dark gap with the river of stones in it and two shadows across it, thin bright bands to the south; the giant's own shadow lies on the bands
+            case "rings": // streams that bend round their planet, straw and grey, broad and narrow, with two true gaps; the moon to the east has cut its lane into them; and the planet's shadow, aslant over the whole field
             {
-                float d = MathF.Sqrt((u - 0.5f) * (u - 0.5f) + (v + 5) * (v + 5)) - 5, band = Noise(d * 9, 3) * 0.4f + Noise(d * 31, 9) * 0.35f + Noise(d * 83, 5) * 0.25f; if (d < -0.33f) { float night = 1 - Step(0.72f, 1.08f, MathF.Sqrt((u - 0.2f) * (u - 0.2f) / 0.62f + (v + 1.2f) * (v + 1.2f) / 0.58f)); return ((0.30f + 0.62f * MathF.Pow(band, 1.2f)) * (1 - 0.72f * night), false); } if (d < -0.25f) return (0, false);
-                if (d < 0.20f) { float shade = Math.Min(MathF.Abs(u + 0.34f) - 0.10f * (1 - Step(0.0f, 0.24f, d)), MathF.Abs(u - 0.26f) - 0.06f * (1 - Step(0.0f, 0.20f, d))); return shade < 0 ? (0, false) : (0.12f + 0.34f * band, true); }
-                float bright = Math.Max(Math.Max(Line(d, 0.42f, 0.030f), Line(d, 0.62f, 0.022f)), Math.Max(Line(d, 0.70f, 0.012f), Line(d, 0.95f, 0.040f))); return (0.06f + 0.16f * band + 0.55f * bright, false);
+                var (from, lane, sun) = Rings.OnChart(u * 7.5f, v * 7.5f); bool In(float a, float b) => from > a && from < b; float fine = Noise(from * 1.9f + 40, 3) * 0.55f + Noise(from * 5.3f + 40, 9) * 0.45f, way = Step(1.5f, 0.6f, MathF.Abs(from - 25.95f)), gap = In(21.0f, 21.7f) || In(21.85f, 22.4f) || In(31.3f, 31.7f) || In(31.85f, 32.2f) ? 1 : 0;
+                float light = In(20.6f, 21.0f) || In(32.2f, 32.6f) ? 0.90f : 0.22f + 0.62f * fine; return (light * (1 - 0.94f * Math.Max(gap, 0.8f * (1 - lane))) * (1 - 0.45f * way) * (0.55f + 0.45f * sun), In(14.9f, 20.6f) || In(24.5f, 27.9f) || In(32.6f, 37.4f));
             }
-            case "dustring": // the sandy world to the north-west and its ring, that bends round it: broad bands of dust under the three banks, next to nothing in the lanes between them
+            case "dustring": // the ring's own streams bent round their planet, broad and narrow, sand and dark; a clean gap to the south; and the planet's shadow, aslant over the whole field
             {
-                float far = MathF.Sqrt((u + 0.42f) * (u + 0.42f) + (v + 1.70f) * (v + 1.70f)), d = far - 1.75f, sun = Ball(u, v, -0.42f, -1.38f, 0.86f); if (sun >= 0) return (0.30f + 0.75f * sun * (0.72f + 0.5f * Fbm(u * 2.1f + 5, v * 5.5f, 4)), true); if (d < -0.56f) return (0, false);
-                float band = Noise(d * 13, 3) * 0.45f + Noise(d * 37, 9) * 0.33f + Noise(d * 90, 5) * 0.22f, lane = Math.Max(Line(d, -0.17f, 0.13f), Line(d, 0.25f, 0.13f)); return ((0.10f + 0.95f * MathF.Pow(band, 1.5f)) * (1 - 0.92f * lane), false);
+                var (from, _, sun) = DustRing.OnChart(u * 7.5f, v * 7.5f); bool In(float a, float b) => from > a && from < b; float fine = Noise(from * 1.7f + 40, 3) * 0.5f + Noise(from * 4.9f + 40, 9) * 0.5f, dark = In(13.2f, 15.1f) || In(16.0f, 17.4f) || In(19.0f, 20.1f) || In(22.5f, 23.5f) ? 0.66f : 1, gap = In(25.3f, 25.72f) || In(25.88f, 26.2f) ? 1 : 0;
+                return ((0.32f + 0.72f * fine) * dark * (1 - 0.94f * gap) * (0.32f + 0.68f * sun), false);
             }
             case "ice": // the small world the floes broke out of: a shell of ice with a ragged wound, one wall in the shade and the other in the sun, and three cracks that run out of it; streams of vapour elsewhere
             {
@@ -181,11 +180,10 @@ public static partial class SpaceChart
                 foreach (var (x, y, ends) in new[] { (0.92f, 0.40f, 0.62f), (0.28f, 0.96f, 0.55f), (-0.80f, 0.60f, 0.34f) }) { float out_ = hu * x + hv * y; if (out_ > 0 && out_ < ends && MathF.Abs(hv * x - hu * y + 0.10f * (Noise(out_ * 11 + x * 9, y * 7) - 0.5f)) < 0.012f * (1 - 0.6f * out_ / ends)) return (0.04f, false); }
                 return (0.15f + 0.60f * Math.Clamp(0.34f - wu * 0.66f - wv * 0.72f, 0, 1) * (0.65f + 0.7f * ice) + (far > 0.965f ? 0.16f : 0) + (wound < 1.12f && away < -0.1f ? 0.16f : 0), false);
             }
-            case "icering": // the pale world stands whole in the north-west; its ring comes past it on one side and leaves on the other: few broad bands of grains, each of another width, with clean dark between them
+            case "icering": // the same in ice: white streams, each giant in black water that it has cut open itself; and the world's shadow from the other side
             {
-                float ball = Ball(u, v, -0.66f, -0.70f, 0.60f); if (ball >= 0) return (0.16f + 0.62f * ball * (0.75f + 0.5f * Fbm(u * 3 + 2, v * 7 + 1, 4)), true);
-                float d = MathF.Sqrt((u + 1.10f) * (u + 1.10f) + (v + 1.30f) * (v + 1.30f)) + 0.03f * (Fbm(u * 1.4f, v * 1.4f + 6, 3) - 0.5f), bands = Math.Max(Math.Max(Line(d, 1.16f, 0.07f) * 0.6f, Line(d, 1.33f, 0.03f) * 0.5f), Math.Max(Line(d, 1.98f, 0.40f), Line(d, 2.66f, 0.12f) * 0.7f)), clumps = Fbm(d * 7 + 3, MathF.Atan2(v + 1.30f, u + 1.10f) * 5, 4);
-                return (0.03f + bands * (0.22f + 0.62f * clumps) + (bands > 0.5f && Some(cx * 5, cy * 3) > 0.94f ? 0.30f : 0), false);
+                var (from, lane, sun) = IceRing.OnChart(u * 7.5f, v * 7.5f); float fine = Noise(from * 1.7f + 40, 7) * 0.5f + Noise(from * 4.7f + 40, 2) * 0.5f, gap = Math.Max(0.72f * (1 - lane), Math.Max(Line(from, 22.58f, 0.5f), Line(from, 30.1f, 0.65f)));
+                return ((0.34f + 0.66f * fine) * (1 - 0.95f * gap) * (0.52f + 0.48f * sun) + (gap < 0.3f && Some(cx * 5, cy * 3) > 0.975f ? 0.10f + 0.25f * sun : 0), false);
             }
             case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
             {
