@@ -21,7 +21,8 @@ public partial class SpaceCommand
     void Retreat(bool after)
     {
         if (_chosen.Count == 0 || Over) { Give([]); return; } var orders = LeaveOrders(after); if (orders.Length == 0) { Refuse(Why(_view.Ship(_chosen[0])?.CannotLeave ?? ""), Pointer); return; }
-        _backing = _holds = _strikes = false; Give(orders);
+        var lit = orders.Select(o => o.Ship).Where(i => Shines(i) && !Retreats(i)).ToArray(); _backing = _holds = _strikes = false; Give(orders);
+        if (lit.Length > 0) Put(lit[0], lit.Length == 1 ? $"Its drive shines: from now on they see your {Which(lit[0])}, unless a rock hides it." : "Their drives shine: from now on they see them, unless a rock hides them.", true); // rule: m7-space-battle §31.7
     }
     bool Retreats(int ship) => OrderOf(ship)?.Kind == Rules.SpaceOrderKind.Retreat;
     /// <summary>The waypoints of a retreat, and as the last one the place at its edge as soon as the rules have found the way there.</summary>
@@ -34,7 +35,7 @@ public partial class SpaceCommand
     /// <summary>The line about the button: what it does, and how long that takes, before the click.</summary>
     string OnLeave()
     {
-        var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"Retreat. {Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"Retreat. The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving; any other order keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
+        var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"Retreat. {Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"Retreat. The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving{can.Count(Shines) switch { 0 => "", 1 => ", and they see its drive", _ => ", and they see their drives" }}; any other order keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
         int last = _shown == null || _shown.Ways.Length < can.Length ? -1 : _shown.Ways.Any(w => w.LeavesAt < 0) ? -1 : _shown.Ways.Max(w => w.LeavesAt); string gone = last < 0 ? "" : $" {(can.Length == 1 ? "Gone" : "The last one is gone")} in {Mathf.CeilToInt(last * SpaceLog.Tenth - _clock)} s.";
         return $"Retreat. To the edge of the field, and out of the battle.{gone}{can.Count(Shines) switch { 0 => "", 1 => " Its drive shines: they see it, unless a rock hides it.", _ => " Their drives shine: they see them, unless a rock hides them." }}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
     }

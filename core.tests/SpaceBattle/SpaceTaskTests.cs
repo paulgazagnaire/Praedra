@@ -76,6 +76,23 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal((winner, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
     }
 
+    // m7-space-battle T814: "escort all": the first one lost, or stopped for good, decides it, though another one lives or has got away; all of them away, and the guard has won. The file says it and the record keeps it
+    [Fact]
+    public void EveryOneOfThem()
+    {
+        static SB All() { var c = Convoy(); return SB.Create(c.Scene with { Task = c.Scene.Task! with { All = true } }, Real, 1, true, true); }
+        var lost = All(); lost.Ships[2].Hull = 0; Until(lost, () => lost.Result != null, 3);
+        Assert.Equal((1, SpaceEndReason.Task, ShipFate.OnField), (lost.Result!.Winner, lost.Result.Reason, lost.Ships[1].Fate));
+        var stopped = All(); stopped.Submit(SpaceOrder.Retreat(1)); Until(stopped, () => stopped.Ships[1].Gone); Assert.Null(stopped.Result);
+        stopped.SetEngineHits(2, Flight.EnginesOut); stopped.Step(); Assert.Equal((1, SpaceEndReason.Task), (stopped.Result!.Winner, stopped.Result.Reason));
+        var home = All(); foreach (int i in new[] { 1, 2 }) home.Submit(SpaceOrder.Retreat(i)); Until(home, () => home.Result != null);
+        Assert.Equal((0, SpaceEndReason.Task), (home.Result!.Winner, home.Result.Reason));
+
+        var fight = SpaceFight.Load(Design, "the-convoy"); Assert.False(fight.Scene(Design, Real).Task!.All);
+        var b = SB.Create((fight with { Task = "escort all: Bond+Bond II after 270 s" }).Scene(Design, Real), Real, 3); Assert.True(b.Scene.Task!.All); for (int k = 0; k < 5; k++) b.Step();
+        Assert.True(SpaceRecord.Of(b.Record.Lines()).Task!.All);
+    }
+
     // m7-space-battle T795: whoever can never leave any more is stopped. With the last engine of the last of them dead, or its jump drive broken, the battle is over and the other side has won, though the ships are still there; one that has
     // got away before is enough for the guard; three hits on the engines are not enough, and as long as another one can leave it goes on
     [Fact]
