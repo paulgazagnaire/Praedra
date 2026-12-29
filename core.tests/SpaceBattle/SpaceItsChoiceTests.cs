@@ -13,8 +13,8 @@ public class SpaceItsChoiceTests(ITestOutputHelper output)
     // ships of this test's own, among the wrecks of one place: its fight may get other fleets
     private static readonly SpaceFight Wrecks = SpaceFight.Load(Design, "among-the-dead") with { Side = 0, Attacker = 0, Fleets = ImmutableArray.Create(SpaceFleet.Parse("Mandate+Decree II+Statute+Warrant"), SpaceFleet.Parse("Rake")) };
 
-    // m7-space-battle T859: four big ships are sent across one another in one tick, left and right change places, 48 starts. The biggest has a flight at once and finds a better one two or three times in the first seconds. The others
-    // do not throw theirs away each time: in the first five seconds at most a third as often as without the switch. Later, when it flies what it has chosen, they make way for it as they did
+    // m7-space-battle T859: four big ships are sent across one another in one tick, left and right change places, 48 starts. Whoever goes first has a flight at once and often finds a better one within the first
+    // second. The others do not throw theirs away for each of them: in the first five seconds at most a third as often as without the switch. Later, when it flies what it has chosen, they make way for it as they did
     [Fact]
     public void TheyDoNotFollowEveryThought()
     {
