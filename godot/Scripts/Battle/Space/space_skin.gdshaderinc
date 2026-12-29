@@ -13,6 +13,26 @@ vec3 calm(vec3 c) {
 	vec3 soft = mix(vec3(l), c, 0.84); soft = mix(soft, l * vec3(1.34, 0.93, 0.76), 0.78 * warm) * (1.0 - 0.25 * warm); return mix(soft, l * vec3(0.62, 1.02, 1.30), 0.55 * cold) * (1.0 - 0.30 * cold);
 }
 
+#ifdef PM_SHOALS
+uniform float shoals = 1.0;
+// A sea that is shallow far out (The Shallows): pale sand at the shore, turquoise banks with channels between them, reefs as thin pale lines on the edge where a bank falls away, then dark water, more green than blue: blue is the player's.
+// deep: how far the ground lies under the water, in the Planet Maker's heights. A sea with few shoals keeps the system's own colour but for a narrow rim of reef
+// seen: how much one sees of the ground there. The clearer a system's own sea (a strong, light colour), the more turquoise its banks; a grey or a black sea has dull ones.
+vec3 shoal(vec3 q, float deep, float falls, out float seen) {
+	vec3 o = sOff() + 71.0, w = q + 0.050 * vec3(gnoise(q * 6.0 + o), gnoise(q * 6.0 + o + 19.0), gnoise(q * 6.0 + o + 43.0)) + 0.012 * vec3(gnoise(q * 31.0 + o), gnoise(q * 31.0 + o + 7.0), gnoise(q * 31.0 + o + 23.0));
+	float lie = fbm(w * 4.6 + o, 7), grain = fbm(w * 27.0 + o, 6), run = 1.0 - abs(2.0 * fbm(w * 9.0 + o + 5.0, 6) - 1.0), bank = smoothstep(0.42, 0.55, lie), few = smoothstep(0.0, 0.45, shoals); // where a bank lies; its sand; channels that wind through it
+	float off = 0.045 + 0.030 * (fbm(q * 7.0 + o + 31.0, 4) - 0.5), ring = exp(-pow((deep - off) / 0.0060, 2.0)) * smoothstep(0.40, 0.52, fbm(q * 23.0 + o + 3.0, 4)) * few, lagoon = smoothstep(off + 0.004, off - 0.004, deep) * few; // a reef lies off the coast, broken here and there, and keeps a pale lagoon
+	float down = 0.95 + 0.5 * smoothstep(0.0, 0.10, deep) - 1.0 * exp(-deep * mix(110.0, 42.0, few)) - 0.86 * bank * shoals - 0.26 * smoothstep(0.55, 0.75, lie) * few + 0.50 * smoothstep(0.84, 0.98, run) * bank + 0.62 * (grain - 0.5); down = mix(down, 0.16 + 0.5 * (grain - 0.5), 0.75 * lagoon); // 0: awash, 1: one sees no ground any more
+	seen = mix(1.0 - smoothstep(0.50, 1.0, down), 1.0, smoothstep(0.5, 0.9, shoals)); // a world whose sea is deep keeps its own water wherever one sees no ground
+	seen *= mix(smoothstep(0.004, 0.010, 1.0 / (mix(110.0, 42.0, few) * max(falls, 0.01))), 1.0, smoothstep(0.5, 0.9, shoals)); // and where its coast falls away steeply it has no rim at all: a rim narrower than that (in radii of the world) is a scratch
+	vec3 c = mix(vec3(0.42, 0.56, 0.45), vec3(0.120, 0.560, 0.480), smoothstep(-0.12, 0.22, down)); c = mix(c, vec3(0.022, 0.215, 0.215), smoothstep(0.22, 0.62, down)); c = mix(c, vec3(0.0035, 0.0230, 0.0290), smoothstep(0.55, 1.05, down));
+	float reef = exp(-pow((down - 0.60) / 0.045, 2.0)) * smoothstep(0.40, 0.56, fbm(q * 10.0 + o + 9.0, 4)); c = mix(c, vec3(0.36, 0.56, 0.48), max(0.8 * reef, 0.9 * ring));
+	vec3 own = uPal[0]; float most = max(own.r, max(own.g, own.b)), clear = smoothstep(0.35, 0.80, 1.0 - min(own.r, min(own.g, own.b)) / max(most, 1e-3)) * smoothstep(0.22, 0.48, most);
+	c *= mix(1.0, 0.68, smoothstep(0.03, 0.30, dot(c, vec3(0.2126, 0.7152, 0.0722)))); // the pale banks a third darker: a planet stands behind a fight, it must not be the first thing one sees
+	return mix(0.62 * dot(c, vec3(0.2126, 0.7152, 0.0722)) * mix(vec3(1.0), own / max(dot(own, vec3(0.2126, 0.7152, 0.0722)), 1e-3), 0.5), c, clear);
+}
+#endif
+
 float vein(vec3 p) { return 1.0 - abs(2.0 * noise(p) - 1.0); }
 
 // A city as wide as a world, by night: light that has grown like frost on a window, in districts round dark basins. 0 to about 2.5. near: how many times closer than a whole ball the map looks; the pattern gets finer with it.
@@ -36,10 +56,13 @@ void fragment() {
 	if (r2 < edge * edge * 1.09) {
 		if (r2 > edge * edge) { m *= edge / sqrt(r2); r2 = edge * edge; } // the last ring of dots repeats the edge, or a dark seam would show there
 		float k = sqrt(1.0 - r2 / 4.0); vec3 p = normalize(map_x * (m.x * k) + map_y * (m.y * k) + map_z * (1.0 - r2 / 2.0));
-		float wet; vec3 skin, slope, shines; vec4 sky; shadePlanet(p, wet, uL, 1.0, skin, slope, shines, sky);
+		float wet; vec3 skin, slope, shines; vec4 sky; float deep, falls; shadePlanet(p, wet, uL, 1.0, skin, slope, shines, sky, deep, falls);
 		if (part == 0) {
 			float flat_ground = max(dot(p, uL), 0.0), steep = max(dot(slope, uL), 0.0);
 			COLOR = vec4(sqrt(calm(as_light(skin))), clamp((steep + 0.06) / (flat_ground + 0.06), 0.0, 2.0) * 0.5);
+#ifdef PM_SHOALS
+			COLOR.a *= 0.75; if (deep >= 0.0) { float seen; vec3 sea = shoal(vec3(dot(p, uU), dot(p, uAxis), dot(p, uW)), deep, falls, seen); COLOR = vec4(mix(COLOR.rgb, sqrt(sea), seen), 1.0); } // the fourth value: up to three quarters the light on a slope, all of it: water
+#endif
 		} else {
 			float low = smoothstep(0.03, 0.70, sky.x) * 0.97, high = smoothstep(0.03, 0.9, sky.z) * 0.55 * (1.0 - uAsh), all = 1.0 - (1.0 - low) * (1.0 - high);
 			float lit = clamp(0.92 + (sky.x - sky.y) * 0.6, 0.55, 1.08) * mix(0.58, 1.0, smoothstep(0.25, 0.95, sky.x)); lit = mix(lit, 0.95, high / max(all, 1e-3));

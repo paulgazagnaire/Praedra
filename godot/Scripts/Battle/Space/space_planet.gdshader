@@ -43,6 +43,7 @@ uniform vec3 day_from = vec3(-0.6, 0.3, -0.7); // its own day (SpacePlanet.Day),
 uniform vec3 shone; uniform vec3 shone_from; // light a wide bright thing beside it throws onto its night side (SpacePlanet.Shone), and from where
 #endif
 #ifdef HOME
+uniform vec3 glint = vec3(0.165, 0.185, 0.190); uniform vec3 glint_rim = vec3(0.34, 0.31, 0.21);
 uniform float torn = 0.0; // how far its clouds are opened: the thin ones go, the thick ones stay
 uniform float drowned = 0.0; uniform sampler2D wisps : repeat_enable, filter_linear_mipmap; // how much of the place's own cloud drifts in front of it: there one sees that cloud and not the planet
 #endif
@@ -149,6 +150,9 @@ void fragment() {
 #endif
 	float nl = dot(n, sun_dir), day = smoothstep(-0.05, dusk_wide, nl) * (0.30 + 0.70 * clamp(nl * 1.15, 0.0, 1.0));
 	vec3 light = sun_colour * 2.3 * bright * quiet;
+	#ifdef SEA // the water's share of this spot; what it lays on the land's side of the shore is the white of the surf
+	float water = smoothstep(0.78, 0.97, g.a); g.a = mix(min(g.a / 0.75, 1.0), 0.5, smoothstep(0.76, 0.85, g.a));
+#endif
 	vec3 c = g.rgb * g.rgb; float slope = mix(1.0, g.a * 2.0, 0.9);
 #ifdef HOME
 	if (torn > 0.0) c /= 1.0 + 1.6 * dot(c, vec3(0.3, 0.6, 0.1)); // pale land and ice under a fight: about half as bright, green and sea stay
@@ -176,6 +180,17 @@ void fragment() {
 	c = mix(c, sand_thin * (0.20 * sand_light + 1.3 * ground_light / (1.0 + 1.5 * ground_light)), max(blown.a, smoothstep(0.25, 0.6, ground_light)));
 #endif
 	c *= light * day * slope;
+#ifdef SEA // the sun lies on the water: one long light towards the sun, silver white in the middle, gold where it breaks up, and it breaks up along the crests of the swell; it ends at the shore
+	vec3 h2 = normalize(sun_dir - d), side = normalize(cross(sun_dir, vec3(0.0, 1.0, 0.0)) + 1e-5); vec2 q = vec2(dot(n, cross(side, sun_dir)), dot(n, side)); float fine = fwidth(q.x) * 520.0;
+	if (water > 0.5 && dot(h2, n) > 0.72) { // elsewhere it is not to be seen
+		vec3 on = normalize(sun_dir - n * nl + 1e-5); vec2 sway = textureLod(wisps, q * 1.3 + 0.4, 3.0).xy - 0.5; // the swell lies on the world: long crests, square to the light and never quite straight
+		float a = dot(h2, on) / 0.18, b = dot(h2, cross(n, on)) / (0.072 + 0.022 * sway.x), far = a * a + b * b; q.x += 0.03 * sway.y;
+		float wave = q.x * 520.0 + 2.2 * sin(q.y * 23.0 + 1.0) + 1.5 * sin(q.y * 61.0 - q.x * 37.0) + 1.4 * sin(q.x * 83.0 + q.y * 19.0); // long crests
+		float core = exp(-5.0 * far), wide = exp(-1.7 * far), crest = pow(0.5 + 0.5 * sin(wave), 3.0) * (0.45 + 0.55 * sin(q.x * 71.0 - q.y * 57.0)) * smoothstep(3.2, 1.6, fine); // a small smooth core; round it only the crests catch the sun, and all the water about shines, reefs and all, while the land stays dark
+		vec3 shine = (1.6 * c + vec3(0.016, 0.034, 0.038)) * exp(-0.22 * far) + glint * core + mix(glint_rim, glint, smoothstep(0.35, 0.80, wide)) * wide * (0.42 * crest) + vec3(0.050, 0.078, 0.082) * wide;
+		c += shine * smoothstep(0.50, 0.90, water) * smoothstep(-0.02, 0.10, nl) * quiet * (1.0 - 0.9 * cl.r);
+	}
+#endif
 #if defined(CLOUDS) || defined(HOME)
 	c = mix(c, cloud_ink * light * day * mix(1.0, cl.g * 2.0, 0.75), cl.r * 0.92);
 #endif
