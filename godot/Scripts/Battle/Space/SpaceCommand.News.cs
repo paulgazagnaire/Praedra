@@ -35,6 +35,7 @@ public partial class SpaceCommand
             case Rules.OrderTaken { OwnWill: true, Leaves: >= 0, Order: var o } turn when Mine(o.Ship): TurnsTo(o.Ship, turn.Leaves, o.Target, turn.OutOfReach); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } go when Mine(o.Ship): GoesOn(o.Ship, o.Target, go.Cause ? _cause : go.HurtsMost ? _worst : ""); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {Which(o.Ship)} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
+            case Rules.DockGivesUp { Done: true } alone: Put(alone.Ship, $"{(Yours(alone.Ship) ? "Your" : "The")} {_log.Ships[alone.Ship].Class}'s crew gives up and blows it up", false); break; // rule: m7-space-battle §31.8
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = HelplessWords(h.Side == Side), false); break;
             case Rules.ShipArrived a: Arrived(a); break;

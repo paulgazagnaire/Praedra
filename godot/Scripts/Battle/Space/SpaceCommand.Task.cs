@@ -96,6 +96,7 @@ public sealed partial class SpaceCommand
     (string Text, Color Ink) RaidSays()
     {
         if (AsksBurnt) return ("", Bright); /* the question above says it */ int left = Raiders; bool enough = left >= Duty.Home; string count = $"{left}% of {(OnGuard || Watching ? "them" : "your fleet")} left, {Duty.Home}% must get home";
+        if (DockSays() is { Text: not "" } alone) return alone;
         if (!enough) return OnGuard || Watching ? ("They have lost too many: the raid has failed", OnGuard ? Ui.You : Bright) : ("Too few of you are left to go home: now only beating them all wins", Orange);
         if (!Burnt) return Watching ? ("", Bright) : OnGuard ? ($"Keep {Them} alive", Bright) : (left < 100 ? $"Burn {Them}: {count}" : $"Burn {Them}", Bright); return OnGuard || Watching ? ($"{Listed(Duty.Ships)} {(One ? "is" : "are")} lost: {count}", Orange) : ($"{(One ? "It burns" : "They burn")}. Get out: {count}", Amber);
     }
@@ -121,6 +122,14 @@ public sealed partial class SpaceCommand
         if (_flysOut.TryGetValue(ship, out var known) && known.Tick == _view.Tick) return known.In;
         float leaves = float.NaN; int k = 0; foreach (var (m, _) in s.FliesOn(_view.Tick)) { if (!at.Has(m.Xmm, m.Ymm)) { leaves = k * SpaceLog.Tenth; break; } if (++k > Leaves0 / SpaceLog.Tenth) break; }
         _flysOut[ship] = (_view.Tick, leaves); return leaves;
+    }
+
+    /// <summary>It is all that is left of its side: both read when its crew gives up, and that this time runs only while an armed enemy is near enough. rule: m7-space-battle §31.8 (order 242)</summary>
+    (string Text, Color Ink) DockSays()
+    {
+        if (_view.DockAlone is not { } dock) return ("", Bright); string who = _log.Ships[dock.Ship].Class, s = $"{(dock.In + 9) / 10} s"; bool own = OnGuard && !Watching;
+        if (dock.Runs) return ($"{(own ? "Your" : "The")} {who} is alone: its crew gives up in {s}", Watching ? Bright : own ? Orange : Ui.You);
+        return own ? ($"Your {who} is alone. An enemy in gun range for {s}, and its crew gives up", Orange) : Watching ? ($"The {who} is alone", Bright) : ($"The {who} is alone. Stay in gun range for {s} and its crew gives up", Amber);
     }
 
     (string Text, Color Ink) TaskLine() => Over && _card is not { Visible: true } && Stuck(_view.Result) is { Length: > 0 } stuck ? ($"{(OnGuard && !Watching && stuck.Length == 1 ? $"Your {_log.Ships[stuck[0]].Class}" : Listed(stuck))} cannot jump any more", _view.Result.Winner == 0 && Watching || _view.Result.Winner == Side && !Watching ? Ui.You : Orange) /* the best second of the fight, and it was a small line in the corner (its critic) */ : Duty == null || Over ? ("", Bright) : DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() };
