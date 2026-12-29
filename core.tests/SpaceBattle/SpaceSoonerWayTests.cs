@@ -10,7 +10,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceSoonerWayTests(ITestOutputHelper output)
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
-    private const int MostSeconds = 900; // half way between the count with the rule, 169, and the one without it, 1646
+    private const int MostSeconds = 845; // half way between the count with the rule, 296, and the one without it, 1395
 
     // m7-space-battle T749: Night Shift, one tap on the Tender for the whole fleet in the first second and never another order. For so many seconds of the first two minutes the player's big ships fly ways on which they stop at
     // every corner, all of them in twelve starts together
