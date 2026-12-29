@@ -85,14 +85,20 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
         return (int)(Cost(false) * 100 / Math.Max(1, Cost(true)));
     }
 
-    /// <summary>Who has won when it ends as things stand: the guard, unless all these ships are lost, and in a raid enough raiders are left as well; a place is lost only when it has been held to the end.</summary>
+    /// <summary>
+    /// This ship can never leave any more: its engines are dead, or its jump drive is broken, and nobody mends either during a battle. Whoever came to stop it has done that, as long as one of them is still there. rule: m7-space-battle §31.7, §19.3
+    /// </summary>
+    private bool Stopped(IReadOnlyList<SpaceShip> ships, int ship) => Kind == SpaceTaskKind.Escort && ships[ship].Fate == ShipFate.OnField
+        && (ships[ship].EnginesOut || ships[ship].Hits(SpaceSystem.Jump) >= SpaceDamage.Broken) && ships.Any(s => s.Side != Side && s.Fate == ShipFate.OnField);
+
+    /// <summary>Who has won when it ends as things stand: the guard, unless all these ships are lost or stopped for good, and in a raid enough raiders are left as well; a place is lost only when it has been held to the end.</summary>
     public int Stands(IReadOnlyList<SpaceShip> ships) => Kind == SpaceTaskKind.Hold ? Over(ships) ? 1 - Side : Side :
-        Ships.Any(i => ships[i].Fate != ShipFate.Destroyed) || Kind == SpaceTaskKind.Raid && RaidersLeft(ships) < Home ? Side : 1 - Side;
+        Ships.Any(i => ships[i].Fate != ShipFate.Destroyed && !Stopped(ships, i)) || Kind == SpaceTaskKind.Raid && RaidersLeft(ships) < Home ? Side : 1 - Side;
 
     /// <summary>
-    /// The battle ends in this tick: the last of its ships has jumped or is lost; in a raid, the last raider has gone home; or one of them has held the place for long enough. When the raiders are all destroyed, or everybody else is, it ends as any battle does.
+    /// The battle ends in this tick: the last of its ships has jumped, is lost, or can never leave any more; in a raid, the last raider has gone home; or one of them has held the place for long enough. When the raiders are all destroyed, or everybody else is, it ends as any battle does.
     /// </summary>
     internal bool Over(IReadOnlyList<SpaceShip> ships) => Kind == SpaceTaskKind.Hold ? ships.Any(s => s.Holds >= Ready) : Kind == SpaceTaskKind.Raid
         ? ships.All(s => s.Side == Side || s.Gone) && ships.Any(s => s.Side != Side && s.Fate == ShipFate.Left)
-        : Ships.All(i => ships[i].Fate != ShipFate.OnField);
+        : Ships.All(i => ships[i].Fate != ShipFate.OnField || Stopped(ships, i));
 }
