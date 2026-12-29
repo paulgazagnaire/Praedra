@@ -354,9 +354,9 @@ public partial class SpaceCommand
         _lying.Add((ship, at)); var hull = SpaceOutline.Of(_s.Ships[ship].Kind, Pose(at, nose), Towards(at)); _over.Line(hull, Way * strong, full ? 1.8f : 1.4f, true); if (!full) return;
         var tip = Chevron(ship, (at, nose)); var f = Ahead(nose) * (10 * Pixel()); var side = new Vector3(-f.Z, 0, f.X); Span<Vector3> v = [tip - f + side, tip + f * 0.4f, tip - f - side]; _over.Line(v, White * 0.9f, 2.6f);
         if (when == null) return; float low = 0, high = 1e9f; foreach (var p in hull) { low = Math.Max(low, Screen(p).Y); high = Math.Min(high, Screen(p).Y); } var mid = Screen(at); float below = Math.Max(low + 24 * Tall, mid.Y + 36 * Tall), above = high - 12 * Tall, line = 28 * Tall;
-        foreach (float y in new[] { below, above, below + line, above - line, below + 2 * line, above - 2 * line }) // never on a ship, nor on the seconds of a friend that leaves beside it (two Bonds sent home at once, the Admiral, 29 December): under the outline, above it, one line further off, or not at all, the list has it too
+        var walls = Taken().ToArray(); foreach (float y in new[] { below, above, below + line, above - line, below + 2 * line, above - 2 * line }) // never on a ship, nor on the seconds of a friend that leaves beside it (two Bonds sent home at once, the Admiral, 29 December), nor under the buttons, where they were wiped away again: under the outline, above it, one line further off, or not at all, the list has it too
         {
-            var spot = new Vector2(mid.X, y); var box = Covers(spot, when, true); if (Under(spot + new Vector2(0, -6 * Tall)) >= 0 || _whens.Values.Any(o => o.Intersects(box))) continue; Say(spot, when, HardlyHome(ship) ? Red : Blue); _whens[ship] = box; return;
+            var spot = new Vector2(mid.X, y); var box = Covers(spot, when, true); if (Under(spot + new Vector2(0, -6 * Tall)) >= 0 || _whens.Values.Any(o => o.Intersects(box)) || walls.Any(o => o.Intersects(box))) continue; Say(spot, when, HardlyHome(ship) ? Red : Blue); _whens[ship] = box; return;
         }
     }
     readonly Dictionary<int, Rect2> _whens = new(); /// <summary>For the checks: where the seconds stand at the end of a ship's way in this picture.</summary>

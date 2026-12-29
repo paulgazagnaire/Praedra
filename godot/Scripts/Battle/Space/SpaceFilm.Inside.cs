@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// One click on the place that a big ship has to hold, with the whole fleet: every big one of them stands inside its ring at the end. --space-trial inside [setup=the-roll-call|burn-the-books] [side=1] [seed=1] [for=170]
+// One click on the place that a big ship has to hold, with the whole fleet: every big one of them stands inside its ring at the end. --space-trial inside [setup=the-roll-call|burn-the-books] [side=1 or 0: whom the list gives the player] [seed=1] [for=170]
 public partial class SpaceFilm
 {
     /// <summary>The other side stays where it is and holds its fire.</summary>
@@ -14,7 +14,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Inside()
     {
-        string setup = Opt("setup", "the-roll-call"); int me = (int)F("side", 1); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Against = new Asleep(1 - me), Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+        string setup = Opt("setup", "the-roll-call"); int me = (int)F("side", setup == "the-roll-call" ? 1 : 0); SpaceCommand.AsListed = true; /* he leads whom the list gives him */ RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, StopsForDying = false, ByHand = Dt, Against = new Asleep(1 - me), Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
         if (View.Scene.Task is not { Kind: Rules.SpaceTaskKind.Hold, Place: { } ring }) { Check("there is a place to hold", false, setup); yield break; } Check("the player is who the trial means", _c.Side == me, $"{_c.Side}, not {me}"); var mid = SpaceLog.Place(ring.X, ring.Y); float reach = ring.ReachMm / 1000f; if (!_c.Paused) Hit(Key.Space); yield return 0;
         var big = Mine().Where(i => View.Ship(i).Class.Small == false).ToArray(); string Name1(int i) => $"{_c.Which(i)} {(_c.Scene.Ships[i].Flight.Place(_c.Clock) with { Y = 0 }).DistanceTo(mid):0} m"; Draws(true); foreach (int i in Choose(big[0])) yield return i; _ctrl = true; Hit(Key.A); _ctrl = false; yield return 0; Check("all of them are chosen", _c.Chosen.Count == Mine().Count(), $"{_c.Chosen.Count}");
         Over(mid, 14000, 0); foreach (int i in Wait(0.3f)) yield return i; int given = _c.Given; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(mid), 0.3f)) yield return i; foreach (int i in Wait(1)) yield return i; foreach (int i in Keep($"inside-{setup}-before")) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; yield return 0;

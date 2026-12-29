@@ -247,7 +247,17 @@ public sealed partial class SpaceCommand
     (Vector3 Look, float Across)? ShowPlace(int who)
     {
         var mid = SpaceLog.Place(Duty.Place.Value.X, Duty.Place.Value.Y); var own = Own().Select(s => s.Id).OrderBy(i => _s.Ships[i].Flight.Place(_clock).DistanceTo(mid)).ToArray(); int[] there = _view.Ship(who) != null ? [who] : []; var from = (_eye.Look, _eye.Across); var blocks = Blocks();
-        foreach (int n in new[] { own.Length, own.Length / 2, 1, 0 }.Where(n => n <= own.Length).Distinct()) if (Frame([.. Goal1, .. Circles([.. there, .. own[..n]])], from, _screen.CameraWidestBig, blocks, LeastRoom) is { } to) return to; return Frame(Goal1, from, _screen.CameraWidestBig, blocks);
+        foreach (int n in new[] { own.Length, own.Length / 2, 1, 0 }.Where(n => n <= own.Length).Distinct()) if (Frame([.. Goal1, .. Circles([.. there, .. own[..n]])], from, _screen.CameraWidestBig, blocks, LeastRoom) is { } to) return to == from ? to : Middled([.. Goal1, .. Circles([.. there, .. own[..n]])], to, blocks); return Frame(Goal1, from, _screen.CameraWidestBig, blocks);
+    }
+    /// <summary>
+    /// The first picture that just holds the place, whoever takes it and his own ships has room for them only in a gap between the panels: in Among the Dead the whole fight was squeezed into the upper left corner by this stop, half of it under the news, and two thirds of the picture were empty
+    /// (five battles as a stranger, 29 December). Up to a third wider when that brings the ships, his and theirs, nearer to the middle, as the view of the fight itself does (<see cref="Seek"/>).
+    /// </summary>
+    (Vector3 Look, float Across) Middled((Vector3 At, float Reach)[] all, (Vector3 Look, float Across) first, Rect2[] blocks)
+    {
+        var size = GetViewportRect().Size; var ships = _view.Ships.Where(s => s.Side == Side || Here(_s.Ships[s.Id])).Select(s => _s.Ships[s.Id].Flight.Place(_clock)).ToArray(); if (ships.Length == 0) return first; var mid = ships.Aggregate(Vector3.Zero, (a, b) => a + b) / ships.Length; var best = first;
+        for (float across = first.Across * Step; across <= Math.Min(_screen.CameraWidestBig, first.Across * Widened); across *= Step) if (Best(all, blocks, across, LeastRoom * Tall) is { } look && Price((look, across)) < Price(best)) best = (look, across); return best;
+        float Price((Vector3 Look, float Across) p) => From(p.Across, _eye.Turn).See(p.Look, mid).DistanceTo(size / 2) / size.X + 0.5f * MathF.Log(p.Across / first.Across);
     }
 
     // ---------------------------------------------------------------- the card

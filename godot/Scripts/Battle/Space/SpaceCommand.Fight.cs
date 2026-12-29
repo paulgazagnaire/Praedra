@@ -145,6 +145,17 @@ public partial class SpaceCommand
         if ((_empty += dt) * 1000 < _screen.EmptyMs) return; _empty = 0; _ours = true; _goal = null; _width = 0; _soughtAt = -99;
     }
 
+    float _goneFor; const float LooksAfter = 3; // seconds of the battle
+    /// <summary>
+    /// He went to a ship to stay with it (the number of one that is chosen already is enough for that), and it is gone, lost or out of the battle: nobody leads the view any more. After a look at the place the game has it again.
+    /// It stayed where that ship had been for the rest of the battle: in River of Stone, played as a stranger, the Decree II was lost at 2:28, and until 4:36 the whole fight sailed out over the lower edge (order 233).
+    /// </summary>
+    void FollowsNobody(float dt)
+    {
+        if (!_eye.Follows || Watching || Over || _with.Any(i => _view.Ship(i) != null)) { _goneFor = 0; return; } if (dt <= 0 || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0 || _left || _right || (_goneFor += dt) < LooksAfter) return;
+        _goneFor = 0; _eye.Free(); _ours = true; _goal = null; _width = 0; _soughtAt = -99;
+    }
+
     // ---------------------------------------------------------------- the last one burns: the view leans to it before it breaks
 
     int _burns = -1; float _burnsAt = -99, _leansAt = -99, _leansReal = -99; (Vector3 Look, float Across, bool Follows, bool Ours)? _leftAt; // the enemy the view leans to; the moment of the battle it was last seen losing hull and the view last went after it, and that on the clock on the wall; the player's own picture before that
