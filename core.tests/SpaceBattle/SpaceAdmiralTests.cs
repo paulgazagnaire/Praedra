@@ -539,22 +539,21 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.Equal(whole.Worth(Real) - Real["Mandate"].Worth + Real["Mandate"].Worth / 2, hurt.Worth(Real));
     }
 
-    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever. Over four starts together (the Admiral, 2026-12-25): start 501 alone once missed the second mark by twelve ticks of 2,302.
-    // Of the time that they are there: since both troop ships have to get home (T814) the battle is over with the first of them, after two minutes instead of five, and the same hunt had less time
+    // m7-space-battle T317: a battle about certain ships: the small ships of the other side go for those, past the big guns; the same fleets without a task, or an Easy one: hardly ever. Over four starts together (the Admiral, 2026-12-25): start 501 alone once missed the second mark by twelve ticks of 2,302
     [Fact]
     public void TheSmallShipsHuntWhatTheEnemyGuards()
     {
         var fight = SpaceFight.Load(Design, "the-convoy");
-        (int Ticks, int Share) Hunts(AdmiralGrade grade, bool task)
+        int Hunts(AdmiralGrade grade, bool task)
         {
-            int ticks = 0, there = 0;
-            for (ulong n = 501; n <= 504; n++) { var (at, of) = Of(n, grade, task); ticks += at; there += of; }
-            output.WriteLine($"{grade}, task {task}: {ticks} of {there} ship ticks at the troop ships, {1000 * ticks / there} of 1000");
-            return (ticks, 1000 * ticks / there);
+            int ticks = 0;
+            for (ulong n = 501; n <= 504; n++) ticks += Of(n, grade, task);
+            output.WriteLine($"{grade}, task {task}: {ticks} ship ticks at the troop ships");
+            return ticks;
         }
-        (int At, int There) Of(ulong n, AdmiralGrade grade, bool task)
+        int Of(ulong n, AdmiralGrade grade, bool task)
         {
-            int ticks = 0, there = 0;
+            int ticks = 0;
             var scene = fight.Scene(Design, Real, n); var guarded = scene.Task!.Ships;
             var b = SB.Create(task ? scene : scene with { Task = null }, Real, n, false, true);
             var collective = new ComputerAdmiral(1, grade, n + 1); // nobody leads the Hand: its ships stand and fire
@@ -562,14 +561,13 @@ public class SpaceFightTests(ITestOutputHelper output)
             {
                 b.Step();
                 foreach (var o in collective.Think(b.View(1))) b.Submit(o);
-                there += b.Ships.Count(s => s is { Side: 1, Gone: false, Class.Small: true });
                 ticks += b.Ships.Count(s => s is { Side: 1, Gone: false, Class.Small: true, CurrentOrder: { Kind: SpaceOrderKind.Attack } o } && guarded.Contains(o.Target));
             }
-            return (ticks, there);
+            return ticks;
         }
-        var hunted = Hunts(AdmiralGrade.Normal, true);
-        Assert.True(hunted.Ticks > 4 * 500);
-        Assert.True(Hunts(AdmiralGrade.Normal, false).Share * 2 < hunted.Share);
-        Assert.True(Hunts(AdmiralGrade.Easy, true).Share * 2 < hunted.Share);
+        int hunted = Hunts(AdmiralGrade.Normal, true);
+        Assert.True(hunted > 4 * 500);
+        Assert.True(Hunts(AdmiralGrade.Normal, false) * 2 < hunted);
+        Assert.True(Hunts(AdmiralGrade.Easy, true) * 2 < hunted);
     }
 }

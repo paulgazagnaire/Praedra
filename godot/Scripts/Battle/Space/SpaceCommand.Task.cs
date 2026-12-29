@@ -279,7 +279,7 @@ public sealed partial class SpaceCommand
         if (AllOrNone && !through && dead.Concat(stuck).ToArray() is { Length: > 0 } gone)
         {
             away = [.. away.Where(i => _host.Ended?.Ships[i].Fate is Rules.ShipFate.Left or Rules.ShipFate.GotAway)]; // the others are still there: "the Bond II got away" stood over one that lay beside the Mandate
-            string lost = $"{Listed(gone)} {(gone.Length == 1 ? "is" : "are")} lost", rule = away.Length == 0 ? $"{Everyone} had to get away." : $"{Listed(away)} got away, but {Lowered(Everyone)} had to."; // one of them decides it: the others are still there, and nothing has happened to them
+            string lost = away.Length > 0 ? $"Only {Lowered(Listed(away))} got away" : $"{Listed(gone)} {(gone.Length == 1 ? "is" : "are")} lost", rule = $"{Everyone} had to get away."; // one of them decides it: the others are still there, and nothing has happened to them
             if (dead.Length == 0) return Watching ? ($"{Listed(stuck)} {(stuck.Length == 1 ? "was" : "were")} stopped", r.Winner == 0 ? Ui.You : Orange, $"{Stopped1(stuck, r)} {rule}") : OnGuard ? ($"They stopped your {_log.Ships[stuck[^1]].Class}", Orange, $"{Stopped1(stuck, r)} {rule}") : ($"You stopped {Lowered(Listed(stuck))}", Ui.You, $"{Stopped1(stuck, r)} One of them was enough."); // it is still there with all its hull: "The Bond II is lost" stood beside "none lost"
             return Watching ? (lost, r.Winner == 0 ? Ui.You : Orange, rule) : OnGuard ? (lost, Orange, rule) : ($"You stopped {Lowered(Listed(gone))}", Ui.You, "One of them was enough.");
         }

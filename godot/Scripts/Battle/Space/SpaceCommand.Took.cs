@@ -94,7 +94,7 @@ public partial class SpaceCommand
         if (big.FirstOrDefault(o => o.Far <= BesideM && _log.Shots.Any(s => s.At == o.Id && Shell(s) && s.Fired < came), (Far: 0f, Id: -1)) is { Id: >= 0 } by)
             // he had left it alone and his own ship flew to it: "leave it behind" is what he did (The Convoy led as its tip says, both behind the rock on the right, one click for the warships)
             return Lay(ship, 0).DistanceTo(Lay(ship, came)) < StayedM && Lay(by.Id, 0).DistanceTo(Lay(ship, 0)) - by.Far > CameM ? $"Your {Which(by.Id)} came within {by.Far / 1000:0.0} km of it and drew their guns there. Keep the fight away from it."
-                : $"It was {by.Far / 1000:0.0} km from your {Which(by.Id)}, and their guns go there first: leave it behind, far from your big ships.";
+                : $"It was {by.Far / 1000:0.0} km from your {Which(by.Id)}. Their guns go there first. Keep it far back.";
         // nobody had fired at a big ship near it: they came for the Bond, for it was the first thing in their way (White Lie, put beside the ice instead of behind it). At the edge already there is no farther: White Lie led as its tip says, four of
         // five shot down and the fifth got it at 3:56, and the card told him to put it where he had put it
         if (first == null || _log.IsCraft(first.From) || _view.Scene.RadiusMm / 1000f - Lay(ship, came).Length() < AtEdgeM) return null;
