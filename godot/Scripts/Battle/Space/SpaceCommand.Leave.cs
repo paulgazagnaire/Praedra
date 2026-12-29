@@ -57,6 +57,18 @@ public partial class SpaceCommand
         var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will hardly live that long." : late.Length == _chosen.Count ? "They will hardly live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will hardly live that long." : $"{late.Length} of them will hardly live that long.";
     }
 
+    readonly Dictionary<int, int> _lateHome = new(); float _lateHomeAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateHomeAsk; const float LateAgain = 2; const int LateSure = 2; // seconds of the battle; so many answers in a row
+    /// <summary>The same for one that has been sent off: whoever pressed R read "Leaving, 81 s" over a ship that was dead 15 s later (River of Stone as a stranger). Asked every two seconds while it is on its way and hurt; said after the second yes, taken back after the second no.</summary>
+    void AskLateHome()
+    {
+        if (_lateHomeAsk is { IsCompleted: true } told) { _lateHomeAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); }
+        if (Over || Watching || _lateHomeAsk != null || Math.Abs(_clock - _lateHomeAt) < LateAgain) return; _lateHomeAt = _clock; var view = _view; int[] ships = Own().Where(s => s.CannotLeave == null && s.HeldBy == null && Hurt(s) && Retreats(s.Id) && Goes(s.Id) is not { Counts: true }).Select(s => s.Id).ToArray();
+        foreach (int gone in _lateHome.Keys.Except(ships).ToArray()) _lateHome.Remove(gone); if (ships.Length == 0) return; (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateHomeAsk = System.Threading.Tasks.Task.Run(Asks);
+        void Take((int Ship, bool Late)[] all) { foreach (var (ship, late) in all) _lateHome[ship] = Math.Clamp(_lateHome.GetValueOrDefault(ship) + (late ? 1 : -1), 0, LateSure); if (all.Length > 0) foreach (var (ship, _) in all) if (_lateHome[ship] == LateSure) _hardly.Add(ship); else if (_lateHome[ship] == 0) _hardly.Remove(ship); }
+    }
+    readonly HashSet<int> _hardly = new(); /// <summary>This one is on its way out and will hardly live so long.</summary>
+    public bool HardlyHome(int ship) => _lateHome.ContainsKey(ship) && _hardly.Contains(ship);
+
     // ---------------------------------------------------------------- who is leaving
 
     /// <summary>A ship that leaves. Seconds: until it is gone; NaN: nobody can say. Counts: its jump drive counts them; else they are the rules' own forecast (Sure) or what the player could measure himself.</summary>
