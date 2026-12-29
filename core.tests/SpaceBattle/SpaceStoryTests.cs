@@ -87,6 +87,20 @@ public class SpaceStoryTests(ITestOutputHelper output)
         Assert.Contains(bad.Enemy, new[] { 0, 1 });
     }
 
+    // m7-space-battle T797 (order 224): they came for a Mender and shot down the Rake that guards it: nobody is praised for that. When the Rake is what they came for he is
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(2, true)]
+    public void NobodyIsPraisedForTheBait(int prey, bool told)
+    {
+        var scene = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Rake", 1000, 2300, 180), At("Mender", 1000, 6800, 180)).Scene with { Task = new SpaceTask(SpaceTaskKind.Escort, 1, ImmutableArray.Create(prey), 100_000_000) };
+        var b = SB.Create(scene, Real, 1, true, true);
+        for (int k = 0; k < 3000 && !b.Ships[2].Gone; k++) b.Step();
+        Assert.True(b.Ships[2].Gone);
+        Assert.Equal(told, b.GoodMoveOf(0) is { Kind: StoryKind.Together, Enemy: 2 });
+        Assert.True(told || b.GoodMoveOf(0) is not { Enemy: 2 });
+    }
+
     // m7-space-battle T366: one ship between two that shoot it down together. Its attack went at one of them: its other guns and its CIWS fired at the second as well, and that is no second target.
     // Without an order its main guns took both: then the card may say so
     [Theory]
@@ -267,6 +281,18 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         for (int k = 0; k < 40 && hits < 3; k++) hits += Nailed(b, 50, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id == 0 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); }).OfType<SystemHit>().Count(h => h.Ship == 0 && h.What == SpaceSystem.Engines);
         Assert.True(hits > 1);
         Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Engines));
+    }
+
+    // m7-space-battle T798 (order 224): that Mandate has to get away, its last engine dies and the battle is over: then it is about its engines, though the Rake took far more from the Statute meanwhile
+    [Fact]
+    public void ItWasStoppedByItsEngines()
+    {
+        var scene = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, -1300, 0), At("Writ", 0, 3000, 0), At("Statute", 6000, 0, 0), At("Rake", 6000, 2300, 180)).Scene with { Task = new SpaceTask(SpaceTaskKind.Escort, 0, ImmutableArray.Create(0), 100_000_000) };
+        var b = SB.Create(scene, Clear, 1, true, true);
+        for (int k = 0; k < 300 && b.Result == null; k++) Nailed(b, 50, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id is 0 or 3 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
+        Assert.Equal((1, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
+        Assert.Equal((StoryKind.FewGuns, 3), (b.MistakesOf(0).MaxBy(s => s.Worth)!.Kind, b.MistakesOf(0).MaxBy(s => s.Worth)!.Own));
+        Assert.Equal((StoryKind.Engines, 0, 1), (b.MistakeOf(0)!.Kind, b.MistakeOf(0)!.Own, b.MistakeOf(0)!.Enemy));
     }
 
     // m7-space-battle T639 (order 179): the same Mandate without a Writ, and then a Rake shoots it down: "had no escort", with who shot at its engines and who did the rest, whatever else cost more. Not when

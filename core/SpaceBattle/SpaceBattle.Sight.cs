@@ -147,7 +147,7 @@ public sealed partial class SpaceBattle
         if (_units.All(s => s.Side == 0) || _units.All(s => s.Side == 1)) return; // one side alone from the start: a scene for tests
         if (Scene.Task is { } task && task.Over(_ships))
         {
-            // the last of them has jumped or is lost, or the raiders are home: that is what they came for, whoever is still here. rule: m7-space-battle §31.7, §31.8
+            // the last of them has jumped, is lost or cannot leave any more, or the raiders are home: that is what they came for, whoever is still here. rule: m7-space-battle §31.7, §31.8
             Finish(task.Stands(_ships), SpaceEndReason.Task);
             return;
         }
