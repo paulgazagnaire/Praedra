@@ -43,6 +43,16 @@ public class SpaceShineTests
         b.Submit(SpaceOrder.Retreat(1)); Steps(b, 20); Assert.True(Seen(b, 1, 0));
     }
 
+    // m7-space-battle T815: the ship knows since when it shines and how long they saw it by that light alone, for the card of a lost battle; the order taken back, and nothing of it stays. Without the rule there is nothing to tell
+    [Fact]
+    public void TheCardKnowsSinceWhen()
+    {
+        var b = Far(Real); Steps(b, 20); Assert.Equal((-1, 0), (b.Ships[1].LitAt, b.Ships[1].LitSeen));
+        b.Submit(SpaceOrder.Retreat(1)); Steps(b, 120); Assert.InRange(b.Ships[1].LitAt, 20, 22); Assert.InRange(b.Ships[1].LitSeen, 115, 120); Assert.Equal(-1, b.Ships[0].LitAt);
+        b.Submit(SpaceOrder.Move(1, (0, -6_000_000))); Steps(b, 20); Assert.Equal((-1, 0), (b.Ships[1].LitAt, b.Ships[1].LitSeen));
+        var dark = Far(Dark); dark.Submit(SpaceOrder.Retreat(1)); Steps(dark, 40); Assert.Equal((-1, 0), (dark.Ships[1].LitAt, dark.Ships[1].LitSeen));
+    }
+
     // m7-space-battle T813: a rock in between hides the light
     [Fact]
     public void ARockHidesTheLight()
