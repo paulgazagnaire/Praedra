@@ -17,7 +17,7 @@ public sealed partial class SpaceHome : Node
         var look = PlanetLook.Of(system); if (look == null) return; var moons = look.MoonList.OrderByDescending(m => m.Size).ToList(); int nth = 0;
         for (int i = 0; i < sky.Planets.Count; i++)
         {
-            var p = sky.Planets[i]; if (!p.Home) continue; if (!p.IsMoon) { sky.Planets[i] = Like(p, look); continue; }
+            var p = sky.Planets[i]; if (!p.Home) continue; if (!p.IsMoon) { sky.Planets[i] = Like(p, look, system); continue; }
             if (nth >= moons.Count) { sky.Planets.RemoveAt(i--); continue; } var m = moons[nth++]; Vector3 a = Stone(Ink.Of(m.C2)), b = Stone(Ink.Of(m.C1)), c = Stone(Ink.Of(m.C3)); Vector3 Stone(Vector3 ink) { ink = Calm(ink); return p.Relief ? ink.Lerp(Vector3.One * ink.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)), 0.65f) : ink; } // one with craters is grey stone with a breath of its colour
             sky.Planets[i] = p with { Seed = (int)(m.Seed % 100000), Colours = [a * 0.7f, a, a.Lerp(b, 0.5f), b, b.Lerp(c, 0.4f)], Radius = p.Radius * (float)Math.Clamp(0.7 + m.Size * 2, 0.75, 1.3) };
         }
@@ -26,13 +26,21 @@ public sealed partial class SpaceHome : Node
     public static bool Whole(PlanetLook look) => look.Kind is "ring" or "shell";
 
     /// <summary>For a place that belongs to one system: p, but it is the planet of that system.</summary>
-    public static SpacePlanet Over(string system, SpacePlanet p) => PlanetLook.Of(system) is { } look ? Like(p, look) : p;
+    public static SpacePlanet Over(string system, SpacePlanet p) => PlanetLook.Of(system) is { } look ? Like(p, look, system) : p;
+
+    static Dictionary<string, float> _seas; static readonly object Reading = new(); // a battle is built beside the window
+    /// <summary>How much of a system's sea is shallow, 0 to 1: data/design/space-seas.csv names the worlds whose lore calls the sea deep, every other sea has its banks (order 221).</summary>
+    static float Shallow(string system)
+    {
+        lock (Reading) if (_seas == null) { var t = Praedra.Core.Data.CsvTable.Load(System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design", "space-seas.csv")); t.Require("system", "shoals_pct", "lore", "tag", "source"); _seas = Enumerable.Range(0, t.RowCount).ToDictionary(r => t.Get(r, "system").Trim(), r => Math.Max(0.01f, t.GetInt(r, "shoals_pct") / 100f), StringComparer.Ordinal); }
+        return _seas.GetValueOrDefault(system, 1);
+    }
 
     /// <summary>A world close below the field fills half the picture; a ring world there would only be a piece of its rim, so it stands farther north and smaller, whole.</summary>
     static bool Off(SpacePlanet p, PlanetLook l) => Whole(l) && p.At.Length() < 1.6f * p.Radius;
-    static SpacePlanet Like(SpacePlanet p, PlanetLook l) => p with
+    static SpacePlanet Like(SpacePlanet p, PlanetLook l, string system) => p with
     {
-        Look = l, At = Off(p, l) ? p.At + new Vector3(9000, 0, -36000) : p.At, Radius = p.Radius * (Off(p, l) ? 0.62f : l.R.On && !p.NoRing ? 0.72f : 1), /* rings need room */ Air = l.Haze > 0.01 ? Calm(Ink.Of(l.HazeCol), 0.32f) * (float)(0.45 + 0.75 * l.Haze) : Vector3.Zero, AirWide = (float)(0.6 + 0.7 * l.Haze), Clouds = l.Kind is "rock" or "gas" ? 0 : (float)l.Clouds,
+        Look = l, Shoals = p.Shoals * Shallow(system), At = Off(p, l) ? p.At + new Vector3(9000, 0, -36000) : p.At, Radius = p.Radius * (Off(p, l) ? 0.62f : l.R.On && !p.NoRing ? 0.72f : 1), /* rings need room */ Air = l.Haze > 0.01 ? Calm(Ink.Of(l.HazeCol), 0.32f) * (float)(0.45 + 0.75 * l.Haze) : Vector3.Zero, AirWide = (float)(0.6 + 0.7 * l.Haze), Clouds = l.Kind is "rock" or "gas" ? 0 : (float)l.Clouds,
         Bright = p.HomeBright > 0 ? p.HomeBright : p.Bright, Ring = l.R.On && !p.NoRing ? new RingLook { From = (float)l.R.Inner, To = (float)(l.R.Inner + l.R.Width), Light = Quiet(Ink.Of(l.R.C1), 0.40f), Dark = Quiet(Ink.Of(l.R.C2), 0.16f) } : null,
     };
 
@@ -62,7 +70,7 @@ public sealed partial class SpaceHome : Node
     /// <summary>map: how the skin's map lies, z towards the field; sun: the way to the place's sun; span: radii across the map.</summary>
     public SpaceHome(ShaderMaterial mat, SpacePlanet planet, Basis seen, Vector3 sun, float span)
     {
-        _mat = mat; _planet = planet; var look = planet.Look; float big = planet.Radius / planet.At.Length(); int n = big > 0.12f ? 2048 : 1024; /* the nearest world is about 1240 dots across on a screen of 2880 x 1800: more is only memory */ _key = $"{look.Seed}|{look.Kind}|{seen}|{sun}|{n}|{span}|{planet.Ring != null}";
+        _mat = mat; _planet = planet; var look = planet.Look; float big = planet.Radius / planet.At.Length(); int n = big > 0.12f ? 2048 : 1024; /* the nearest world is about 1240 dots across on a screen of 2880 x 1800: more is only memory */ _key = $"{look.Seed}|{look.Kind}|{seen}|{sun}|{n}|{span}|{planet.Ring != null}|{planet.Shoals}";
         var own = new PlanetLive(look, false, 8); var numbers = own.Paint; own.Free(); // PlanetLive works out every number of the Planet Maker's own page
         if (Whole(look))
         {
@@ -76,7 +84,7 @@ public sealed partial class SpaceHome : Node
             mat.Put("band_hull", Ink.Of(look.OHull)); mat.Put("band_light", Lamp(look)); mat.Put("turn_u", u); mat.Put("turn_w", w);
         }
         if (_kept.Find(k => k.Key == _key).Is is { } kept) { Show(kept); SetProcess(false); return; }
-        AddChild(_ground = new SpaceSkin(look, numbers, SpaceSkin.Part.Ground, seen, sun, span, Vector2I.One * n)); AddChild(_cover = new SpaceSkin(look, numbers, SpaceSkin.Part.Cover, seen, sun, span, Vector2I.One * n)); if (planet.Ring != null) AddChild(_ring = new SpaceSkin(look, numbers, SpaceSkin.Part.Ring, seen, sun, span, new Vector2I(1024, 512)));
+        AddChild(_ground = new SpaceSkin(look, numbers, SpaceSkin.Part.Ground, seen, sun, span, Vector2I.One * n, planet.Shoals)); AddChild(_cover = new SpaceSkin(look, numbers, SpaceSkin.Part.Cover, seen, sun, span, Vector2I.One * n)); if (planet.Ring != null) AddChild(_ring = new SpaceSkin(look, numbers, SpaceSkin.Part.Ring, seen, sun, span, new Vector2I(1024, 512)));
         _mat.Put("ground", _ground.GetTexture()); _mat.Put("cover", _cover.GetTexture()); if (_ring != null) _mat.Put("ring_map", _ring.GetTexture());
     }
     static Vector3 CloudInk(string kind) { var c = PlanetLive.CloudCol(kind); var l = new Color(c.X, c.Y, c.Z).SrgbToLinear(); return new Vector3(l.R, l.G, l.B); }
