@@ -12,6 +12,7 @@ uniform int box_n = 0;
 uniform float deepest = 9.0;               // how deep the deepest goes under the old ground (km)
 uniform sampler2D land : repeat_disable, filter_linear_mipmap; // SpaceWorld.Drained, 72 km of it: beds, what lay under water, light on the slopes, height
 uniform vec3 sulphur = vec3(0.62, 0.52, 0.235);
+uniform float quiet = 1.0;                 // SpaceMap.Quieter: once the ships have their names the sunlit steps of the stair no longer outshine a hull; their dark layers stay
 uniform float field = 0.0;                 // km from the middle of the field to where the haze under the fight begins to open; 0: no haze
 void vertex() { v_dir = world_ray(VERTEX.xy, PROJECTION_MATRIX, INV_VIEW_MATRIX); POSITION = world_place(VERTEX.xy); }
 
@@ -147,6 +148,7 @@ void fragment() {
 				c = mix(c, sulphur * vec3(1.0, 0.92, 0.85) * 0.26 * scatter * smoothstep(-0.05, 0.5, nl), clamp(dust * 0.42, 0.0, 0.62));
 			}
 			if (!cut || which == 0) c = at_work(c, (o + d * (cut ? a1 : t)) * cut_as[0], cut ? 1.0 : 0.0);
+			if (cut) c *= mix(1.0, quiet, 0.8 * smoothstep(0.01, 0.08, dot(c, vec3(0.3, 0.6, 0.1))));
 			c = mix(c, sulphur * (0.05 + 1.15 * pow(sun_side, 3.0)), air);
 			ALBEDO = world_out(mix(halo, dusty(c, eye, d, smoothstep(0.55, 0.74, INV_VIEW_MATRIX[2].y) * (cut ? 0.35 : 1.0)), disc), FRAGCOORD.xy); ALPHA = 1.0;
 		}
