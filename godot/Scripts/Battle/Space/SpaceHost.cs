@@ -45,6 +45,8 @@ public sealed class SpaceHost : IDisposable
     const int Often = 100; // ticks from one writing down to the next: no more than ten seconds are lost with a game that ends by itself
     /// <summary>The battle is a chase: the record holds the one before it as well. rule: m7-pursuit §C6</summary>
     public SpaceChase Chase { get; init; }
+    /// <summary>For the checks, which have no thread: from the next tick on the engines of that ship are dead.</summary>
+    public void Lame(int ship) { if (_thread == null) _b.SetEngineHits(ship, Praedra.Core.SpaceBattle.Flight.EnginesOut); }
     /// <summary>For the checks, which have no thread: the battle so far into this file.</summary>
     public void Keep(string file) => SpaceRecords.Write(_b, Chase, file);
     void Keep() { if (Keeps != null && _b.Tick > 0) SpaceRecords.Write(_b, Chase, Keeps); }
