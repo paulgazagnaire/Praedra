@@ -13,6 +13,7 @@ public partial class SpaceFilm
     IEnumerable<int> GoesWith()
     {
         if (Opt("part", "") == "ahead") { foreach (int i in GoesAhead()) yield return i; yield break; }
+        if (Opt("part", "") == "any") { foreach (int i in AnyHand()) yield return i; yield break; }
         if (Opt("part", "") == "hand") { foreach (int i in HandOnHim()) yield return i; yield break; }
         if (Opt("part", "") == "stop") { foreach (int i in StopsForAnother()) yield return i; yield break; }
         string foe = Opt("foe", ""); bool made = foe != ""; RemoveChild(_c); _c.QueueFree();
@@ -91,5 +92,38 @@ public partial class SpaceFilm
             bool again = _c.Following.Ships.Contains(with); if (again) back++; GD.Print($"     {at:0} s, for the {whom}: at {_c.Clock:0} s the view goes with [{string.Join(" ", _c.Following.Ships.Select(_c.Which))}], the {_c.Which(with)} at {_c.SeenFrom(_c.Eye.Look, _c.Eye.Across, with) / Size}"); Draws(true); foreach (int i in Keep($"stop-{moved}")) yield return i; Draws(false);
         }
         GD.Print($"     {moved} stops took the view away from his ship, {back} times it went back; from 8 s to 30 s after them it was without his ship for {without:0} of {aims:0} s, and somebody who shoots lay under a panel for {hides:0} s"); Check("a stop took the view away", moved > 0, $"{moved}"); Check("and it goes back to his ship", back == moved, $"{back} of {moved}");
+    }
+
+    /// <summary>
+    /// A hand that does anything at any second: a ship's number twice, the wheel, everybody, the fight again, a slide; also while the battle stands. Two things are asked: the first stop is at most 15.5 km wide unless he has turned the wheel out, and somebody has the view, the game, a ship or he himself: `with part=any [setup=] [seed=] [dice=]`.
+    /// The critic of 29 December pressed 1 1 before the first enemy came, and the first stop stayed thirty kilometres wide; every check had pressed it at a convenient moment.
+    /// </summary>
+    IEnumerable<int> AnyHand()
+    {
+        SpaceCommand.AsListed |= Opt("own", "") == "1"; string setup = _c.Setup; RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { ByHand = Dt, Setup = setup, Led = true, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 20; i++) yield return 0; Hit(Key.Space); while (_c.Opening) yield return 0;
+        bool his = false, wider = false, met = false; float nobody = 0, longest = 0, next = _c.Clock + Any(1, 8); string did = "", worst = ""; int stops = 0; var hands = new List<string>(); foreach (int i in Go(() => Size * new Vector2(0.5f, 0.45f), 0.2f)) yield return i;
+        while (View.Result == null && Mine().Any() && _c.Clock < F("lasts", 260))
+        {
+            if (_c.Paused)
+            {
+                foreach (int i in Wait(1.4f)) yield return i; if (!met && _c.Helps.Contains("in sight")) { met = true; float across = _c.Eye.Across; GD.Print($"     {_c.Clock:0} s: {_c.Helps}: {across:0} m across, before it {string.Join(", ", hands)}"); if (!wider) Check("the first stop is at most 15.5 km wide", across <= 15600, $"{across:0} m, before it {string.Join(", ", hands)}"); Draws(true); foreach (int i in Keep("any")) yield return i; Draws(false); }
+                stops++; if (Any(0, 1) < 0.6f) foreach (int i in Does()) yield return i; if (_c.Paused) Hit(Key.Space); yield return 0; continue;
+            }
+            if (_c.Clock >= next) { foreach (int i in Does()) yield return i; next = _c.Clock + Any(2, 14); } float was = _c.Clock; yield return 0; bool held = _c.Keeps || _c.Eye.Follows || his || _c.Wreck >= 0; nobody = held ? 0 : nobody + _c.Clock - was; if (nobody > longest) (longest, worst) = (nobody, $"{_c.Clock:0} s, after {did}");
+        }
+        GD.Print($"     {_c.Clock:0} s, {stops} stops, {hands.Count} times a hand: nobody had the view for {longest:0.0} s at the most ({worst}); {string.Join(", ", hands)}"); Check("there was a first stop", met, ""); Check("somebody has the view", longest < 10, $"{longest:0.0} s, {worst}");
+
+        IEnumerable<int> Does()
+        {
+            int what = (int)Any(0, 6.99f); did = what switch { 0 or 1 or 2 => "its number twice", 3 => "nearer", 4 => "farther", 5 => "everybody", _ => "to the fight" }; if (what == 5 && Any(0, 1) < 0.5f) did = "a slide"; hands.Add($"{_c.Clock:0} s {did}{(_c.Paused ? " (it stands)" : "")}"); if (Any(0, 1) < 0.5f) foreach (int i in Go(() => Size * new Vector2(Any(0.3f, 0.7f), Any(0.3f, 0.6f)), 0.2f)) yield return i;
+            switch (did)
+            {
+                case "its number twice": var all = Mine().ToArray(); int ship = all[(int)Any(0, all.Length - 0.01f)]; Hit(_c.KeyOf(ship)); yield return 0; Hit(_c.KeyOf(ship)); yield return 0; if (_c.Eye.Follows) his = false; break;
+                case "nearer" or "farther": var way = did == "nearer" ? MouseButton.WheelUp : MouseButton.WheelDown; for (int n = 0; n < 2; n++) { Mouse(way, true); yield return 0; Mouse(way, false); yield return 0; } if (did == "farther") wider = true; if (!_c.Eye.Follows && !_c.Keeps) his = true; break;
+                case "everybody": foreach (int i in All1()) yield return i; break;
+                case "to the fight": Hit(Key.F); yield return 0; if (_c.Keeps) his = false; break;
+                default: foreach (int i in Pan(new Vector2(Any(-160, 160), Any(-120, 120)), 0.3f)) yield return i; if (!_c.Eye.Follows && !_c.Keeps) his = true; break;
+            }
+        }
     }
 }

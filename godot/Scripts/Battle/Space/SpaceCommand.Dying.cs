@@ -136,8 +136,8 @@ public partial class SpaceCommand
     /// It stayed where the stop had put it: in The Canyon by hand from 1:34 to 2:12 the picture did not move by one pixel, his Mandate fought far to the right of its middle, and the Rake it was attacking lay under his list (the critic of 29 December).</summary>
     void FollowsOn()
     {
-        if (_wasWith is not { } was || _host.Paused) return; if (!_withShip || _ours || _touchedAt > was.Real || _eye.Follows || Over || Watching || Middle() == null) { _wasWith = null; return; }
-        if (_clock - was.At < LooksAfter || UnderHisHand || MenuUp || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0) return; _wasWith = null; _leanSpeed = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal + _aside; _eye.Go(across: was.Across, follow: Followed);
+        if (_wasWith is not { } was || _host.Paused) return; if (!_withShip || _ours || _eye.Follows || Over || Watching || Middle() == null) { _wasWith = null; return; }
+        if (_clock - was.At < LooksAfter || UnderHisHand || MenuUp || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0) return; _wasWith = null; _leanSpeed = Vector3.Zero; if (Duel() is Vector3 goal) _lean = goal + _aside; _eye.Go(across: _touchedAt > was.Real ? _eye.Wanted : was.Across, follow: Followed); /* a slide, 0 or F during the stop has ended the going with it (_withShip); nearer or wider has not, and stays as he made it */
     }
 
     /// <summary>It stands for a dying ship that has not been told anything yet.</summary>
