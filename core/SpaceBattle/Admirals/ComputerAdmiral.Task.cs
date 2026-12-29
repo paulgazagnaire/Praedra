@@ -131,12 +131,12 @@ public sealed partial class ComputerAdmiral
     private static long LeastOn(ShipView s, (long X, long Y) p, Known f) => Enumerable.Range(1, WaySteps).Min(k => Picture.Far(f.M, (s.Motion.Xmm + (p.X - s.Motion.Xmm) * k / WaySteps, s.Motion.Ymm + (p.Y - s.Motion.Ymm) * k / WaySteps)));
 
     /// <summary>
-    /// Of the ways around it that bring it nearer to nobody the one that ends farthest from every big enemy, up to `SafeMm`, and as near to a guard as that allows: it flees towards help, not to the edge. When every way brings it nearer, the
+    /// Of the ways around it that bring it nearer to nobody the one that ends farthest from every big enemy, up to `SafeMm`, and as near to a guard as that allows: it flees towards help, not to the edge; a guard farther away than that is no help, and no reason to cross their bows. When every way brings it nearer, the
     /// one that keeps it farthest from them all the way. It keeps to the way it is on until another is clearly better: a ship that changes its mind turns on the spot and gets nowhere. rule: m7-space-battle §30.9 (T782)
     /// </summary>
     private (long, long)? Clear(ShipView s, ShipView guard)
     {
-        (bool, long) Worth((long X, long Y) p) => Unhurt(s, p, 9) ? (true, 2 * Math.Min(SafeMm, _p.Foes.Where(f => !f.Class.Small).Min(f => Picture.Far(f.M, p))) - Picture.Far(guard.Motion, p)) : (false, _p.Foes.Where(f => !f.Class.Small).Min(f => LeastOn(s, p, f)));
+        (bool, long) Worth((long X, long Y) p) => Unhurt(s, p, 9) ? (true, 2 * Math.Min(SafeMm, _p.Foes.Where(f => !f.Class.Small).Min(f => Picture.Far(f.M, p))) - Math.Min(SafeMm, Picture.Far(guard.Motion, p))) : (false, _p.Foes.Where(f => !f.Class.Small).Min(f => LeastOn(s, p, f)));
         (long, long)? best = null; (bool, long) most = (false, -1);
         for (int w = 0; w < ClearWays; w++)
         {
