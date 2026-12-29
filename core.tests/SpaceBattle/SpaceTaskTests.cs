@@ -88,8 +88,8 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         var home = All(); foreach (int i in new[] { 1, 2 }) home.Submit(SpaceOrder.Retreat(i)); Until(home, () => home.Result != null);
         Assert.Equal((0, SpaceEndReason.Task), (home.Result!.Winner, home.Result.Reason));
 
-        var fight = SpaceFight.Load(Design, "the-convoy"); Assert.False(fight.Scene(Design, Real).Task!.All);
-        var b = SB.Create((fight with { Task = "escort all: Bond+Bond II after 270 s" }).Scene(Design, Real), Real, 3); Assert.True(b.Scene.Task!.All); for (int k = 0; k < 5; k++) b.Step();
+        var fight = SpaceFight.Load(Design, "the-convoy"); Assert.False((fight with { Task = "escort: Bond+Bond II after 270 s" }).Scene(Design, Real).Task!.All); // the row itself says `escort all` since 29 December
+        var b = SB.Create(fight.Scene(Design, Real), Real, 3); Assert.True(b.Scene.Task!.All); for (int k = 0; k < 5; k++) b.Step();
         Assert.True(SpaceRecord.Of(b.Record.Lines()).Task!.All);
     }
 
