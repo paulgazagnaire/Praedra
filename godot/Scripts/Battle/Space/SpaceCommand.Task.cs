@@ -124,6 +124,8 @@ public sealed partial class SpaceCommand
         _flysOut[ship] = (_view.Tick, leaves); return leaves;
     }
 
+    int _gaveUp = -1; /// <summary>Why it is over when the last one in its dock has given up: "No enemy ship is left" says nothing of it.</summary>
+    string GaveUp => _gaveUp < 0 ? null : $"{(OnGuard && !Watching ? "Your" : "The")} {_log.Ships[_gaveUp].Class} was alone in its dock, and its crew gave up.";
     /// <summary>It is all that is left of its side: both read when its crew gives up, and that this time runs only while an armed enemy is near enough. rule: m7-space-battle §31.8 (order 242)</summary>
     (string Text, Color Ink) DockSays()
     {
