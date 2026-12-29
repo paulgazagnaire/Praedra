@@ -113,6 +113,41 @@ public class SpaceGasTests
         Assert.True(attack.Late <= 10, $"{attack.Late} ticks slow in the gas"); Assert.True(before.Gas == 0 || before.Through > attack.Through, $"round it: {before}");
     }
 
+    // m7-space-battle T838: nobody ends his attack in a cloud. A bank lies across the whole field in front of the target (900), or the ship is in the bank already when it is told to attack (-1500): it comes out on
+    // the side of its enemy, or stops before the bank when it reaches from there, and does not creep, turn or lie in the gas. It did, for up to three minutes, as long as the cloud a ship was in did not count
+    [Theory]
+    [InlineData("Mandate", "Rake", -5500, 900)]
+    [InlineData("Decree", "Rake", -5500, 900)]
+    [InlineData("Rake", "Mandate", -5500, 900)]
+    [InlineData("Mandate", "Rake", -1500, -1500)]
+    [InlineData("Decree", "Rake", -1500, -1500)]
+    [InlineData("Rake", "Mandate", -1500, -1500)]
+    public void NobodyFightsOutOfACloud(string ship, string target, int from, int bank)
+    {
+        bool hand = target == "Rake";
+        var b = Fight(Quiet, 1, Bank(bank, 900), At(ship, 0, from, 0), At(hand ? "Writ" : "Wasp", 3200, 3300, 0), At(target, 0, 2700, 180));
+        int me = b.Ships.Single(s => s.Class.Name == ship).Id, it = b.Ships.Single(s => s.Class.Name == target).Id, slow = 0; b.Step();
+        Assert.True((b.Ships[it].SeenBy >> b.Ships[me].Side & 1) != 0, "the friend sees it"); b.Submit(SpaceOrder.Attack(me, it)); var s = b.Ships[me];
+        for (int t = 0; t < 2400; t++) { b.Step(); if (s.InGas && s.Motion.Speed * 4 < s.Class.TopSpeed && t > 200) slow++; } // it may lie in there when it gets the order
+        Assert.True(slow <= 20, $"{slow} ticks slow in the gas"); Assert.False(s.InGas);
+        Assert.True(Away(s.Motion, b.Ships[it].Motion) < s.Class.LongReachMm + b.Ships[it].Class.LengthMm / 2, $"{Away(s.Motion, b.Ships[it].Motion) / M} m off, it reaches {s.Class.LongReachMm / M}");
+    }
+
+    // m7-space-battle T839: rocks right behind a cloud have to be flown round anyway: the way round both is no longer than the one through the cloud and round the rocks, so the ship stays clear of the gas
+    [Fact]
+    public void WhereRocksForceTheWayRoundItStaysOutOfTheCloud()
+    {
+        static ImmutableArray<SpaceShape> Row(long yM, long rM, string kind) => [new SpaceShape(0, kind, Enumerable.Range(-3, 7).Select(k => new Circle(k * 900 * M, yM * M, rM * M)).ToImmutableArray())];
+        foreach (bool rocks in new[] { true, false })
+        {
+            var b = Fight(Quiet, 1, Open with { Gas = Row(-1500, 900, ""), Rocks = rocks ? Row(500, 700, "large") : [] }, At("Mandate", 0, -5500, 0), At("Writ", 2600, 4500, 0), At("Rake", 0, 4700, 180)); b.Step();
+            int me = b.Ships.Single(s => s.Class.Name == "Mandate").Id, it = b.Ships.Single(s => s.Class.Name == "Rake").Id, gas = 0;
+            Assert.True((b.Ships[it].SeenBy >> b.Ships[me].Side & 1) != 0, "the friend sees it"); b.Submit(SpaceOrder.Attack(me, it));
+            for (int t = 0; t < 1800; t++) { b.Step(); if (b.Ships[me].InGas) gas++; }
+            Assert.True(rocks ? gas == 0 : gas > 60, $"rocks {rocks}: {gas} ticks in the gas");
+        }
+    }
+
     // m7-space-battle T830: The Dust Ring, where three banks lie across the field. A big ship that is told to hunt an enemy it knows and does not see has flown half the way as soon as one that is told to fly there: it took twice as long
     [Theory]
     [InlineData(1)]

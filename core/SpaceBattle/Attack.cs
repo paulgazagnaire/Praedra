@@ -203,6 +203,40 @@ internal sealed class AttackFlights
             s.Attack.Post = s.Q.Stern;
             return Beside(s);
         }
+        return s.RoundGas && Clouded(s.Q.From, t) ? OutOfTheCloud(s) : InTheClear(s);
+    }
+
+    /// <summary>The ship is in a cloud that its target is not in: from there it goes on to a place outside before it fights. rule: m7-space-battle §10.9 (order 234)</summary>
+    public bool Clouded(in Motion m, in Motion t)
+    {
+        if (!_p.Fog || _p.RoundGasPercent == 0) return false;
+        foreach (var g in _scene.Gas) if (Holds(g, m.Xmm, m.Ymm) && !Holds(g, t.Xmm, t.Ymm)) return true;
+        return false;
+    }
+
+    private static bool Holds(SpaceShape gas, long x, long y)
+    {
+        foreach (var c in gas.Circles) if (SpaceMath.Length(x - c.X, y - c.Y) < c.R) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// It does not stop, creep or turn round its target in the cloud: it flies to the nearest place outside from which it reaches it, the first one in front of it as it comes through.
+    /// With no way to any of those it fights where it is. rule: m7-space-battle §10.9 (order 234)
+    /// </summary>
+    private IEnumerable<bool> OutOfTheCloud(Search s)
+    {
+        s.Attack.Approaching = s.Attack.Leaves = true; s.Attack.BackingOff = false;
+        foreach (var w in Hold(s, HoldMm(s.Q.Class), s.Q.Class.LongReachMm * ComesToPercent / 100L)) yield return w;
+        if (s.Best != null || s.Kept || s.OnlyClear) yield break;
+        s.Attack.Approaching = s.Attack.Leaves = false;
+        foreach (var w in InTheClear(s)) yield return w;
+    }
+
+    private IEnumerable<bool> InTheClear(Search s)
+    {
+        var c = s.Q.Class;
+        var t = s.Target!.At(0);
         long d = SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm);
         if (!c.SideOn)
         {

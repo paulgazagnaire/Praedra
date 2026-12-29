@@ -81,6 +81,7 @@ public enum PlanReason { Order, Target, Blocked, Engines, Onward }
 internal struct AttackState
 {
     public bool Approaching, BackingOff, Holding; // still far off; backs off; no way round is free, it goes to a place instead
+    public bool Leaves;           // it was in a cloud that its target is not in, and flies to a place outside. rule: m7-space-battle §10.9
     public bool Pressing;         // bow on and in range: presses on, or backs away, with the nose on the target
     public int PassSide;          // has the target to starboard (+1) or to port (-1)
     public int Flow;              // the way round that a friend at the same target already flies, 0 = none
@@ -1111,7 +1112,7 @@ public sealed partial class SpaceBattle
             s.Attack = new AttackState { PassSide = s.Attack.PassSide };
             MakePlan(s, PlanReason.Target);
         }
-        else if (o.Hunts && !Marked(s.Side, o.Target)) { if (!GoOn(s, o)) EndOrder(s, "lost"); } // rule: m7-space-battle §35.5
+        else if (o.Hunts && !Marked(s.Side, o.Target)) { if (s.InGas && HasWay(s) && Data.Params.RoundGasPercent > 0) return; /* it comes out of the cloud first. rule: m7-space-battle §10.9 */ if (!GoOn(s, o)) EndOrder(s, "lost"); } // rule: m7-space-battle §35.5
         else if (!s.Attack.Lost)
         {
             // behind a rock for a moment: the flight that was laid out goes on as long as it lasts
@@ -1387,6 +1388,13 @@ public sealed partial class SpaceBattle
         }
         if (s.Attack.Post.Kind == PostKind.Closing) { MakePlan(s, PlanReason.Target); return; } // it has come near enough
         long d = Apart(s.M, t.M);
+        if (_attacks.Clouded(s.M, t.M))
+        {
+            // it goes on out of the cloud, and does not stay in there because its target has come into reach. rule: m7-space-battle §10.9
+            s.LookAt = Tick + ThinkTicks;
+            if (s.Search == null && !(s.Attack.Leaves && KeepsSpot(s, t))) MakePlan(s, PlanReason.Target);
+            return;
+        }
         if (!s.Class.SideOn && Data.Params.PressPercent > 0) { ThinkPress(s, t, d); return; }
         if (s.Plan == null || s.Plan == s.Waits)
         {
@@ -2053,7 +2061,7 @@ public sealed partial class SpaceBattle
             h.Add(s.M); h.Add(s.B); h.Add(s.EngineHits); h.Add(s.RetryAt); h.Add(s.NoWaySince); h.Add(s.Threat); h.Add(s.ThreatSince); h.Add(s.SideAt); h.Add(s.ShownAt); h.Add(s.TurnedAt); h.Add(s.WatchNose); h.Add(s.WatchSince); h.Add(s.MeetsAt); h.Add(s.WarnedAt); h.Add(s.YieldsTo); h.Add(s.YieldsUntil); h.Add(s.StuckSince); h.Add(s.BoxedUntil); h.Add(s.ShownTill); h.Add((s.OtherStops ? 1 : 0) + (s.Plan == s.Cleared ? 2 : 0) + (s.FoeMet ? 4 : 0) + (s.Plan is { Anew: true } ? 8 : 0) + (s.HotRun ? 16 : 0) + 32 * (s.TurnsIn + 1)); h.Add(s.MetBy); h.Add(s.MetAt); h.Add(s.ShutBy); h.Add(s.LiesAs ?? -1); h.Add(s.LieAt); h.Add(s.Leg); h.Add(s.PlannedTo); h.Add(s.WaitsFor ?? -2); h.Add(s.Plan != null && s.Plan == s.Waits ? 1 : 0); h.Add(s.LookAt); h.Add(s.DodgeAt);
             h.Add(s.Order); h.Add(s.Plan?.Mark ?? 0); AddBerth(ref h, s);
             var a = s.Attack;
-            h.Add(a.PassSide); h.Add((a.BackingOff ? 1 : 0) + (a.Holding ? 2 : 0) + (a.Approaching ? 4 : 0) + (a.Pressing ? 8 : 0));
+            h.Add(a.PassSide); h.Add((a.BackingOff ? 1 : 0) + (a.Holding ? 2 : 0) + (a.Approaching ? 4 : 0) + (a.Pressing ? 8 : 0) + (a.Leaves ? 16 : 0));
             h.Add(a.ExpectedFrom); h.Add(a.UnseenSince); a.Expected?.AddTo(ref h);
             if (s.Search is { } w) { h.Add(w.Since); h.Add(w.Trials); h.Add((int)w.Why); h.Add(w.Best?.Plan.Mark ?? 0); }
             if (Data.Params.Fog || Data.Params.Guns) AddFight(ref h, s);
