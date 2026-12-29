@@ -57,11 +57,12 @@ public partial class SpaceCommand
         bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : Attacks(on, i => ClickManner(i, on)); // whoever holds it goes on holding it: only H lets go
         if (lost && !add && !_backing && look == null && HuntOrders(on) is { } hunt) return hunt; // it is after the ship, not the place (order 143)
         if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, ClickManner(i, -1))).ToArray();
-        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; var mid = who.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / who.Length; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
+        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
         if (_form is { } form && who.Length > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, who, form, to.X, to.Y, facing)]; }
-        var moves = who.Select(i =>
+        var to1 = Rules.Formation.Around(_view, who, [.. who.Select(i => SpaceLog.Mm(From(i)))], SpaceLog.Mm(goal)); // on the place he has to hold every big ship comes to rest inside. rule: m7-space-battle §25.7
+        var moves = who.Select((i, n) =>
         {
-            var at = SpaceLog.Mm(who.Length == 1 ? goal : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
+            var at = to1[n]; if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
             var before = add ? Set(i) : []; if (add && Retreats(i)) return Rules.SpaceOrder.Retreat(i, [.. before, at]); return Rules.SpaceOrder.Move(i, [.. before, at]) with { Facing = facing };
         }).ToArray();
         return add ? moves : [.. Rules.Formation.InTurn(_view, moves)]; // one after the other, so that nobody shuts another one in

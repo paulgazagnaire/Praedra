@@ -88,6 +88,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> Rolls()
     {
+        if (Opt("part", "") == "click") { foreach (int i in OneClick()) yield return i; yield break; }
         foreach (int i in Fresh("the-roll-call", (ulong)F("seed", 1), false, true)) yield return i; var place = View.Scene.Task.Place.Value; int all = _c.Names.Length, big = Mine().Where(i => !View.Ship(i).Class.Small).OrderByDescending(i => View.Ship(i).Hull).First(), looks = 0, last = -1, who = -1; var lamps = _c.Scene.Rolled; float next = 0;
         Check("a lamp for each name", lamps != null && lamps.At.Length == all, $"{lamps?.At.Length} for {all}"); _c.Host.Give(Rules.SpaceOrder.Move(big, (place.X, place.Y)));
         while (View.Result == null && _c.Clock < F("for", 420))
@@ -102,6 +103,26 @@ public partial class SpaceFilm
         var spots = lamps.At.Select(p => _c.Scene.Cam.UnprojectPosition(p)).ToArray(); var frame = new Rect2(Vector2.Zero, Size); Check("every lamp is in the picture", spots.All(frame.HasPoint), string.Join(" ", spots)); float near = spots.SelectMany((p, i) => spots.Skip(i + 1).Select(q => p.DistanceTo(q))).Min(); Check("no two of them are one", near >= 6, $"{near:0.0} points");
         var shot = GetViewport().GetTexture().GetImage(); float per = shot.GetWidth() / Size.X; float Light(Vector2 p) { float most = 0; for (int x = -4; x <= 4; x++) for (int y = -4; y <= 4; y++) if (new Rect2I(Vector2I.Zero, shot.GetSize()).HasPoint((Vector2I)(p * per) + new Vector2I(x, y))) most = Math.Max(most, shot.GetPixelv((Vector2I)(p * per) + new Vector2I(x, y)).Luminance); return most; } var dark = spots.Select(Light).ToArray(); Check("and one sees each of them: it is bright in the picture itself", dark.All(l => l > 0.6f), string.Join(" ", dark.Select(l => $"{l:0.00}")));
         while (_c.Clock < _c.CardAt + 2) yield return 0; Check("a moment of nothing, and then the card", _c.CardAt - at is > 4 and < 9, $"after {_c.CardAt - at:0.0} s"); foreach (int i in Keep("roll-card")) yield return i;
+    }
+
+    /// <summary>
+    /// --space-trial roll part=click own=1 [seed=1]: his whole fleet and one click on the wreck, once on the mark at the edge of the picture and once on the ring itself, near its rim. Before he clicks every big ship is shown inside, and there each of them
+    /// comes to rest, under fire too. rule: m7-space-battle §25.7, §31.9 (build 34: the Grudge stopped outside and did not count)
+    /// </summary>
+    IEnumerable<int> OneClick()
+    {
+        foreach (int i in Fresh("the-roll-call", (ulong)F("seed", 1), false, false)) yield return i; foreach (int i in Wait(1)) yield return i; var place = View.Scene.Task.Place.Value; var mid = SpaceLog.Place(place.X, place.Y); float reach = place.ReachMm / 1000f;
+        var big = Mine().Where(i => !View.Ship(i).Class.Small).ToArray(); float Off(Vector3 p) => (p - mid with { Y = p.Y }).Length(); string Say(Func<int, float> of) => string.Join(", ", big.Select(i => $"{_c.Log.Ships[i].Class} {of(i) / 1000:0.0}")) + $" km of {reach / 1000:0.0}";
+        if (!_c.Paused) Hit(Key.Space);
+        for (int k = 0; k < 2; k++)
+        {
+            foreach (int i in All1()) yield return i; big = [.. big.Where(i => View.Ship(i) != null)]; if (big.Length == 0) yield break; Check("the whole fleet is chosen", big.All(_c.Chosen.Contains), $"{_c.Chosen.Count}"); if (k == 1) { Hit(Key.Key0); foreach (int i in Wait(2)) yield return i; }
+            Vector2 At() => k == 0 && _c.PlaceMark.HasArea() ? _c.PlaceMark.GetCenter() : _c.Scene.Cam.UnprojectPosition(mid + new Vector3(0, 0, k == 0 ? 0 : reach * 0.85f)); bool marked = k == 0 && _c.PlaceMark.HasArea(); foreach (int i in Go(At, 0.3f)) yield return i; foreach (int i in Wait(1)) yield return i; if (!Clear(At())) { Check("one can click there", false, $"{At():0} of {Size:0}"); continue; }
+            foreach (int i in Keep($"one-click-{k}")) yield return i; int before = _c.Given; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("the click orders", _c.Given > before, $"{_c.Given - before} at {(marked ? "the mark" : "the ring")}");
+            float To(int i) => _c.NewestOf(i) is { Points: { IsDefaultOrEmpty: false } to } ? Off(SpaceLog.Place(to[^1].X, to[^1].Y)) : 1e9f; Check("every big ship is sent into the ring", big.All(i => To(i) <= reach), Say(To));
+            Hit(Key.Space); float from = _c.Clock; bool Rest() => big.All(i => View.Ship(i) is not { } s || s.Motion.Speed == 0) && _c.Clock > from + 10; while (!Rest() && _c.Clock < from + 160 && View.Result == null) { yield return 0; if (_c.Paused) Hit(Key.Space); } /* not Hurry: that one leads his ships itself */ foreach (int i in Keep($"one-click-{k}-there")) yield return i;
+            float Now(int i) => View.Ship(i) is { } s ? Off(SpaceLog.Place(s.Motion.Xmm, s.Motion.Ymm)) : 0; Check("and there each of them lies in the end", big.All(i => Now(i) <= reach), $"{Say(Now)}, after {_c.Clock - from:0} s"); if (!_c.Paused) Hit(Key.Space); yield return 0;
+        }
     }
 
     /// <summary>--space-trial first: whoever has never sent a ship. At every stop the words at the pointer say how (QA-244); a click with one finger does not let the ship go but says it again, the second one does; after three orders the words are short. And no words at the pointer over a ship, a ring or a name as long as one of the four sides is free.</summary>

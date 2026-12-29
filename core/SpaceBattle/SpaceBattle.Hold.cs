@@ -12,12 +12,16 @@ public sealed partial class SpaceBattle
     /// <summary>A big ship of the guard is there, and that stops the count. Off unless <see cref="SpaceParams.HoldGuardStops"/> says so.</summary>
     private bool GuardStops => Data.Params.HoldGuardStops && Goal is { } place && _ships.Any(s => s.Side == Scene.Task!.Side && !s.Gone && !s.Class.Small && place.Has(s.M.Xmm, s.M.Ymm));
 
-    /// <summary>Each big ship counts for itself: who leaves begins again. A stopped count stands still, it does not go back.</summary>
+    /// <summary>A big ship of the side that comes stands at the place.</summary>
+    private bool AtPlace(SpaceShip s) => !s.Gone && !s.Class.Small && Trespasses(s);
+
+    /// <summary>Each big ship counts for itself: who leaves begins again. A stopped count stands still, it does not go back. Where only one at a time counts, the others wait until that one is gone (<see cref="SpaceTask.OneCount"/>).</summary>
     private void CountHold()
     {
         if (Goal == null) return;
         bool stops = GuardStops;
-        foreach (var s in _ships) s.Holding(s.Gone || s.Class.Small || !Trespasses(s) ? 0 : stops ? s.Holds : s.Holds + 1);
+        var only = !Scene.Task!.OneCount ? null : _ships.FirstOrDefault(s => s.Holds > 0 && AtPlace(s)) ?? _ships.Where(AtPlace).OrderByDescending(s => s.Hull).ThenBy(s => s.Id).FirstOrDefault();
+        foreach (var s in _ships) s.Holding(!AtPlace(s) || Scene.Task.OneCount && s != only ? 0 : stops ? s.Holds : s.Holds + 1);
     }
 
     /// <summary>The one that has stood there longest, by id where two have, and since how many ticks; (-1, 0) when nobody has.</summary>

@@ -29,6 +29,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
+        if (who.StartsWith("ring", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var ring) return new Rings(side, Lead(who[(ring + 1)..], side, seed, data), ring == 4 ? 45 : int.Parse(who[4..ring]));
         if (who.StartsWith("relief", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var rest) return new Relieves(side, Lead(who[(rest + 1)..], side, seed, data)!, rest == 6 ? 0 : int.Parse(who[6..rest]));
         if (who.StartsWith("again+", StringComparison.Ordinal)) return new Again(side, Lead(who[6..], side, seed, data)!);
         if (who.StartsWith("tip+", StringComparison.Ordinal)) return new Tip(side, Lead(who[4..], side, seed, data)!);
@@ -656,7 +657,7 @@ internal static partial class SpaceCmd
         Inside i => Clicks(i.Then),
         Scouts s => Clicks(s.Then),
         Relieves r => Clicks(r.Then),
-        _ => player is OnceHead or ClickHead or Again,
+        _ => player is OnceHead or ClickHead or Again or AllThere,
     };
 
     /// <summary>
@@ -733,6 +734,24 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
+    /// First everybody to the place that the battle is about, with one click; and when a big enemy comes within so many hundred metres of it (45), one ship stays there and the others are led as the other one does.
+    /// rule: m7-space-battle §31.9
+    /// </summary>
+    private sealed class Rings(int side, ISpaceCommander? then, int near) : ISpaceCommander
+    {
+        private readonly AllThere _all = new(side);
+        private readonly Stands _one = new(side, then);
+        private bool _on;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return then?.Think(v) ?? [];
+            _on |= v.Helpless == side || v.Ships.Any(e => e.Side != side && !e.Class.Small && SpaceMath.Length(e.Motion.Xmm - place.X, e.Motion.Ymm - place.Y) < near * 100_000L);
+            return _on ? _one.Think(v) : _all.Think(v);
+        }
+    }
+
+    /// <summary>
     /// One box round the whole fleet and one click on the place that the battle is about, as they stand; then he looks on. The laziest player who has read the line.
     /// rule: m7-space-battle §25.7, §31.9
     /// </summary>
@@ -744,8 +763,8 @@ internal static partial class SpaceCmd
         {
             if (_done || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return Array.Empty<SpaceOrder>();
             _done = true;
-            var own = v.Ships.Where(s => s.Side == side).ToList(); long x = own.Sum(s => s.Motion.Xmm) / own.Count, y = own.Sum(s => s.Motion.Ymm) / own.Count;
-            return Formation.InTurn(v, own.Select(s => SpaceOrder.Move(s.Id, (s.Motion.Xmm - x + place.X, s.Motion.Ymm - y + place.Y))).ToList());
+            var own = v.Ships.Where(s => s.Side == side).ToList(); var to = Formation.Around(v, own.Select(s => s.Id).ToList(), own.Select(s => (s.Motion.Xmm, s.Motion.Ymm)).ToList(), (place.X, place.Y));
+            return Formation.InTurn(v, own.Select((s, i) => SpaceOrder.Move(s.Id, to[i])).ToList());
         }
     }
 
