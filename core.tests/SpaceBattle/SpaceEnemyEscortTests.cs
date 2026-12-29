@@ -12,13 +12,14 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
     private static readonly SpaceData Real = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"));
+    private static readonly SpaceData Without = With(p => p with { Fog = false, DamagePercent = 0, CiwsAtTorpedoes = false });
     private static SquadronStart Out(string cls, long xM, long yM) => new(cls, -1, xM * M, yM * M, 0);
 
     /// <summary>The computer has a Mandate, a Decree II and three Writs; far off lies an Ark that does nothing, and two squadrons fly round it. Nobody hurts anybody but the test.</summary>
-    private static SB Field(string squadrons)
+    private static SB Field(string squadrons, SpaceData? data = null)
     {
         var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", -1200, -3000, 0), At("Decree II", 1200, -3000, 0), At("Writ", -3000, -4500, 0), At("Writ", 0, -5000, 0), At("Writ", 3000, -4500, 0), At("Ark", 0, 5500, 180)),
-            Squadrons = ImmutableArray.Create(Out(squadrons, 0, 4500), Out(squadrons, 500, 4500)) }, Harmless, 1, false, true);
+            Squadrons = ImmutableArray.Create(Out(squadrons, 0, 4500), Out(squadrons, 500, 4500)) }, data ?? Harmless, 1, false, true);
         b.Submit(SpaceOrder.Behave(5, SpaceBehaviour.Passive)); b.Submit(new[] { 6, 7 }, SpaceOrder.Escort(-1, 5));
         return b;
     }
@@ -47,6 +48,30 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
     public void AgainstFightersNobodyIsNeeded()
     {
         var b = Field("Fang"); var head = new ComputerAdmiral(0, AdmiralGrade.Normal, 3);
+        for (int k = 0; k < 300; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); Assert.Empty(head.Escorting); }
+    }
+
+    // m7-space-battle T785: the bombers come from the east while the nearest enemy ship lies in the north, and a place beside a friend is counted from that one: the escort stands in the east all the same, within an eighth of a turn
+    [Fact]
+    public void ItStandsWhereTheBombersComeFrom()
+    {
+        var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Writ", -1500, -1500, 0), At("Ark", 0, 7000, 180)), Squadrons = ImmutableArray.Create(Out("Ox", 4500, 0)) }, Harmless, 1, false, true);
+        b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive)); var head = new ComputerAdmiral(0, AdmiralGrade.Normal, 3); var off = new List<int>();
+        for (int k = 0; k < 900; k++) // round the ship it has a minute and more to fly
+        {
+            b.Fighters[0].M = b.Fighters[0].M with { X = b.Ships[0].M.X + 4500L * M * 1000, Y = b.Ships[0].M.Y };
+            b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o);
+            if (k >= 700) off.Add(Math.Abs(SpaceMath.Delta(SpaceMath.Direction(b.Fighters[0].M.Xmm - b.Ships[0].M.Xmm, b.Fighters[0].M.Ymm - b.Ships[0].M.Ymm), SpaceMath.Direction(b.Ships[1].M.Xmm - b.Ships[0].M.Xmm, b.Ships[1].M.Ymm - b.Ships[0].M.Ymm))) / Deg);
+        }
+        output.WriteLine($"off the side they come from: middle {off.Order().ElementAt(off.Count / 2)}, most {off.Max()} degrees");
+        Assert.Single(head.Escorting); Assert.InRange(off.Order().ElementAt(off.Count / 2), 0, 45);
+    }
+
+    // m7-space-battle T785: with the switch of order 201 off nobody is told to escort anybody for it, on no grade: the battle is the one from before
+    [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    public void WithoutTheRuleNobodyIsSent(AdmiralGrade grade)
+    {
+        var b = Field("Ox", Without); var head = new ComputerAdmiral(0, grade, 3);
         for (int k = 0; k < 300; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); Assert.Empty(head.Escorting); }
     }
 

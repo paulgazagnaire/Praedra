@@ -21,7 +21,7 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private void Escort()
     {
-        var ward = _d.Escorts == 0 ? null : Ward();
+        var ward = _d.Escorts == 0 || !_p.View.Data.Params.CiwsAtTorpedoes ? null : Ward(); // without rule 14.19 an escort shoots at no torpedo
         if (ward == null || ward.Order?.Kind == SpaceOrderKind.Retreat) { _escorts.Clear(); _ward = -1; return; }
         if (ward.Id != _ward) { _ward = ward.Id; _escorts.Clear(); _sideAt = -NewSideTicks; }
         _escorts.RemoveWhere(i => _p.Mine(i) is not { } s || !Fit(s));
@@ -49,8 +49,13 @@ public sealed partial class ComputerAdmiral
 
     private static bool Bare(ShipView s) => s.Shield * 100 < SpaceDamage.ShieldCap(s.Class, s.Hull) * BarePercent;
 
-    /// <summary>Where the nearest bomber is that it sees, as the ship would say it: 0 = ahead. Null = it sees none.</summary>
-    private int? Bomber(ShipView ward) =>
-        _p.View.Fighters.Where(f => f.Side != _side && f.Motion != null && f.Class.Fighter!.Bomber).OrderBy(f => Picture.Far(f.Motion!.Value, ward.Motion)).ThenBy(f => f.Id).FirstOrDefault() is { Motion: { } m }
-            ? SpaceMath.Wrap(SpaceMath.Direction(m.Xmm - ward.Motion.Xmm, m.Ymm - ward.Motion.Ymm) - ward.Motion.H) : null;
+    /// <summary>Where the nearest bomber is that it sees, as the place of an escort is counted: from the enemy nearest to the ward, or from its bow while there is none (§8, Escort). Null = it sees no bomber.</summary>
+    private int? Bomber(ShipView ward)
+    {
+        if (_p.View.Fighters.Where(f => f.Side != _side && f.Motion != null && f.Class.Fighter!.Bomber).OrderBy(f => Picture.Far(f.Motion!.Value, ward.Motion)).ThenBy(f => f.Id).FirstOrDefault() is not { Motion: { } m }) return null;
+        int from = _p.Seen.OrderBy(f => Picture.Far(f.M, ward.Motion)).ThenBy(f => f.Id).FirstOrDefault() is { } foe ? Toward(foe.M) : ward.Motion.H;
+        return SpaceMath.Delta(from, Toward(m));
+
+        int Toward(Motion to) => SpaceMath.Direction(to.Xmm - ward.Motion.Xmm, to.Ymm - ward.Motion.Ymm);
+    }
 }
