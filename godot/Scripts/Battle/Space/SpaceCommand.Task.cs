@@ -167,7 +167,7 @@ public sealed partial class SpaceCommand
     float Below(Vector2 there, string name)
     {
         var box = Covers(there, _aboutPlace, true).GrowSide(Godot.Side.Left, 24 * Tall); if (name != "") box = box.Merge(Covers(there + new Vector2(0, NextLine * Tall), name, true)); float to = 0;
-        var taken = _view.Ships.Select(s => _s.Ships[s.Id]).Where(s => s.Node.Visible).Select(Ring).Select(r => new Rect2(r.Mid - Vector2.One * r.R * 0.55f, Vector2.One * r.R * 1.1f)).Concat(_nameBoxes).ToArray(); // the hulls, not their rings
+        var taken = _view.Ships.Select(s => _s.Ships[s.Id]).Where(s => s.Node.Visible).Select(Ring).Select(r => new Rect2(r.Mid - Vector2.One * r.R * 0.55f, Vector2.One * r.R * 1.1f)).Concat(_nameBoxes).Concat(_aboutShip == "" ? [] : new[] { _shipClock.GrowSide(Godot.Side.Left, 18 * Tall) }).ToArray(); // the hulls, not their rings; and the clock at the ship that is counted
         for (int n = 0; n < 4; n++) { var b = new Rect2(box.Position + new Vector2(0, to), box.Size); var under = taken.Where(o => o.Intersects(b)).ToArray(); if (under.Length == 0) break; to = under.Max(o => o.End.Y) - box.Position.Y + 3 * Tall; }
         return _below = Mathf.MoveToward(_below, to > FarBelow * Tall ? 0 : to, SlipsDown * Tall * (float)GetProcessDeltaTime());
     }
@@ -207,7 +207,7 @@ public sealed partial class SpaceCommand
     }
     (int Ship, int Ticks) _atPlace = (-1, 0); // the longest that one of his stood at the place he came for
     /// <summary>He came for a place and has lost: how near he was to it, or that he never went there. "" for everybody else.</summary>
-    public string StoodThere(Rules.SpaceResult r) => DutyIs != Rules.SpaceTaskKind.Hold || OnGuard || Watching || r.Winner != 1 - Side ? "" : _atPlace.Ship < 0 ? $"None of your big ships ever stood at {Place1}. " : ReadTo ? $"The names were read for {Clocked(MathF.Floor(_atPlace.Ticks * SpaceLog.Tenth))} of the {Clocked(Duty.Ready * SpaceLog.Tenth)} it takes, at the end to your {_log.Ships[_atPlace.Ship].Class}. " : $"Your {_log.Ships[_atPlace.Ship].Class} stood at {Place1} for {Clocked(MathF.Floor(_atPlace.Ticks * SpaceLog.Tenth))} of the {Clocked(Duty.Ready * SpaceLog.Tenth)} it takes. ";
+    public string StoodThere(Rules.SpaceResult r) => DutyIs != Rules.SpaceTaskKind.Hold || OnGuard || Watching || r.Winner != 1 - Side ? "" : _atPlace.Ship < 0 ? $"None of your big ships ever stood at {Place1}. " : ReadTo ? $"The names came furthest with your {_log.Ships[_atPlace.Ship].Class}: {Clocked(MathF.Floor(_atPlace.Ticks * SpaceLog.Tenth))} of the {Clocked(Duty.Ready * SpaceLog.Tenth)} it takes. " : $"Your {_log.Ships[_atPlace.Ship].Class} stood at {Place1} for {Clocked(MathF.Floor(_atPlace.Ticks * SpaceLog.Tenth))} of the {Clocked(Duty.Ready * SpaceLog.Tenth)} it takes. ";
     /// <summary>The one count there is a list of names, read to one ship.</summary>
     bool ReadTo => _called != null && Duty.OneCount; bool AtIt(int ship) => _view.Ship(ship) is { } s && Duty.Place is { } at && at.Has(s.Motion.Xmm, s.Motion.Ymm); string Anew => _called != null ? "The names begin again" : "The count begins again"; static string Lower1(string who) => char.ToLowerInvariant(who[0]) + who[1..];
     /// <summary>One line of news when somebody comes there, and one when he is out again.</summary>

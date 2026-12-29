@@ -29,7 +29,7 @@ public static class Formation
     private const int TurnPercent = 70, FullPercent = 95;       // how much of its turn a ship loses before it is under way; the pace of the ship that has the longest way
     private const int LeastPacePercent = 20;                     // of its top speed: nobody just lies there
 
-    private const int HeldPercent = 80, GuardPercent = 50, HeldSteps = 16;         // a big ship sent to the place that has to be held is ordered no further from its middle than so much of its reach: a wreck, or a friend, may push it outwards a little; so finely the click moves there
+    private const int HeldPercent = 65, GuardPercent = 50, HeldSteps = 16;         // a big ship sent to the place that has to be held is ordered no further from its middle than so much of its reach: a wreck, or a friend, may push it outwards a little; so finely the click moves there
 
     private sealed record One(int Id, SpaceClass Class, Motion M, int EngineHits, long Hull) { public long Top => Flight.TopSpeed(Class, EngineHits) / 1000; }
 

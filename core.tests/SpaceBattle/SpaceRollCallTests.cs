@@ -29,10 +29,10 @@ public class SpaceRollCallTests
 
     // m7-space-battle T860: his whole fleet and one ordinary click on the wreck, in the middle of the ring and near its rim on four sides: every big ship of his comes to rest inside. Nobody leads the other side.
     // With each keeping its place to the others (25.7) one to three of the five lay outside after every one of 52 clicks
-    [Theory, InlineData(0, 0), InlineData(0, 90), InlineData(90, 90), InlineData(180, 90), InlineData(270, 90)]
-    public void OneClickPutsEveryBigShipInside(int degrees, int percent)
+    [Theory, InlineData(0, 0), InlineData(0, 90), InlineData(90, 90), InlineData(180, 90), InlineData(270, 90), InlineData(0, 0, 2), InlineData(0, 0, 13)] // starts 2 and 13: the wreck on the western rim had pushed the Grudge out of the ring
+    public void OneClickPutsEveryBigShipInside(int degrees, int percent, int number = 1)
     {
-        var start = Fight.Scene(Design, Real, 1); var place = start.Task!.Place!.Value; var b = SB.Create(start, Real, 1); b.Step(); var view = b.View(Fight.Side);
+        var start = Fight.Scene(Design, Real, (ulong)number); var place = start.Task!.Place!.Value; var b = SB.Create(start, Real, (ulong)number); b.Step(); var view = b.View(Fight.Side);
         foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
         var own = view.Ships.Where(s => s.Side == Fight.Side).ToList(); long r = place.ReachMm * percent / 100; int to = degrees * SpaceMath.Degree;
         var ends = Formation.Around(view, own.Select(s => s.Id).ToList(), own.Select(s => (s.Motion.Xmm, s.Motion.Ymm)).ToList(), (place.X + SpaceMath.Scale(r, SpaceMath.Sin(to)), place.Y + SpaceMath.Scale(r, SpaceMath.Cos(to))));

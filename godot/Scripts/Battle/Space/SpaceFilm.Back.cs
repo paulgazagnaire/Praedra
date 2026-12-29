@@ -83,14 +83,14 @@ public partial class SpaceFilm
     }
 
     /// <summary>
-    /// --space-trial roll [seed=1]: The Roll Call. One big ship goes to the wreck, everybody else for the nearest enemy, until the battle is over. As many lamps burn as names have been read, each hangs in a place of its own, every name is read in its turn;
+    /// --space-trial roll [seed=1] [quiet=1]: The Roll Call (quiet: nobody leads the other side, so the end is reached for certain). One big ship goes to the wreck, everybody else for the nearest enemy, until the battle is over. As many lamps burn as names have been read, each hangs in a place of its own, every name is read in its turn;
     /// and when it is won the last name stands alone below the wreck, with all lamps in the picture, before the card comes up. rule: m7-space-battle §31.9
     /// </summary>
     IEnumerable<int> Rolls()
     {
         if (Opt("part", "") == "click") { foreach (int i in OneClick()) yield return i; yield break; }
         if (Opt("part", "") == "reader") { foreach (int i in ReadToWhom()) yield return i; yield break; }
-        foreach (int i in Fresh("the-roll-call", (ulong)F("seed", 1), false, true)) yield return i; var place = View.Scene.Task.Place.Value; int all = _c.Names.Length, big = Mine().Where(i => !View.Ship(i).Class.Small).OrderByDescending(i => View.Ship(i).Flagship).ThenByDescending(i => View.Ship(i).Hull).First(), looks = 0, last = -1, who = -1; var lamps = _c.Scene.Rolled; float next = 0;
+        bool quiet = Opt("quiet", "0") == "1"; foreach (int i in quiet ? Fresh("the-roll-call", (ulong)F("seed", 1), false, true, new Sent { Who = 0 }) : Fresh("the-roll-call", (ulong)F("seed", 1), false, true)) yield return i; var place = View.Scene.Task.Place.Value; int all = _c.Names.Length, big = Mine().Where(i => !View.Ship(i).Class.Small).OrderByDescending(i => View.Ship(i).Flagship).ThenByDescending(i => View.Ship(i).Hull).First(), looks = 0, last = -1, who = -1; var lamps = _c.Scene.Rolled; float next = 0;
         Check("a lamp for each name", lamps != null && lamps.At.Length == all, $"{lamps?.At.Length} for {all}"); _c.Host.Give(Rules.SpaceOrder.Move(big, (place.X, place.Y)));
         while (View.Result == null && _c.Clock < F("for", 420))
         {
@@ -99,7 +99,7 @@ public partial class SpaceFilm
             int now = Array.IndexOf(_c.Names, _c.CalledNow), holds = View.TaskHeld.Ship; if (holds != who) { who = holds; if (now < last) last = -1; } /* one count: the flagship takes it over, anybody else begins again */ if (now < 0) continue;
             if (now == last) { looks++; Check("as many lamps burn as names have been read", lamps.Lit == now + 1, $"{lamps.Lit} at name {now + 1}, {_c.Clock:0} s"); } else if (last >= 0) Check("the names come one after the other", now == last + 1, $"{now + 1} after {last + 1}"); last = now;
         }
-        GD.Print($"     {View.Result?.Reason} at {_c.Clock:0} s, {last + 1} names, {looks} looks"); Check("somebody stood there", looks > 0, $"{looks}"); if (View.Result?.Reason != Rules.SpaceEndReason.Task) yield break;
+        GD.Print($"     {View.Result?.Reason} at {_c.Clock:0} s, {last + 1} names, {looks} looks"); Check("somebody stood there", looks > 0, $"{looks}"); if (quiet) Check("nobody disturbs them, so the last name is read", View.Result?.Reason == Rules.SpaceEndReason.Task, $"{View.Result?.Reason}"); if (View.Result?.Reason != Rules.SpaceEndReason.Task) yield break;
         Check("all of them have been read", last == all - 1, $"{last + 1} of {all}"); float at = _c.Clock; Draws(true); foreach (int i in Wait(2.2f)) yield return i; Check("the last name stands there alone, no news beside it", _c.LastNameShows, $"{at:0.0} s"); foreach (int i in Keep("roll-last")) yield return i;
         var spots = lamps.At.Select(p => _c.Scene.Cam.UnprojectPosition(p)).ToArray(); var frame = new Rect2(Vector2.Zero, Size); Check("every lamp is in the picture", spots.All(frame.HasPoint), string.Join(" ", spots)); float near = spots.SelectMany((p, i) => spots.Skip(i + 1).Select(q => p.DistanceTo(q))).Min(); Check("no two of them are one", near >= 6, $"{near:0.0} points");
         var shot = GetViewport().GetTexture().GetImage(); float per = shot.GetWidth() / Size.X; float Light(Vector2 p) { float most = 0; for (int x = -4; x <= 4; x++) for (int y = -4; y <= 4; y++) if (new Rect2I(Vector2I.Zero, shot.GetSize()).HasPoint((Vector2I)(p * per) + new Vector2I(x, y))) most = Math.Max(most, shot.GetPixelv((Vector2I)(p * per) + new Vector2I(x, y)).Luminance); return most; } var dark = spots.Select(Light).ToArray(); Check("and one sees each of them: it is bright in the picture itself", dark.All(l => l > 0.6f), string.Join(" ", dark.Select(l => $"{l:0.00}")));
