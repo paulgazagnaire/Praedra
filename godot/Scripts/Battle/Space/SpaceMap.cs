@@ -83,6 +83,8 @@ public abstract class SpaceMap
     public virtual float Sunny(PlanetLook world) => 0;
     /// <summary>What only this place has. Asked once when the scene is built; <see cref="SpaceSeen.Each"/> comes with every picture.</summary>
     public virtual void More(Node3D root, SpaceSeen seen) { }
+    /// <summary>The colour of what has fallen on its bodies from round about (BodyLook.Silt) at the system one fights at; null: as the body says.</summary>
+    internal virtual Vector3? Silted(PlanetLook own) => null;
     /// <summary>The worn stones of the target pictures, with their finished skins: only the first place has them.</summary>
     public virtual IReadOnlyList<SpaceRocks.Rock> Rocks => [];
 
