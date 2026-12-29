@@ -132,7 +132,7 @@ public partial class SpaceCommand
         float k = Tall, h = Head * k; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
         {
             bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; Arrow(at, way, box, ink, over);
-            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : HardlyHome(ship) ? Red : you ? Blue : ink);
         }
         if (_placeMark.Box.HasArea())
         {
@@ -205,7 +205,7 @@ public partial class SpaceCommand
         foreach (int ship in _closing.Keys.ToArray())
         {
             var s = _s.Ships[ship]; if (_view.Ship(ship) == null) { if (_closing[ship] >= 0) _closing.Remove(ship); continue; } if (_closing[ship] < 0) { if (_meets >= 0 || _real < _arrives || s.Shown < 0.3f || !InPicture(ship)) continue; _closing[ship] = _real; }
-            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock), s.Long * RingWide * Mathf.Lerp(ClosesFrom, 1, y), Foe * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
+            float x = (_real - _closing[ship]) / Closes; if (x > 1 + Dims / Closes) { _closing.Remove(ship); continue; } float y = Math.Min(1, x); y = 1 - (1 - y) * (1 - y); _over.Circle(s.Flight.Place(_clock), s.Long * RingWide * Mathf.Lerp(ClosesFrom, 1, y), (Yours(ship) ? YourWay : Foe) * (2 * Math.Min(1, x * 5) * (x < 1 ? 1 : 1 - (x - 1) * Closes / Dims)), 3);
         }
     }
 

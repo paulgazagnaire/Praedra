@@ -22,7 +22,7 @@ public partial class SpaceCommand
     bool HuntsMe => Chased && Hunter != Side; Rules.HuntedEnemy _hunted; Rules.Withdrawal _withdraws; bool _toldDoor;
 
     /// <summary>What the first line in the corner says of a chase.</summary>
-    string ChaseAim() => HuntsMe ? "They are right behind you. Run until your drives are cold, and let one ship hold them off if you must." : "You are right behind them. Stop them before their drives are cold.";
+    string ChaseAim() => HuntsMe && _host.OnlyFlees /* nobody could hold them off */ ? "They are right behind you. Run until your drives are cold." : HuntsMe ? "They are right behind you. Run until your drives are cold, and let one ship hold them off if you must." : "You are right behind them. Stop them before their drives are cold.";
     /// <summary>They have made up their mind: who runs, and who turns round for the others. He would see it a few seconds later. rule: m7-pursuit §C4</summary>
     void TellDoor()
     {
@@ -61,9 +61,9 @@ public partial class SpaceCommand
             // a chase of the campaign: the same words, and how close it was. The battle before it was another day's. rule: 78-the-campaign-fights 5
             (title, ink) = Caught(Hunter, ended); more = ""; /* "it died alone, nobody could help it" is no lesson for who is hunted */ if (left == null && r.Reason is not (Rules.SpaceEndReason.Cap or Rules.SpaceEndReason.Losses or Rules.SpaceEndReason.Helpless or Rules.SpaceEndReason.Left) && HotLeft is > 0 and <= Close) why = $"{(HuntsMe ? "None of your ships" : "No enemy ship")} is left, {Mathf.CeilToInt(HotLeft)} s before {(HuntsMe ? "your" : "their")} drives were cold.";
         }
-        bool can = !Watching && Campaign == null && Rules.SpaceChase.Can(ended, Side), comes = !Watching && Campaign == null && Rules.SpaceChase.Comes(ended, 1 - Side, Choice?.Grade ?? Rules.AdmiralGrade.Normal); int fled = Rules.SpaceChase.Hunted(ended, Side).Count(), ran = can ? fled : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
-        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}{NamesRead(ended)}", More = more, Lesson = Chase == null && more != "", Beaten = !Watching && r.Winner == 1 - Side, Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = comes ? SpaceAfter.FightOn : "Pursue", Runs = comes ? $"They come after you: they will be right behind you, and for {hot} your ships cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Foretells = can, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
-        if (can || comes) Foresee(ended, ended.Result.Winner);
+        bool can = !Watching && Campaign == null && Rules.SpaceChase.Can(ended, Side), comes = !Watching && Campaign == null && Rules.SpaceChase.Comes(ended, 1 - Side, Choice?.Grade ?? Rules.AdmiralGrade.Normal); bool flight = comes && Rules.SpaceChase.OnlyFlight(ended, 1 - Side); /* rule: m7-pursuit §C7 */ var mine = comes ? Rules.SpaceChase.Hunted(ended, 1 - Side).ToList() : null; string who = mine is { Count: 1 } ? $"your {mine[0].Class.Name}" : "your ships"; int fled = Rules.SpaceChase.Hunted(ended, Side).Count(), ran = can ? fled : 0; string hot = Long(ended.Data.Params.HotDriveTicks * SpaceLog.Tenth).Replace(" 0 s", "");
+        Put(new SpaceAfter { Title = title, Ink = ink, Why = $"{why} {took}{NamesRead(ended)}", More = more, Lesson = Chase == null && more != "", Beaten = !Watching && r.Winner == 1 - Side, Film = Filmed == null && Filmable(ended, Chase), Kept = KeptName(), Side = Side, Sides = !Watching ? ("You", "Enemy") : Side == 0 ? ("The Hand", "The Collective") : ("The Collective", "The Hand"), Visible = false, Victor = VictorOf(ended), Account = Chase == null ? new SpaceAccount(ended, Side, began: FirstShot) : new SpaceAccount(Chase.First, Side, Chase, ended), Go = !comes ? "Pursue" : flight ? SpaceAfter.GetAway : SpaceAfter.FightOn, Runs = flight ? $"They come after you, right behind you. Nothing you have left can hurt them, and for {hot} {who} cannot jump." : comes ? $"They come after you: they will be right behind you, and for {hot} {who} cannot jump." : !can ? "" : $"{Capital(Said(ran))} ran. You come out right behind {(ran == 1 ? "it" : "them")}, and for {hot} {(ran == 1 ? "it" : "they")} cannot jump.", Map = Arena != null, Foretells = can || flight, Follow = can ? WhoFollows(ended) : "", Stays = can || Watching || Arena != null ? "" : WhyNot(ended, Capital(Said(fled)), fled == 1 ? "it" : "them") });
+        if (can || comes) Foresee(ended, ended.Result.Winner, flight);
     }
 
     const float Close = 30; // seconds: a chase that ended so shortly before the drives were cold says so
@@ -85,12 +85,12 @@ public partial class SpaceCommand
 
     Rules.SpaceChase _next; System.Threading.Tasks.Task<Rules.SpaceBattle> _quick;
     /// <summary>The chase after this battle, and in the background whether it would be over before he could give an order: a lone transport with a whole fleet right behind it. rule: m7-pursuit §C11</summary>
-    void Foresee(Rules.SpaceBattle ended, int hunter)
+    void Foresee(Rules.SpaceBattle ended, int hunter, bool flight)
     {
         string design = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data", "design"); ulong number = Seed % 999_999 + 1; var next = _next = Rules.SpaceChase.Start(ended, hunter, Rules.SpaceChase.Refuge(Rules.SpaceGround.All(design), ended, number), number);
         var grade = Choice?.Grade ?? Rules.AdmiralGrade.Normal; int side = Side; _quick = System.Threading.Tasks.Task.Run(() => next.Quick(k => Rules.SpaceFight.Enemy(next.Scene, k, k == side ? Rules.AdmiralGrade.Normal : grade, next.Dice)));
         // led once as the computer leads and once as one click for the whole fleet does: what both catch he will catch. rule: m7-pursuit §C13
-        _outlook = hunter != side ? null : System.Threading.Tasks.Task.Run(() => next.Expect([() => Rules.SpaceFight.Enemy(next.Scene, side, Rules.AdmiralGrade.Normal, next.Dice), () => new Rules.SimpleEnemy(side)], () => Rules.SpaceFight.Enemy(next.Scene, 1 - side, grade, next.Dice)));
+        _outlook = flight ? System.Threading.Tasks.Task.Run(() => next.ExpectFlight(() => Rules.SpaceFight.Enemy(next.Scene, side, Rules.AdmiralGrade.Normal, next.Dice), () => Rules.SpaceFight.Enemy(next.Scene, 1 - side, grade, next.Dice))) : hunter != side ? null : System.Threading.Tasks.Task.Run(() => next.Expect([() => Rules.SpaceFight.Enemy(next.Scene, side, Rules.AdmiralGrade.Normal, next.Dice), () => new Rules.SimpleEnemy(side)], () => Rules.SpaceFight.Enemy(next.Scene, 1 - side, grade, next.Dice)));
     }
     /// <summary>That chase is not shown: the card turns over to what came of it. rule: m7-pursuit §C11</summary>
     void TurnCard(Rules.SpaceBattle ended)
@@ -109,12 +109,20 @@ public partial class SpaceCommand
     /// <summary>What will come of the chase stands on the card as soon as it has been fought to its end in the background: long before the card itself can be seen, on a slow machine a moment later. rule: m7-pursuit §C13</summary>
     void TellOutlook()
     {
-        if (_card is { Go: SpaceAfter.FightOn, Known: false } card && _quick is null or { IsCompleted: true }) { var ran = _host.Ended.Ships.Where(s => s.Side == Side && s.Fate is Rules.ShipFate.Left or Rules.ShipFate.GotAway).ToList(); card.Knows(_quick is { IsCompletedSuccessfully: true, Result: { } over } ? $"They come after you and are on your {(ran.Count == 1 ? ran[0].Class.Name : "ships")} at once. It is over in {Mathf.CeilToInt(over.Tick * SpaceLog.Tenth)} s, too short for an order." : ""); }
-        if (_outlook is not { IsCompleted: true } task) return; _outlook = null; if (!task.IsCompletedSuccessfully) { GD.PushError($"the chase could not be foretold: {task.Exception}"); return; }
-        _card.Outlook = task.Result; string says = WorthIt(_host.Ended, task.Result), who = _card.Follow; if (SpacePane.Wide($"{says} {who}") > GetViewportRect().Size.X - 40 && who.IndexOf(" Of the others") is > 0 and int more) who = who[..more]; /* else it would be cut off at both ends */ _card.Follow = $"{says} {who}".TrimEnd();
+        if (_card is { Comes: true, Known: false } card && _quick is null or { IsCompleted: true }) { var ran = _host.Ended.Ships.Where(s => s.Side == Side && s.Fate is Rules.ShipFate.Left or Rules.ShipFate.GotAway).ToList(); card.Knows(_quick is { IsCompletedSuccessfully: true, Result: { } over } ? $"They come after you and are on your {(ran.Count == 1 ? ran[0].Class.Name : "ships")} at once. It is over in {Mathf.CeilToInt(over.Tick * SpaceLog.Tenth)} s, too short for an order." : ""); }
+        if (_outlook is not { IsCompleted: true } task) return; if (_card is { Comes: true, Known: false }) return; /* first whether there is anything to do at all */ _outlook = null; if (!task.IsCompletedSuccessfully) { GD.PushError($"the chase could not be foretold: {task.Exception}"); return; }
+        if (_card.Comes) { if (!_card.NoFight) _card.Follow = Escape(task.Result); return; } _card.Outlook = task.Result; string says = WorthIt(_host.Ended, task.Result), who = _card.Follow; if (SpacePane.Wide($"{says} {who}") > GetViewportRect().Size.X - 40 && who.IndexOf(" Of the others") is > 0 and int more) who = who[..more]; /* else it would be cut off at both ends */ _card.Follow = $"{says} {who}".TrimEnd();
     }
     /// <summary>For the checks: the card says all it has to say.</summary>
-    public bool Foretold => _card != null && _outlook == null && (_card.Go != SpaceAfter.FightOn || _card.Known);
+    public bool Foretold => _card != null && _outlook == null && (!_card.Comes || _card.Known);
+
+    /// <summary>What a flight will come to, before he presses the button: "You will probably get one of them away, perhaps both." rule: m7-pursuit §C13</summary>
+    static string Escape(Rules.ChaseOutlook o)
+    {
+        int safe = o.Gone.Length, most = safe + o.Maybe.Length, ran = most + o.Sure.Length; string All(int n) => n < ran ? $"{Said(n)} of them" : n == 2 ? "both" : $"all {Said(n)}";
+        if (ran == 1) return most == 0 ? "It will hardly get away." : safe == 0 ? "It may get away, but it will be close." : "It will probably get away.";
+        return most == 0 ? $"You will hardly get {(ran == 2 ? "either" : "any")} of them away." : safe == 0 ? $"You may get {(most == 1 ? "one" : most == 2 ? "one or two" : "some")} of them away." : $"You will probably get {All(safe)} away{(most > safe ? $", perhaps {(most == ran ? All(most) : Said(most))}" : "")}.";
+    }
 
     /// <summary>Whether it is worth it, before he presses the button: "You will probably catch one of them, perhaps two. It may cost you the Writ." rule: m7-pursuit §C13</summary>
     static string WorthIt(Rules.SpaceBattle ended, Rules.ChaseOutlook o)
