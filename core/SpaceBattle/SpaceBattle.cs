@@ -1392,7 +1392,7 @@ public sealed partial class SpaceBattle
         {
             // it goes on out of the cloud, and does not stay in there because its target has come into reach. rule: m7-space-battle §10.9
             s.LookAt = Tick + ThinkTicks;
-            if (s.Search == null && !(s.Attack.Leaves && KeepsSpot(s, t))) MakePlan(s, PlanReason.Target);
+            if (s.Search == null && !(s.Attack.Leaves && HasWay(s))) MakePlan(s, PlanReason.Target);
             return;
         }
         if (!s.Class.SideOn && Data.Params.PressPercent > 0) { ThinkPress(s, t, d); return; }

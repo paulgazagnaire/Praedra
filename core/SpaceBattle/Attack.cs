@@ -221,13 +221,23 @@ internal sealed class AttackFlights
     }
 
     /// <summary>
-    /// It does not stop, creep or turn round its target in the cloud: it flies to the nearest place outside from which it reaches it, the first one in front of it as it comes through.
-    /// With no way to any of those it fights where it is. rule: m7-space-battle §10.9 (order 234)
+    /// It does not stop, creep or turn round its target in the cloud: it flies to the place outside that it reaches soonest of those from which it can fire. For that it may turn its bow away from the
+    /// target, which it does not do else (§10.3). With no way to any of them it fights where it is. rule: m7-space-battle §10.9 (order 234)
     /// </summary>
     private IEnumerable<bool> OutOfTheCloud(Search s)
     {
         s.Attack.Approaching = s.Attack.Leaves = true; s.Attack.BackingOff = false;
-        foreach (var w in Hold(s, HoldMm(s.Q.Class), s.Q.Class.LongReachMm * ComesToPercent / 100L)) yield return w;
+        var q = s.Q; s.Q = q with { Attacks = false };
+        var ways = new List<(long Ticks, int K, long X, long Y)>();
+        foreach (var (_, k, x, y) in Spots(s, HoldMm(q.Class), q.Class.LongReachMm * ComesToPercent / 100L))
+        {
+            if (_planner.FliesFor(s, (x, y), out _) is { } ticks) ways.Add((ticks, k, x, y));
+            yield return false;
+        }
+        ways.Sort();
+        if (ways.Count > 0) foreach (var w in _planner.To(s, ways.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray())) yield return w;
+        if (s.Best == null && !s.Kept && !s.OnlyClear && _planner.OutOfGas(q.Class, q.From.Xmm, q.From.Ymm) is var edge) foreach (var w in _planner.To(s, new[] { new[] { edge } })) yield return w; // or by the nearest edge
+        s.Q = q;
         if (s.Best != null || s.Kept || s.OnlyClear) yield break;
         s.Attack.Approaching = s.Attack.Leaves = false;
         foreach (var w in InTheClear(s)) yield return w;

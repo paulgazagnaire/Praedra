@@ -871,35 +871,36 @@ internal sealed partial class Planner
             if (FliesRound(g, s.Q, to)) round.AddRange(g.Circles);
             if (s.Clouds != null && (to is not { } p || !g.Circles.Any(c => SpaceMath.Length(p.X - c.X, p.Y - c.Y) < c.R))) s.Clouds.AddRange(g.Circles);
         }
-        // from where its guns reach the target it does not go into one: in there it would stop, turn and shoot
-        long reach = s.Target != null ? s.Q.Class.LongReachMm : 0;
-        if (!drifts && to is { } there && round.Where(c => SpaceMath.Length(there.X - c.X, there.Y - c.Y) < c.R + reach).ToList() is var near && near.Count < round.Count && TooFarRound(s.Q, there, near, round)) round = near;
+        // from afar it goes through where the way round is much longer; from where its guns reach the target already it goes into none, and shoots from here
+        if (!drifts && to is { } there && !(s.Target != null && InReach(s.Q, there)) && TooFarRound(s.Q, there, round)) return;
         s.Rooms.AddRange(round);
     }
 
+    private static bool InReach(in PlanRequest q, (long X, long Y) to) => SpaceMath.Length(to.X - q.From.Xmm, to.Y - q.From.Ymm) < q.Class.LongReachMm;
+
     /// <summary>
-    /// The way round all these clouds is so much longer than the one round only those that are near the target that nobody would fly it: three banks of dust across the whole field made every hunt in the Dust Ring
+    /// The way round these clouds is so much longer than the one through them that nobody would fly it: three banks of dust across the whole field made every hunt in the Dust Ring
     /// twice as long as a Move to the same place. Asked of the rocks and the clouds alone, from where the ship is now. rule: m7-space-battle §10.9 (RoundGasPercent)
     /// </summary>
-    private bool TooFarRound(in PlanRequest q, (long X, long Y) to, List<Circle> near, List<Circle> clouds)
+    private bool TooFarRound(in PlanRequest q, (long X, long Y) to, List<Circle> clouds)
     {
         long x = q.From.Xmm, y = q.From.Ymm;
         if (_p.RoundGasPercent == 0 || !clouds.Exists(c => Routes.Near(x, y, to.X, to.Y, c.X, c.Y) < c.R)) return false;
         var goal = new List<(long X, long Y)> { to }; var rocks = Rooms(q.Class, Array.Empty<Mover>(), q.From);
         long Shortest(in Motion from, List<Circle> clouded) { long least = long.MaxValue; foreach (var r in LookForRoutes(null, from, goal, [.. rocks, .. clouded])) least = Math.Min(least, Routes.Length(x, y, r)); return least; }
-        long through = Shortest(q.From, near); if (through == long.MaxValue) return false;
+        long through = Shortest(q.From, []); if (through == long.MaxValue) return false;
         long round = Shortest(q.From, clouds); return round == long.MaxValue || round * 100 > through * _p.RoundGasPercent;
     }
 
     /// <summary>
-    /// In the gas a ship sees next to nothing. An attack flies round a cloud, but not when its target is in there, nor when the ship is in it itself or cannot stop
+    /// In the gas a ship sees next to nothing. An attack flies round a cloud, but not when its target is in there out of reach, nor when the ship is in it itself or cannot stop
     /// before it any more. rule: m7-space-battle §10.9
     /// </summary>
-    private static bool FliesRound(SpaceShape gas, in PlanRequest q, (long X, long Y)? target)
+    private bool FliesRound(SpaceShape gas, in PlanRequest q, (long X, long Y)? target)
     {
         long v = q.From.Speed, slide = Flight.Slide(q.Class, v), x = q.From.Xmm, y = q.From.Ymm;
         long ex = v == 0 ? x : x + q.From.VX * slide / v, ey = v == 0 ? y : y + q.From.VY * slide / v;
-        foreach (var c in gas.Circles) if (Routes.Near(x, y, ex, ey, c.X, c.Y) <= c.R || target is { } t && SpaceMath.Length(t.X - c.X, t.Y - c.Y) < c.R) return false;
+        foreach (var c in gas.Circles) if (Routes.Near(x, y, ex, ey, c.X, c.Y) <= c.R || target is { } t && SpaceMath.Length(t.X - c.X, t.Y - c.Y) < c.R && (_p.RoundGasPercent == 0 || !InReach(q, t))) return false;
         return true;
     }
 
