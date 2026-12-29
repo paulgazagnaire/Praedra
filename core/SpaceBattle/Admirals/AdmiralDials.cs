@@ -74,10 +74,12 @@ public sealed record AdmiralDials
     public bool Listens { get; init; } = true;
     public bool Wings { get; init; } = true;
     public bool MannersAlone { get; init; } = true;
+    /// <summary>Who waits for them lies so far beside their way, metres; 0 = at home or 1.5 km aside.</summary>
+    public int WaitsAsideM { get; init; }
     /// <summary>For trials: off = each big ship takes its own target. rule: m7-space-battle §30.4 (All at one)</summary>
     public bool OneTarget { get; init; } = true;
 
-    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone), nameof(OneTarget) };
+    private static readonly string[] Trials = { nameof(OnlyPlan), nameof(Onward), nameof(Field), nameof(Shuts), nameof(Beam), nameof(Grip), nameof(Quiet), nameof(Listens), nameof(Wings), nameof(MannersAlone), nameof(OneTarget), nameof(WaitsAsideM) };
 
     private static IReadOnlyList<PropertyInfo> Props() => typeof(AdmiralDials).GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(x => x.CanWrite && !Trials.Contains(x.Name)).OrderBy(x => x.Name, StringComparer.Ordinal).ToList();
 

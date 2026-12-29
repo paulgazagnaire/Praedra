@@ -155,7 +155,7 @@ public sealed partial class ComputerAdmiral
         {
             // the first corner of this side where none of them turns sharply or is there long before the others; else the first without a sharp turn; else the first with one that is not too sharp; else the other side
             (long Aside, int At)? second = null, third = null;
-            var asides = SidesM.Where(m => !Defends || m <= WaitsAsideM).Select(m => to * m * 1000L).ToList();
+            var asides = (Defends && _d.WaitsAsideM > 0 ? SidesM.Where(m => m <= WaitsAsideM).Prepend(_d.WaitsAsideM) : SidesM.Where(m => !Defends || m <= WaitsAsideM)).Select(m => to * m * 1000L).ToList();
             var corners = asides.SelectMany(aside => TurnsAt.Select(at => (Aside: aside, At: at)));
             if (Forms) corners = asides.Select(aside => (Aside: aside, At: 0)).Concat(corners); // whoever forms up does it where it always does, if there is room and no sharp turn; the Hand's line does not stop there, it rolls on
             foreach (var (aside, at) in corners)
@@ -250,7 +250,7 @@ public sealed partial class ComputerAdmiral
 
     /// <summary>So far along the way they are when they are furthest to one side: who waits does it there, no further from home than on the straight way, who forms up too, and who stops nowhere turns in there.</summary>
     private long TurnsIn => TurnsInAt(_aside);
-    private long TurnsInAt(long aside) => Defends ? SpaceMath.Root(Math.Max(0, _way * HomePercent / 100 * (_way * HomePercent / 100) - aside * aside)) : aside == 0 ? FormsAt : Math.Max(FormsAt, _way * _turnsAt / 100);
+    private long TurnsInAt(long aside) => Defends && Math.Abs(aside) > WaitsAsideM * 1000L ? _way * HomePercent / 100 : Defends ? SpaceMath.Root(Math.Max(0, _way * HomePercent / 100 * (_way * HomePercent / 100) - aside * aside)) : aside == 0 ? FormsAt : Math.Max(FormsAt, _way * _turnsAt / 100);
 
     /// <summary>
     /// Where they came out of the Deep, before anybody has been seen: across from where it stands itself. Not in a place whose two starts lie at different distances from the middle (The Ice Ring): there both know the other start from
