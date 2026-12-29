@@ -67,7 +67,7 @@ public sealed class SpaceAccount
         {
             // three Wasps and a Rake with an engine each: the Wasps did it, and the picture is that of the last one to hit
             var hits = b.EnginesShotBy(lame.Id); if (hits.GroupBy(i => b.Ships[i].Class.Name).OrderByDescending(g => g.Count()).ThenByDescending(g => hits.ToList().LastIndexOf(g.Last())).FirstOrDefault() is not { } most || Ships.FirstOrDefault(d => d.Id == most.Last()) is not { } shot) return null;
-            int with = most.Distinct().Count() - 1, all = Rules.Flight.EnginesOut, shots = Math.Min(all, most.Count()); return (shot, $"{(with == 0 ? "" : $"with {(with == 1 ? $"another {shot.Class}" : $"{with} other {shot.Class}s")} ")}shot out {(shots == all ? $"all {all}" : $"{shots} of the {all}")} engines of the {lame.Class.Name}.");
+            int with = most.Distinct().Count() - 1, all = Rules.Flight.EnginesOut, shots = Math.Min(all, most.Count()); return (shot, $"shot out {(shots == all ? $"all {all}" : $"{shots} of the {all}")} engines of the {lame.Class.Name}{(with == 0 ? "" : $", with {(with == 1 ? $"another {shot.Class}" : $"{with} other {shot.Class}s")}")}.");
         }
         if (task.Ships.Length != 1) return null; var prey = b.Ships[task.Ships[0]]; if (Ships.Where(d => d.Side != task.Side).MaxBy(d => Took(b, b.Ships[d.Id], prey)) is not { } best || Took(b, b.Ships[best.Id], prey) is not (> 0 and var took)) return null;
         return (best, $"took {took} of 100 of the {prey.Class.Name}'s hull{(best.Kills.Contains(prey.Class.Name) ? " and destroyed it" : "")}.");

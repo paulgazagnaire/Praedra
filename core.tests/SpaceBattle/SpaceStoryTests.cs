@@ -261,6 +261,18 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         Assert.Equal(told, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Engines));
     }
 
+    // m7-space-battle T798 (order 224): that Mandate has to get away, its last engine dies and the battle is over: then it is about its engines, though the Rake took far more from the Statute meanwhile
+    [Fact]
+    public void ItWasStoppedByItsEngines()
+    {
+        var scene = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Wasp", 0, -1300, 0), At("Writ", 0, 3000, 0), At("Statute", 6000, 0, 0), At("Rake", 6000, 2300, 180)).Scene with { Task = new SpaceTask(SpaceTaskKind.Escort, 0, ImmutableArray.Create(0), 100_000_000) };
+        var b = SB.Create(scene, Clear, 1, true, true);
+        for (int k = 0; k < 300 && b.Result == null; k++) Nailed(b, 50, () => { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id is 0 or 3 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); });
+        Assert.Equal((1, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
+        Assert.Equal((StoryKind.FewGuns, 3), (b.MistakesOf(0).MaxBy(s => s.Worth)!.Kind, b.MistakesOf(0).MaxBy(s => s.Worth)!.Own));
+        Assert.Equal((StoryKind.Engines, 0, 1), (b.MistakeOf(0)!.Kind, b.MistakeOf(0)!.Own, b.MistakeOf(0)!.Enemy));
+    }
+
     // m7-space-battle T639 (order 179): the same Mandate without a Writ, and then a Rake shoots it down: "had no escort", with who shot at its engines and who did the rest, whatever else cost more. Not when
     // there was a Writ, wherever it was; and an Indenture is no escort
     [Theory]

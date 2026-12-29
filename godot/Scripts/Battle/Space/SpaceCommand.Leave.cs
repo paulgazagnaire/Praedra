@@ -157,7 +157,7 @@ public partial class SpaceCommand
         if (hits >= 4) Put(ship, $"{who}{(who.EndsWith('s') ? "'" : "'s")} engines are dead.", own && big); else Put(ship, $"{who} lost an engine, {4 - hits} of 4 left.", false);
     }
 
-    /// <summary>"The Mandate's jump drive is hit: two more and it cannot jump." Only of the ships that have to get away. rule: m7-space-battle §31.7</summary>
+    /// <summary>"The Mandate's jump drive is hit: one more and it cannot jump." Only of the ships that have to get away. rule: m7-space-battle §31.7</summary>
     void Drive(int ship, int hits)
     {
         string whose = $"{(Yours(ship) ? "Your" : "The")} {Which(ship)}{(Which(ship).EndsWith('s') ? "'" : "'s")} jump drive"; int more = Rules.SpaceDamage.Broken - hits; _news.RemoveAll(n => n.Ship == ship && n.Text.StartsWith(whose, StringComparison.Ordinal));
