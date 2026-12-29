@@ -150,6 +150,31 @@ public class SpaceHuntTests
         Assert.False(goesOn.Cause && goesOn.HurtsMost);
     }
 
+    // m7-space-battle T790 (order 223): a raid that a person leads has destroyed what it came for, and enough of it is left to go home: nobody goes on to the next enemy by itself, a big one stays without
+    // an order and a small one goes back beside its big friend. With too few left only beating them all wins, and so they go on; and so they do when no person leads them: the computer has its own head
+    [Theory]
+    [InlineData(1, 50, false)]
+    [InlineData(1, 100, true)]
+    [InlineData(-1, 50, true)]
+    public void AfterTheRaidNobodyGoesOnByItself(int person, int home, bool on)
+    {
+        var scene = Open with { Person = person, Task = new SpaceTask(SpaceTaskKind.Raid, 0, ImmutableArray.Create(2), 100_000_000, home) };
+        var b = Fight(With(p => p with { DamagePercent = 0, Fog = false }), 1, scene, At("Rake", 0, -6000, 0), At("Wasp", 2500, -6000, 0), At("Tender", 0, -4000, 0), At("Mandate", 3000, -3000, 90), At("Dodger", -5000, -4000, 0));
+        void Bare() { foreach (var x in b.Ships.Where(x => x.Side == 0)) x.Shield = 0; }
+        Run(b, 5, Bare);
+        b.Submit(SpaceOrder.Attack(0, 2)); b.Submit(SpaceOrder.Attack(1, 2));
+        Run(b, 20, Bare);
+        Kill(b.Ships[4]); Kill(b.Ships[2]);
+        var taken = Run(b, 60, Bare).OfType<OrderTaken>().Where(t => t.OwnWill && b.Ships[t.Order.Ship].Side == 1).ToArray();
+        if (on) { Assert.Contains(taken, t => t.Order is { Ship: 0 or 1, Kind: SpaceOrderKind.Attack, Target: 3 }); return; }
+        Assert.DoesNotContain(taken, t => t.Order.Kind == SpaceOrderKind.Attack);
+        Assert.Null(b.Ships[0].Order);
+        Assert.True(b.Ships[1].Order is { Kind: SpaceOrderKind.Escort, Target: 0 });
+        b.Submit(SpaceOrder.Attack(0, 3)); // what he says himself counts
+        Run(b, 20, Bare);
+        Assert.True(b.Ships[0].Order is { Kind: SpaceOrderKind.Attack, Target: 3 });
+    }
+
     // m7-space-battle T542: a big ship that goes for what it came for does not leave it for a bigger one that comes near, though what it came for is a small ship; and the record of the battle knows who
     // was led by a person, so that it is the same battle when it is fought again
     [Fact]
