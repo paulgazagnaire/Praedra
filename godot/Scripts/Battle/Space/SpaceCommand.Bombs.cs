@@ -115,6 +115,41 @@ public partial class SpaceCommand
         }
     }
 
+    // ---- one click that answers the line (order 201; the Admiral, 29 December, 03:06)
+
+    int[] _guards = []; int _guardsFor = -1, _guardRows; Rect2 _guardBox; const int GuardsMost = 2; /* one takes 66 of 100 pairs down, two take 79 (records/bombers-225) */ const int GuardsApart = 45; // degrees between the two
+    /// <summary>The nearest small ships with close-in guns that could go and escort it: two of them with those that do already. Not the one that the battle is about, not whoever leaves, and nobody who shoots them down for another big ship.</summary>
+    int[] CouldGuard(int ship)
+    {
+        if (!OnlyGuards || Watching || Over || _view.Ship(ship) is not { } it || Retreats(ship)) return []; var small = Own().Where(s => s.Id != ship && s.Class.Small && HasCiws(s) && !Retreats(s.Id) && !(Duty != null && OnGuard && Duty.Ships.Contains(s.Id))).ToArray(); int there = small.Count(s => Escorts(s, ship)); var at = Place(it.Motion);
+        return there >= GuardsMost ? [] : [.. small.Where(s => !(s.Order is { Kind: Rules.SpaceOrderKind.Escort } o && _view.Ship(o.Target) is { Class.Small: false })).OrderBy(s => Place(s.Motion).DistanceTo(at)).ThenBy(s => s.Id).Take(GuardsMost - there).Select(s => s.Id)];
+    }
+    /// <summary>In every picture: who would go, and the line above all the others while there is a button on it, so that it does not slide away from the hand when an older one goes. Its rows never get fewer while it is about the same ship.</summary>
+    void LayGuards()
+    {
+        int at = _bombSays == null || _bombs.Count == 0 ? -1 : _news.FindIndex(n => n.Text == _bombSays); _guards = at < 0 ? [] : CouldGuard(_bombFor); if (_guards.Length == 0) { _guardsFor = -1; return; }
+        if (_guardsFor != _bombFor) { _guardsFor = _bombFor; _guardRows = LinesOf(BombWords(_bombs[0] with { Go = true, Strikes = false, Secs = 10 })).Count(); } _guardRows = Math.Max(_guardRows, LinesOf(_bombSays).Count()); var line = _news[at]; _news.RemoveAt(at); _news.Insert(0, line);
+    }
+    /// <summary>
+    /// Between the line and its button, always one row: why nobody shoots those torpedoes down. "2 Writs are near, but escort nobody.": a Writ that sees them fly past and does not fire has to say why (the Admiral, 29 December, 03:39); else who is with it.
+    /// </summary>
+    string GuardWhy()
+    {
+        int[] near = [.. _guards.Where(i => Apart(i, _guardsFor) <= _view.Data.Params.CiwsAtTorpedoM && _view.Ship(i)?.Order is not { Kind: Rules.SpaceOrderKind.Escort })]; int there = Own().Count(s => Escorts(s, _guardsFor)); if (near.Length == 0) return there == 0 ? "Nobody escorts it." : "Only one ship escorts it.";
+        string[] of = [.. near.Select(i => _log.Ships[i].Class).Distinct()]; return near.Length == 1 ? $"{("AEIOU".Contains(of[0][0]) ? "An" : "A")} {of[0]} is near, but escorts nobody." : $"{near.Length} {(of.Length == 1 ? of[0] + "s" : "small ships")} are near, but escort nobody.";
+    }
+    /// <summary>"Send 2 Writs to escort it"</summary>
+    string GuardWords() => $"Send {string.Join(" and ", _guards.Select(i => _log.Ships[i].Class).GroupBy(c => c).Select(g => g.Count() > 1 ? $"{g.Count()} {g.Key}s" : $"{("AEIOU".Contains(g.Key[0]) ? "an" : "a")} {g.Key}"))} to escort it";
+    /// <summary>The button: they go to the side of it that the bombers come from. On the far side a Writ hardly stops anything (T684).</summary>
+    void SendGuards()
+    {
+        var go = _guards; int ship = _bombFor; if (go.Length == 0 || _bombs.FirstOrDefault(b => b.Ship == ship) is not { } w || _view.Ship(ship) is not { } it) return; var there = Place(it.Motion); int taken = Own().Count(s => Escorts(s, ship));
+        var from = _view.Fighters.Where(f => w.Coming.Contains(f.Id) && f.Motion != null).Select(f => f.Motion.Value).Concat(w.From.Where(c => _view.Ship(c) != null).Select(c => _view.Ship(c).Motion)).OrderBy(m => Place(m).DistanceTo(there)).Cast<Rules.Motion?>().FirstOrDefault(); int side = from is { } m1 ? SideOf(ship, m1) : 0;
+        Give([.. go.Select((i, k) => Rules.SpaceOrder.Escort(i, ship, Rules.SpaceMath.Wrap(side + (long)(k + taken) * GuardsApart * Rules.SpaceMath.Degree)))]); _guards = [];
+    }
+    /// <summary>For the checks: who would go now.</summary>
+    public IReadOnlyList<int> WouldEscort => _guards; public string WhyBare => _guards.Length == 0 ? "" : GuardWhy();
+
     string _bombStop = "";
     /// <summary>
     /// OFF (BombsStops 0; the Admiral, 27 December, 13:33): nothing that the player can do then helps, neither Writs beside the ship nor his own fighters nor flying away (Rules lead, 13:29, reports/rules.md), and a stop that asks a question without an answer is worse than none. It stays off now that CIWS shoots at torpedoes (order 201; the Admiral, 18:12): a Writ on the right side saves a ship that stands alone, but in 48 whole battles it made no difference where he put them; they are near enough by themselves.

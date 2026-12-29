@@ -74,10 +74,12 @@ public partial class SpaceCommand
     bool GoesAt(int ship, int foe) => OrderOf(ship) is { } o && (o.Kind == Rules.SpaceOrderKind.Attack && o.Target == foe || o.Until == foe);
 
     /// <summary>An escort keeps the side of the friend it is on now, counted as the rules count it: from the friend's nearest seen enemy, or from its bow.</summary>
-    int Bearing(int ship, int friend)
+    int Bearing(int ship, int friend) => SideOf(friend, _view.Ship(ship).Motion);
+    /// <summary>The side of a friend on which this place lies, counted the same way.</summary>
+    int SideOf(int friend, Rules.Motion to)
     {
-        var f = _view.Ship(friend).Motion; var s = _view.Ship(ship).Motion; var foe = _view.Ships.Where(e => e.Side != Side).OrderBy(e => Rules.SpaceMath.Length(e.Motion.Xmm - f.Xmm, e.Motion.Ymm - f.Ymm)).FirstOrDefault();
-        return Rules.SpaceMath.Delta(foe == null ? f.H : Rules.SpaceMath.Direction(foe.Motion.Xmm - f.Xmm, foe.Motion.Ymm - f.Ymm), Rules.SpaceMath.Direction(s.Xmm - f.Xmm, s.Ymm - f.Ymm));
+        var f = _view.Ship(friend).Motion; var foe = _view.Ships.Where(e => e.Side != Side).OrderBy(e => Rules.SpaceMath.Length(e.Motion.Xmm - f.Xmm, e.Motion.Ymm - f.Ymm)).FirstOrDefault();
+        return Rules.SpaceMath.Delta(foe == null ? f.H : Rules.SpaceMath.Direction(foe.Motion.Xmm - f.Xmm, foe.Motion.Ymm - f.Ymm), Rules.SpaceMath.Direction(to.Xmm - f.Xmm, to.Ymm - f.Ymm));
     }
 
     /// <summary>What the left button would order if it let go of a way's end, its chevron or a waypoint there.</summary>
