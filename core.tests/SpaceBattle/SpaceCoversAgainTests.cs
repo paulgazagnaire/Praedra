@@ -64,6 +64,16 @@ public class SpaceCoversAgainTests
         Assert.Equal((SpaceOrderKind.Escort, Mandate, Rake, AttackManner.FromBehind), (g.Order.Kind, g.Order.Target, g.Order.Until, g.Order.Manner));
     }
 
+    // m7-space-battle T852: any big friend counts, not only the one beside which it flies
+    [Fact]
+    public void LaterAlsoWithAnotherFriend()
+    {
+        var g = new Stage();
+        g.B.Submit(SpaceOrder.Stop(Mandate)); g.Go(400); g.Shows(); g.Go(20); Assert.Equal((Mandate, -1), (g.Order.Target, g.Until));
+        g.B.Submit(SpaceOrder.Attack(Second, Rake)); g.Go(2);
+        Assert.Equal((SpaceOrderKind.Escort, Second, Rake, AttackManner.FromBehind), (g.Order.Kind, g.Order.Target, g.Order.Until, g.Order.Manner));
+    }
+
     // m7-space-battle T853: whoever told it something else meanwhile meant it: also the same escort, given by hand
     [Fact]
     public void ANewOrderEndsThat()
