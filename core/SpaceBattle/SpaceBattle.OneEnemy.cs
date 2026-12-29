@@ -13,11 +13,15 @@ public sealed partial class SpaceBattle
 {
     private const int OneClickTicks = 5; // one click: the screen hands the orders of it on one by one, and a tick may fall between two of them. rule: m7-space-battle §Numbers (in the code)
 
-    /// <summary>An order from outside: an attack makes it one of those that were sent at this enemy, any other takes it out. How it behaves, and its field generator, have nothing to do with it.</summary>
-    private static void NoteSent(SpaceShip s, SpaceOrder o)
+    /// <summary>
+    /// An order from outside: an attack makes it one of those that were sent at this enemy, and so does a click at a contact that nobody has made out yet; any other order takes it out. How it behaves, and its
+    /// field generator, have nothing to do with it. What counts is the tick of the click, not the one since which it flies there: a ship that is at this enemy already is sent at it together with the others.
+    /// </summary>
+    private void NoteSent(SpaceShip s, SpaceOrder o)
     {
         if (o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field) return;
-        (s.SentAt, s.SentTo) = o.Kind == SpaceOrderKind.Attack ? (s.ToldAt, o.Target) : (-1, -1);
+        int at = o.Kind == SpaceOrderKind.Attack ? o.Target : IndexOf(s.Side, o.Contact);
+        (s.SentAt, s.SentTo) = at >= 0 ? (Tick, at) : (-1, -1);
     }
 
     /// <summary>The big ships that were sent with it, itself among them, and that choose for themselves by now. Empty when no person leads them.</summary>
@@ -35,18 +39,19 @@ public sealed partial class SpaceBattle
     private SpaceShip? OneForAll(SpaceShip s)
     {
         var with = SentWith(s);
-        return with.Count > 1 && (AtBy(s, with).FirstOrDefault() ?? ChooseTogether(with)) is { } one && (CameFor(s, one) || InReach(s, one, SoonTicks) || Worst(s) == null) ? one : null;
+        return with.Count > 1 && (AtBy(s, with).FirstOrDefault() ?? ChooseTogether(with)) is { } one && CanHurt(s, one) && (CameFor(s, one) || InReach(s, one, SoonTicks) || Worst(s) == null) ? one : null;
     }
 
-    /// <summary>Of the enemies that every one of them can hurt: what they came for; else the one that most of them have in reach or could have there in twenty seconds, of those the one whose guns do the most to
+    /// <summary>Of the enemies that every one of them can hurt, or the most of them, for one may have lost its guns: what they came for; else the one that most of them have in reach or could have there in twenty seconds, of those the one whose guns do the most to
     /// their side; else, and of two that are the same in that, the one that is nearest to all of them together.</summary>
     private SpaceShip? ChooseTogether(List<SpaceShip> with)
     {
         var (first, side) = (with[0], with[0].Side); var own = _ships.Where(x => x.Side == side && !x.Gone).Select(x => x.Fighting).ToList();
-        var foes = _ships.Where(x => x.Side != side && Seen(side, x) && with.TrueForAll(s => CanHurt(s, x))).ToList();
-        if (foes.Exists(x => CameFor(first, x))) return foes.Where(x => CameFor(first, x)).MinBy(Far);
+        var foes = _ships.Where(x => x.Side != side && Seen(side, x)).Select(x => (Foe: x, Hurt: with.Count(s => CanHurt(s, x)))).Where(f => f.Hurt > 0).ToList();
+        int most = foes.Count == 0 ? 0 : foes.Max(f => f.Hurt); foes.RemoveAll(f => f.Hurt < most);
+        if (foes.Exists(f => CameFor(first, f.Foe))) return foes.Select(f => f.Foe).Where(x => CameFor(first, x)).MinBy(Far);
         long Far(SpaceShip x) => with.Sum(s => Gap(s.Class, s.M, x.Class, x.M));
-        return foes.Select(x => (Foe: x, Reach: with.Count(s => InReach(s, x, SoonTicks)))).OrderByDescending(f => f.Reach)
+        return foes.Select(f => (f.Foe, Reach: with.Count(s => InReach(s, f.Foe, SoonTicks)))).OrderByDescending(f => f.Reach)
             .ThenByDescending(f => f.Reach == 0 ? 0 : SpaceDamage.Threat(Data, f.Foe.Fighting, own)).ThenBy(f => Far(f.Foe)).ThenBy(f => f.Foe.Id).Select(f => f.Foe).FirstOrDefault();
     }
 
