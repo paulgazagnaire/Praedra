@@ -127,7 +127,7 @@ public partial class Main : Control
     public override void _ExitTree()
     {
         if (_args.Contains("--close-check")) GD.PrintErr($"closing at {DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()}"); // check-packed.sh counts from here; an error is written at once, a plain line of the packed game goes down with a process that is killed
-        Guard(); Drain(); GC.Collect(); GC.WaitForPendingFinalizers(); if (_args.Contains("stuck")) System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+        Guard(); Battle.Space.SpaceWork.Closes(); Drain(); GC.Collect(); GC.WaitForPendingFinalizers(); if (_args.Contains("stuck")) System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
     }
 
     /// <summary>Why Godot 4.7.1 stays open (caught with a debugger, 4 of 4 times after a battle in the campaign): its workers are told to stop while shaders of the last battle still wait in the queue of its low tasks. A worker that finds something in the queue goes back to sleep
@@ -179,7 +179,7 @@ public partial class Main : Control
     /// <summary>The new space battle (Scripts/Battle/Space): its door, then the battle, then back. Every fight from the door has a start and dice of its own, drawn here and written down in its record: from one fixed start one and the same plan wins nearly always or nearly never. "Again" has the same start and other dice, "Another start" puts the ships elsewhere. rule: m7-space-battle §2.3 (68-camera-and-last-points A5)</summary>
     void ShowSpaceDoor()
     {
-        var door = new Battle.Space.SpaceBefore(); door.Back += () => ShowMenu(); door.Old += ShowBattleSetup; door.Fight += choice => ShowSpaceBattle(choice.Name, Drawn(), choice.Start ?? Drawn(), choice); Swap(door);
+        var door = new Battle.Space.SpaceBefore(); door.Back += () => { Battle.Space.SpaceCommand.CallOff(); ShowMenu(); }; door.Old += () => { Battle.Space.SpaceCommand.CallOff(); ShowBattleSetup(); }; door.Fight += choice => ShowSpaceBattle(choice.Name, Drawn(), choice.Start ?? Drawn(), choice); Swap(door);
         static ulong Drawn() => GD.Randi() % 999_999 + 1; // start 0 is the one in the data, for checks and films
     }
 
