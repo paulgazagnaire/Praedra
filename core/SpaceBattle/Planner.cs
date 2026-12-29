@@ -987,7 +987,7 @@ internal sealed partial class Planner
         var hulls = new List<(long X, long Y, Hulls Room, long Far)>();
         foreach (var o in movers)
         {
-            if (!o.Settled) continue;
+            if (!o.Settled || o.Leaves) continue;
             var m = o.Rest;
             if (_p.HullGapM < 0 || o.Class.Side != c.Side) rooms.Add(new Circle(m.Xmm, m.Ymm, _p.ClearMm(c, o.Class) + spare));
             else hulls.Add((m.Xmm, m.Ymm, new Hulls(o.Class, m.H, c, nose), (o.Class.LengthMm + o.Class.WidthMm + c.LengthMm + c.WidthMm) / 2 + 2 * air));

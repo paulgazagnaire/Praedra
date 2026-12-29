@@ -149,8 +149,8 @@ public class SpaceStoryTests(ITestOutputHelper output)
     [InlineData(20)]
     public void OneAtATime(int pause)
     {
-        // with the guns it was written for (before order 192): one Mandate alone still finishes a Rake within the window
-        var b = Fight(With(p => p with { Fog = false, DamagePercent = 60, ShellDamagePercent = 52 }), 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
+        // with the guns it was written for (before order 192) and the hulls (before order 217): one Mandate alone still finishes a Rake within the window. The one below has today's
+        var b = Fight(OldHulls(With(p => p with { Fog = false, DamagePercent = 60, ShellDamagePercent = 52 })), 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
         b.Submit(SpaceOrder.Attack(3, 0));
         while (b.Ships[3].Hull * 10 > b.Ships[3].Class.HullMilli * 8) b.Step();
         int last = Down(0) ?? 2, next = 3 - last; // the one it goes for by itself comes last
@@ -375,6 +375,23 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         var s = b.MistakesOf(0).SingleOrDefault(s => s.Kind == StoryKind.Ignored && s.Enemy == 2);
         Assert.Equal(told, s != null);
         if (told) Assert.Equal(together ? 3 : -1, s!.Friend);
+    }
+
+    // m7-space-battle T748 (order 179): the same two Decrees, and the Rake they are at does not die, it leaves the field. Gone is gone: then they go at the next one, and nobody is told that the other one was forgotten meanwhile.
+    // When it lives and stays, and they go on to the next one all the same, it is told
+    [Theory, InlineData(true), InlineData(false)]
+    public void WhomTheyDroveOffWasNoMistake(bool leaves)
+    {
+        var far = Clear["Rake"].LongReachMm / M - 100;
+        var b = Fight(With(p => p with { Fog = false, QuietEnds = false }), 1, Open, At("Decree", 0, 0, 90), At("Decree", 3500, 0, 90), At("Rake", 0, far, 90), At("Rake", 0, -2500, 90), At("Rake", 3500, -2500, 90));
+        void Whole() { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); }
+        b.Submit(SpaceOrder.Behave(3, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(4, SpaceBehaviour.Passive));
+        b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
+        Nailed(b, 450, Whole);
+        if (leaves) (b.Ships[3].Gone, b.Ships[3].Left) = (true, true);
+        b.Submit(SpaceOrder.Attack(0, 4)); b.Submit(SpaceOrder.Attack(1, 4));
+        Nailed(b, 200, Whole);
+        Assert.Equal(!leaves, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored && s.Enemy == 2));
     }
 
     // m7-space-battle T634 (order 179): a Rake behind a Mandate without a shield. "Let nobody get behind it" is said when the Mandate went at another one or had no order; not when it was told to fly away from
