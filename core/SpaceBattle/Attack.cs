@@ -203,6 +203,52 @@ internal sealed class AttackFlights
             s.Attack.Post = s.Q.Stern;
             return Beside(s);
         }
+        return s.RoundGas && Clouded(s.Q.From, t) ? OutOfTheCloud(s) : InTheClear(s);
+    }
+
+    /// <summary>The ship is in a cloud that its target is not in: from there it goes on to a place outside before it fights. rule: m7-space-battle §10.9 (order 234)</summary>
+    public bool Clouded(in Motion m, in Motion t)
+    {
+        if (!_p.Fog || _p.RoundGasPercent == 0) return false;
+        foreach (var g in _scene.Gas) if (Holds(g, m.Xmm, m.Ymm) && !Holds(g, t.Xmm, t.Ymm)) return true;
+        return false;
+    }
+
+    private static bool Holds(SpaceShape gas, long x, long y)
+    {
+        foreach (var c in gas.Circles) if (SpaceMath.Length(x - c.X, y - c.Y) < c.R) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// It does not stop, creep or turn round its target in the cloud: it flies to the place outside that it reaches soonest of those from which it can fire. For that it may turn its bow away from the
+    /// target, which it does not do else (§10.3). With no way to any of them it fights where it is. rule: m7-space-battle §10.9 (order 234)
+    /// </summary>
+    private IEnumerable<bool> OutOfTheCloud(Search s)
+    {
+        s.Attack.Approaching = s.Attack.Leaves = true; s.Attack.BackingOff = false;
+        bool attacks = s.Q.Attacks; s.TurnsAway = true; s.Q = s.Q with { Attacks = false };
+        var ways = new List<(long Ticks, int K, long X, long Y)>();
+        foreach (var (_, k, x, y) in Spots(s, HoldMm(s.Q.Class), s.Q.Class.LongReachMm * ComesToPercent / 100L).Take(PlacesOutside))
+        {
+            if (_planner.FliesFor(s, (x, y), out _) is { } ticks) ways.Add((ticks, k, x, y));
+            yield return false;
+        }
+        ways.Sort();
+        if (ways.Count > 0) foreach (var w in _planner.To(s, ways.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray())) yield return w;
+        if (s.Best == null && !s.Kept && !s.OnlyClear && _planner.OutOfGas(s.Q.Class, s.Q.From.Xmm, s.Q.From.Ymm) is var edge) foreach (var w in _planner.To(s, new[] { new[] { edge } })) yield return w; // or by the nearest edge
+        s.TurnsAway = false; s.Q = s.Q with { Attacks = attacks }; // only this: it may have looked for many ticks, and the request is another one by now
+        if (s.Best != null || s.Kept || s.OnlyClear) yield break;
+        s.Attack.Approaching = s.Attack.Leaves = false;
+        foreach (var w in InTheClear(s)) yield return w;
+    }
+
+    private const int PlacesOutside = 16; // so many of the nearest places outside the cloud are asked how soon it is there; each takes a trial. rule: m7-space-battle §10.9
+
+    private IEnumerable<bool> InTheClear(Search s)
+    {
+        var c = s.Q.Class;
+        var t = s.Target!.At(0);
         long d = SpaceMath.Length(t.Xmm - s.Q.From.Xmm, t.Ymm - s.Q.From.Ymm);
         if (!c.SideOn)
         {
@@ -362,7 +408,7 @@ internal sealed class AttackFlights
                 long x = tx + SpaceMath.Scale(range, SpaceMath.Sin(a)), y = ty + SpaceMath.Scale(range, SpaceMath.Cos(a));
                 if (SpaceMath.Length(x, y) >= _scene.RadiusMm - 2000 || !_scene.Open(x, y, q.Class.OverStoneMm, tx, ty, s.Target!.Class.OverStoneMm)) continue;
                 if (_scene.RockCircles.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R + q.Class.RockRoomMm + 2 * Planner.RockSpareMm)) continue;
-                if (s.RoundGas && s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R)) continue;
+                if (s.RoundGas && (s.Rooms.Any(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R) || s.Clouds is { } clouds && clouds.Exists(r => SpaceMath.Length(x - r.X, y - r.Y) < r.R))) continue;
                 spots.Add((SpaceMath.Length(x - q.From.Xmm, y - q.From.Ymm), n * PointsRound + k, x, y));
             }
         }

@@ -111,7 +111,7 @@ public sealed class SpaceRecord
         if (Runs >= 0) lines.Add($"runs {Runs}");
         if (Charges) lines.Add("charges");
         if (Person >= 0) lines.Add($"person {Person}");
-        if (Task is { } task) lines.Add($"task {task.Kind} {task.Side} {task.Ready} {task.Ships.Length}{string.Concat(task.Ships.Select(i => $" {i}"))}{(task.Home > 0 || task.Place != null ? $" {task.Home}" : "")}{(task.Place is { } p ? $" {p.X} {p.Y} {p.ReachMm} {Joined(p.Name)}" : "")}");
+        if (Task is { } task) lines.Add($"task {task.Kind} {task.Side} {task.Ready} {task.Ships.Length}{string.Concat(task.Ships.Select(i => $" {i}"))}{(task.Home > 0 || task.Place != null ? $" {task.Home}" : "")}{(task.Place is { } p ? $" {p.X} {p.Y} {p.ReachMm} {Joined(p.Name)}{(task.OneCount ? " 1" : "")}" : "")}"); // one count: only where it is so, older records have none
         if (!Undrawn.IsEmpty) lines.Add($"undrawn {string.Join(' ', Undrawn)}");
         if (ChargeOneIn > 0) lines.Add($"rarecharge {ChargeOneIn}");
         if (EasyGapS > 0) lines.Add($"gap {EasyGapS}");
@@ -191,7 +191,7 @@ public sealed class SpaceRecord
                 case "rarecharge": oneIn = w.Int(); break;
                 case "gap": gap = w.Int(); break;
                 case "undrawn": while (w.More) undrawn.Add(Enum.Parse<AdmiralPlan>(w.Next())); break;
-                case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); if (w.More) task = task with { Place = new GroundMark(X: w.Long(), Y: w.Long(), ReachMm: w.Long(), Name: w.Next().Replace('_', ' ')) }; break;
+                case "task": var kind = Enum.Parse<SpaceTaskKind>(w.Next()); int guard = w.Int(), ready = w.Int(); task = new SpaceTask(kind, guard, w.Many(w.Int(), (ref Words x) => x.Int()), ready, w.More ? w.Int() : 0); if (w.More) task = task with { Place = new GroundMark(X: w.Long(), Y: w.Long(), ReachMm: w.Long(), Name: w.Next().Replace('_', ' ')) }; if (w.More) task = task with { OneCount = w.Int() == 1 }; break;
                 case "ground": set = (w.Int() == 1, w.Int(), w.Int()); if (w.More) (turn, mirrored) = (w.Int(), w.Int() == 1); break;
                 case "wrecks": while (w.More) wrecks.Add(OldWreck.Parse(w.Next())); break;
                 case "admirals": admirals = new Admirals(w.Int(), w.Int()); break;

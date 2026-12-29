@@ -42,6 +42,10 @@ public partial class SpaceCommand
     }
     /// <summary>Where the ship is drawn: over the point the rules mean when it passes over a friend (order 124). Its ring, its marks and its lines are there too; goals stay on the plane.</summary>
     Vector3 Lifted(int ship) => _s.Ships[ship].Flight.Place(_clock) with { Y = _s.Ships[ship].Node.Position.Y };
+    /// <summary>For the check: a panel lies over this place of the picture.</summary>
+    public bool UnderPanel(Vector2 p) => Hides(p);
+    /// <summary>For the check: whose mark the engines at this "?" may be, or -1.</summary>
+    public int Thought(Rules.Contact c) => Perhaps(c) is { } who ? MarkOf(who.Id) : -1;
     public const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
     /// <summary>The list or the panel lies over this place.</summary>
@@ -59,10 +63,10 @@ public partial class SpaceCommand
         }
         var gone = _view.Marks.Where(Slips).OrderBy(m => m.Id).ToArray(); for (int i = 1; i < gone.Length; i++) for (int j = 0; j < i; j++) if (!_goWith.ContainsKey(gone[j].Id) && gone[j].Class.Name == gone[i].Class.Name && Place(gone[j].Motion).DistanceTo(Place(gone[i].Motion)) < OnePlace) { _goWith[gone[i].Id] = gone[j].Id; break; }
     }
-    /// <summary>Where the arrow of this one leads: for those who have slipped out of the picture to the "?" of their engines, as long as there are any. It led to where the Wasps had come out twenty seconds ago, and nobody was there (the critic of 28 December).</summary>
+    /// <summary>Where the arrow of this one leads: for those who have slipped out of the picture to the "?" of their engines, as long as there are any. It led to where the Wasps had come out twenty seconds ago, and nobody was there (the critic of 28 December). When that "?" stands in the picture there is no arrow: it is the answer itself.</summary>
     Vector3 Leads(int ship)
     {
-        if (LostAt(ship) is not { } m || !Slips(m)) return Known(ship); var there = _view.Contacts.Where(c => Perhaps(c) is { } who && MarkOf(who.Id) == ship).Select(At).ToArray(); return there.Length == 0 ? Known(ship) : there.Aggregate(Vector3.Zero, (a, b) => a + b) / there.Length;
+        if (LostAt(ship) is not { } m || !Slips(m)) return Known(ship); var there = _view.Contacts.Where(c => Perhaps(c) is { } who && MarkOf(who.Id) == ship).Select(At).ToArray(); if (there.Length == 0) return Known(ship); var mid = there.Aggregate(Vector3.Zero, (a, b) => a + b) / there.Length; return there.MinBy(p => p.DistanceTo(mid)); // of several to the one in the middle, and never to the empty place between two of them
     }
     public Vector3 LeadsTo(int ship) => Leads(ship);
     /// <summary>He has seen it come out of the Deep, nobody sees it now, and the picture in which the battle stands does not show the place: an arrow at the edge says that it is still out there. The first fight stopped for the Rake and its five Wasps dropped out of the picture behind the Mandate without a trace (the critic of 28 December).</summary>
@@ -82,7 +86,7 @@ public partial class SpaceCommand
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }
         // the place the fight is about, while its name lies outside the picture or under a list
-        if (Duty?.Place is { } goal && OnScreen(PlaceName(goal)) is var there && (!Shown(there) || Taken().Any(r => r.HasPoint(there))))
+        if (Duty?.Place is { } goal && OnScreen(PlaceName(goal)) + new Vector2(0, _below) /* where its name stands now: it had slipped into the picture and stood there twice */ is var there && (!Shown(there) || Taken().Any(r => r.HasPoint(there))))
         {
             var (ideal, way) = IdealOf(there); float text = SpacePane.Wide(_aboutPlace, letters) + AboutWide, least = 1e9f; foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (_nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= least || taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; least = off; _placeMark = (p, (there - p).LengthSquared() > 4 ? (there - p).Normalized() : way, b); }
         }
