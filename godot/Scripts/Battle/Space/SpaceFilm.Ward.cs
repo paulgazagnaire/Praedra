@@ -5,7 +5,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The ship he has to bring home (order 223, the Admiral's additions of 28 December, 23:37): --space-trial ward [part=fire|clock] [setup=white-lie, clock: the-convoy] [seed=1].
+// The ship he has to bring home (order 223, the Admiral's additions of 28 December, 23:37): --space-trial ward [part=fire|clock] [setup=white-lie, clock: the-convoy] [seed=1] [real=1].
 // fire: first one with nothing but CIWS shoots at it, and a line of news says that its shield holds; then all of them, and the battle stops, once, and says who. clock: "can jump in" counts to the moment in which the ship is gone, and he is told when waiting begins to cost time; a whole battle against the usual enemy, his ships led by the plain leader, because enemies who do nothing are swept off the field before anybody has jumped.
 public partial class SpaceFilm
 {
@@ -19,7 +19,7 @@ public partial class SpaceFilm
     IEnumerable<int> Wards()
     {
         string part = Opt("part", "fire"), setup = Opt("setup", part == "fire" ? "white-lie" : "the-convoy"); bool all = false, fire = part == "fire"; int ship = -1; Rules.ISpaceCommander foe = fire ? new After(1, 0, () => (0, 0), () => false) : null; int[] wards = [];
-        IEnumerable<int> Opens(Rules.ISpaceCommander against) { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = fire, ByHand = Dt, Led = !fire, Against = against, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; }
+        IEnumerable<int> Opens(Rules.ISpaceCommander against) { RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = fire, ByHand = Real ? 0 : Dt, Led = !fire, Against = against, Seed = (ulong)F("seed", 1) }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; }
         foreach (int i in Opens(foe)) yield return i; wards = [.. View.Scene.Task.Ships]; ship = wards[0]; string name = _c.Log.Ships[ship].Class; if (fire) foreach (int i in Opens(new After(1, ship, () => View.Ship(ship) is { } s ? (s.Motion.Xmm, s.Motion.Ymm) : (0, 0), () => all))) yield return i;
         if (fire) foreach (int i in Shot(ship, name, () => all = true)) yield return i; else foreach (int i in Clock(wards, name)) yield return i;
     }
