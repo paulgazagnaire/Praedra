@@ -26,10 +26,10 @@ internal sealed partial class SandTable
         int[] idle = new int[2], ready = new int[2]; var able = new bool[2]; int[] hulls = new int[_n], shields = new int[_n];
         for (int i = 0; i < _n; i++)
         {
-            var s = scene.Ships[i]; var c = _data[s.Class];
+            var s = scene.Ships[i]; var c = _data[s.Class]; bool cold = scene.ComesCold(c.Side, rules); // rule: m7-space-battle §12.12
             int Hit(SpaceSystem q) => s.Hits.IsDefaultOrEmpty ? 0 : s.Hits[(int)q];
             var m = new Motion { X = s.X * 1000, Y = s.Y * 1000, H = s.Heading };
-            _now[i] = Of(i, c.Side, c, m, s.HullMilli < 0 ? c.HullMilli : s.HullMilli, c.ShieldMilli, Hit(SpaceSystem.Engines), Hit(SpaceSystem.Weapons), Hit(SpaceSystem.ShieldGen));
+            _now[i] = Of(i, c.Side, c, m, s.HullMilli < 0 ? c.HullMilli : s.HullMilli, cold ? c.ShieldMilli * rules.ColdShieldPercent / 100 : c.ShieldMilli, Hit(SpaceSystem.Engines), Hit(SpaceSystem.Weapons), Hit(SpaceSystem.ShieldGen), cold ? -1 : 0);
             _now[i].Luck = Math.Max(10, 100 + (rng.NextInt(-dials.Luck, dials.Luck) + rng.NextInt(-dials.Luck, dials.Luck)) / 2 + (c.Side == 0 ? day : -day) / 2) * dials.FireOf(c) / 100;
             _now[i].Waits = scene.Attacker >= 0 && scene.Runs < 0 && c.Side != scene.Attacker; /* nobody waits for one that only runs */ _now[i].Deep = _now[i].Gone = s.Waits;
             (_now[i].BeamHits, _now[i].JumpHits) = (Hit(SpaceSystem.HoldBeam), Hit(SpaceSystem.Jump));
