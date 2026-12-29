@@ -37,6 +37,8 @@ public sealed partial class SpaceLoading : Control
     public string[] Without = ["", ""];
     /// <summary>What the fight is about, as space-fights.csv says it; "" = who holds the field.</summary>
     public string About = "";
+    /// <summary>The player's own ships that wait in the Deep in this fight, the next one first: below the eight that start, in the quieter ink. rule: m7-space-battle §31.1, §32.1</summary>
+    public ImmutableArray<Rules.FleetShip> ToCome = [];
     /// <summary>What helps in this fight, before the tips for all of them (the Admiral, 27 December, 14:26): data/design/space-fight-tips.csv; What null: nothing.</summary>
     public (string What, string How) Own;
 
@@ -82,7 +84,7 @@ public sealed partial class SpaceLoading : Control
     {
         if (_fleets.IsDefaultOrEmpty) return; var ink = you ? Ui.You : Ui.Enemy; string who = side == 0 ? "The Hand" : "The Collective"; float y = Top; if (_heads[side].Name is { Length: > 0 }) y = Leads(_heads[side], who, you, ink); else { Put(who, you ? Edge : Size.X - Edge - Wide(who, 32), y, ink, 32); y += 48; }
         int nth = 0; var fleet = you || Known == null ? _fleets[side] : Known; if (fleet.Ships.IsEmpty) { Put("Not seen yet.", Size.X - Edge - Wide("Not seen yet."), y, Look.Muted); return; }
-        foreach (var ship in fleet.Ships)
+        foreach (var ship in you ? fleet.Ships.AddRange(ToCome) : fleet.Ships)
         {
             bool waits = nth++ >= Rules.SpaceFleet.MostShips; if (waits && !you) break; // that more of them wait in the Deep nobody tells him; his own are there, in a quieter ink. rule: m7-space-battle §32.2
             var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, waits ? Look.Muted : Look.Text);
