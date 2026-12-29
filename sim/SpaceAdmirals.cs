@@ -83,6 +83,7 @@ internal static partial class SpaceCmd
             "bigclick" => new AllThere(side, small: false), // the same as "there" for the big ships only: a box round them and one click
             "bigthere" => new AllThere(side, big: true), // each big ship by a click of its own on the middle, the small ones left alone
             _ when head.StartsWith("click", StringComparison.Ordinal) => new ClickHead(side, head[5..]),
+            _ when head.StartsWith("onebyone", StringComparison.Ordinal) => new OneByOne(side, head[8..]),
             _ => throw new ArgumentException($"Unknown leader '{who}'."),
         };
     }
@@ -419,12 +420,14 @@ internal static partial class SpaceCmd
     /// The careless player of a big fight: everything it has, squadrons too, at the dearest enemy in sight with one click, and then it looks away until that one is gone. With nobody in sight it
     /// goes where they came out of the Deep, or over the middle to the other side. rule: board of the big night, 05:32 (ONE CLICK IS ONE ATTACK)
     /// To find out what of it does the harm, letters behind the name take one mistake away each: w = the squadrons are led as the computer leads them, s = the small ships stay with the big ones,
-    /// n = the nearest big enemy, not the dearest one.
+    /// n = the nearest big enemy, not the dearest one, r = he clicks anew when a dearer one than his target comes into sight,
+    /// b = he clicks at no small one before he has seen a big one.
     /// </summary>
     private sealed class ClickHead(int side, string without) : ISpaceCommander
     {
         private readonly WingHead? _wings = without.Contains('w') ? new(side) : null;
         private int _at = -1;
+        private bool _bigSeen;
 
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
@@ -433,8 +436,10 @@ internal static partial class SpaceCmd
             if (v.Tick % 10 != 0) return orders;
             var own = v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).ToList();
             if (v.Helpless == side) { foreach (var s in own) orders.Add(SpaceOrder.Retreat(s.Id)); return orders; }
-            if (v.Ships.Any(s => s.Id == _at) || v.Marks.Any(m => m.Id == _at)) return orders;
-            var foes = v.Ships.Where(s => s.Side != side).ToList(); var big = own.Where(s => !s.Class.Small).ToList();
+            bool dearer = without.Contains('r') && v.Ship(_at) is { } old && v.Ships.Any(s => s.Side != side && s.Class.Cost > old.Class.Cost);
+            if (!dearer && (v.Ships.Any(s => s.Id == _at) || v.Marks.Any(m => m.Id == _at))) return orders;
+            _bigSeen |= v.Ships.Any(s => s.Side != side && !s.Class.Small);
+            var foes = v.Ships.Where(s => s.Side != side && (_bigSeen || !s.Class.Small || !without.Contains('b'))).ToList(); var big = own.Where(s => !s.Class.Small).ToList();
             var prey = without.Contains('n') && big.Count > 0 && foes.Exists(s => !s.Class.Small) ? foes.Where(s => !s.Class.Small).OrderBy(e => big.Min(s => SpaceMath.Length(e.Motion.Xmm - s.Motion.Xmm, e.Motion.Ymm - s.Motion.Ymm))).ThenBy(e => e.Id).First()
                 : foes.OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id).FirstOrDefault();
             if (prey != null)
@@ -734,7 +739,8 @@ internal static partial class SpaceCmd
         Scouts s => Clicks(s.Then),
         Relieves r => Clicks(r.Then),
         Hides h => Clicks(h.Then),
-        _ => player is OnceHead or ClickHead or Again or Escorting or Slips or Lies or Herds or AllThere,
+        Mannered { Then: OneByOne } => true,
+        _ => player is OneByOne or OnceHead or ClickHead or Again or Escorting or Slips or Lies or Herds or AllThere,
     };
 
     /// <summary>
@@ -1024,6 +1030,9 @@ internal static partial class SpaceCmd
     /// <summary>Leads as the other one does, but his big ships fight in this manner: at the end of their own reach, or from behind. rule: m7-space-battle §23</summary>
     private sealed class Mannered(int side, ISpaceCommander then, AttackManner how) : ISpaceCommander
     {
+        /// <summary>Who leads.</summary>
+        public ISpaceCommander Then => then;
+
         public IReadOnlyList<SpaceOrder> Think(SpaceView v) => then.Think(v).Select(o => o.Kind == SpaceOrderKind.Attack && v.Ship(o.Ship) is { } s && s.Side == side && !s.Class.Small ? o with { Manner = how } : o).ToList();
     }
 
@@ -1054,6 +1063,31 @@ internal static partial class SpaceCmd
                 return SpaceBattle.AttackTogether(v, own.Select(s => s.Id), At(first.Id, first.Motion).Target, _ => how);
             }
             return v.Ships.Where(s => s.Side == side).Select(s => At(s.Id, s.Motion)).Concat(v.Fighters.Where(f => f.Side == side).Select(f => At(f.Id, f.Motion ?? v.Ship(f.Carrier)?.Motion ?? default))).ToList();
+        }
+    }
+
+    /// <summary>
+    /// The words "all at one" as somebody plays them who only reads them and knows no mark: one click for everybody at the nearest big enemy in sight until it is gone, then at the next one. The click sends what it sends in the game: the
+    /// squadrons are left alone, and who cannot hurt an armoured hull covers. Before a big one is in sight he plays as with two clicks. Letters behind the name: d = the dearest, not the nearest one, r = he clicks anew when a dearer one
+    /// comes into sight, b = he clicks at no small one before that. rule: m7-space-battle §31.8, §19.6
+    /// </summary>
+    private sealed class OneByOne(int side, string how) : ISpaceCommander
+    {
+        private readonly OnceHead _first = new(side, AttackManner.Close);
+        private int _at = -1;
+
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            if (v.Helpless == side) return _first.Think(v);
+            var foes = v.Ships.Where(s => s.Side != side && !s.Class.Small).ToList();
+            if (_at < 0 && foes.Count == 0) return _first.Think(how.Contains('b') ? v with { Ships = v.Ships.RemoveAll(s => s.Side != side), Marks = v.Marks.RemoveAll(m => m.Class.Small) } : v);
+            if (v.Tick % 10 != 0 || foes.Count == 0) return [];
+            bool dearer = how.Contains('r') && v.Ship(_at) is { } old && foes.Exists(s => s.Class.Cost > old.Class.Cost);
+            if (!dearer && (v.Ships.Any(s => s.Id == _at) || v.Marks.Any(m => m.Id == _at))) return [];
+            var own = v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).ToList(); if (own.Count == 0) return [];
+            var first = own.OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).First().Motion;
+            _at = (how.Contains('d') || dearer ? foes.OrderByDescending(s => s.Class.Cost).ThenBy(s => s.Id) : foes.OrderBy(s => SpaceMath.Length(s.Motion.Xmm - first.Xmm, s.Motion.Ymm - first.Ymm)).ThenBy(s => s.Id)).First().Id;
+            return SpaceBattle.AttackTogether(v, own.Select(s => s.Id), _at, _ => AttackManner.Close);
         }
     }
 
