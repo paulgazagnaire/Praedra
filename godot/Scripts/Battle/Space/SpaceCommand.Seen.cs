@@ -132,7 +132,7 @@ public partial class SpaceCommand
         float k = Tall, h = Head * k; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
         {
             bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; Arrow(at, way, box, ink, over);
-            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : HardlyHome(ship) ? Red : you ? Blue : ink);
         }
         if (_placeMark.Box.HasArea())
         {

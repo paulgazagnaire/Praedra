@@ -61,13 +61,13 @@ public partial class SpaceCommand
     /// <summary>The same for one that has been sent off: whoever pressed R read "Leaving, 81 s" over a ship that was dead 15 s later (River of Stone as a stranger). Asked every two seconds while it is on its way and hurt; said after the second yes, taken back after the second no.</summary>
     void AskLateHome()
     {
-        if (_lateHomeAsk is { IsCompleted: true } told) { _lateHomeAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); }
-        if (Over || Watching || _lateHomeAsk != null || Math.Abs(_clock - _lateHomeAt) < LateAgain) return; _lateHomeAt = _clock; var view = _view; int[] ships = Own().Where(s => s.CannotLeave == null && s.HeldBy == null && Hurt(s) && Retreats(s.Id) && Goes(s.Id) is not { Counts: true }).Select(s => s.Id).ToArray();
-        foreach (int gone in _lateHome.Keys.Except(ships).ToArray()) _lateHome.Remove(gone); if (ships.Length == 0) return; (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateHomeAsk = System.Threading.Tasks.Task.Run(Asks);
-        void Take((int Ship, bool Late)[] all) { foreach (var (ship, late) in all) _lateHome[ship] = Math.Clamp(_lateHome.GetValueOrDefault(ship) + (late ? 1 : -1), 0, LateSure); if (all.Length > 0) foreach (var (ship, _) in all) if (_lateHome[ship] == LateSure) _hardly.Add(ship); else if (_lateHome[ship] == 0) _hardly.Remove(ship); }
+        bool stands = _host.Paused; if (_lateHomeAsk is { IsCompleted: true } told) { _lateHomeAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); }
+        if (Over || Watching || _lateHomeAsk != null) return; var view = _view; int[] ships = Own().Where(s => s.CannotLeave == null && s.HeldBy == null && Hurt(s) && Retreats(s.Id)).Select(s => s.Id).ToArray(); foreach (int gone in _lateHome.Keys.Except(ships).ToArray()) { _lateHome.Remove(gone); _hardly.Remove(gone); }
+        bool fresh = ships.Any(i => !_lateHome.ContainsKey(i)); if (ships.Length == 0 || !fresh && (stands || Math.Abs(_clock - _lateHomeAt) < LateAgain)) return; _lateHomeAt = _clock; if (stands) ships = [.. ships.Where(i => !_lateHome.ContainsKey(i))]; /* while the battle stands the answer stays the same: once for each, and one yes is enough, as it is on the button. "It will hardly live that long" stood there before R, and "Leaving, 46 s" as long as he looked at it afterwards (its critic) */ (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateHomeAsk = System.Threading.Tasks.Task.Run(Asks);
+        void Take((int Ship, bool Late)[] all) { foreach (var (ship, late) in all) _lateHome[ship] = late && stands ? LateSure : Math.Clamp(_lateHome.GetValueOrDefault(ship) + (late ? 1 : -1), 0, LateSure); if (all.Length > 0) foreach (var (ship, _) in all) if (_lateHome[ship] == LateSure) _hardly.Add(ship); else if (_lateHome[ship] == 0) _hardly.Remove(ship); }
     }
     readonly HashSet<int> _hardly = new(); /// <summary>This one is on its way out and will hardly live so long.</summary>
-    public bool HardlyHome(int ship) => _lateHome.ContainsKey(ship) && _hardly.Contains(ship);
+    public bool HardlyHome(int ship) => _lateHome.ContainsKey(ship) && _hardly.Contains(ship) && Retreats(ship);
 
     // ---------------------------------------------------------------- who is leaving
 
@@ -135,7 +135,7 @@ public partial class SpaceCommand
             // it looks out from behind a panel, or others crowd it: the nearest room there is, on a name before nowhere
             Vector2? Near(Func<Vector2, bool> good) => Enumerable.Range(16, 20 * 16).Select(i => mid + Vector2.FromAngle(i % 16 * Mathf.Pi / 8) * (i / 16 * 20 * k)).Where(good).Select(p => (Vector2?)p).FirstOrDefault();
             if ((n >= 0 ? places[n] : Near(Free) ?? Near(Fits)) is not { } there) continue;
-            Say(there, text, call != null ? Red : held != null || going.Kept ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
+            Say(there, text, call != null || s.You && held == null && HardlyHome(v.Id) ? Red : held != null || going.Kept ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
         }
     }
     /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>

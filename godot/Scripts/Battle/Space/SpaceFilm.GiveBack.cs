@@ -30,6 +30,18 @@ public partial class SpaceFilm
             seen++; Check("\"To the fight\" stands under the clock when somebody who shoots is outside", Button() is { X: > 0, Y: < 160 }, $"after {_c.Clock - since:0.0} s, {Button()}, {Who()}"); foreach (int i in Keep($"follow-{seen}")) yield return i;
             if (way == "a click") { foreach (int i in Press("follow")) yield return i; } else if (way == "F") Hit(Key.F); else { Hit(Key.Key0); foreach (int i in Wait(1)) yield return i; Hit(Key.Key0); } yield return 0; yield return 0; Check($"{way} gives it back", _c.Keeps && Button().X < 0, $"{_c.Keeps}, {Button()}"); foreach (int i in Wait(3)) yield return i;
         }
+        // he goes to a ship of his in the rear, its number twice as the "?" page says: the button stands there too, but only when nobody at all who shoots is beside it (its critic, River of Stone)
+        if (View.Result == null)
+        {
+            if (_c.Paused) Hit(Key.Space); yield return 0; Vector3 Where(int i) => _c.Scene.Ships[i].Flight.Place(_c.Clock); float Far(int i) => View.Ships.Where(s => s.Id != i && _c.Fires(s.Id)).Select(s => Where(i).DistanceTo(Where(s.Id))).DefaultIfEmpty(0).Min(); int rear = Mine().Where(i => !_c.Fires(i)).OrderByDescending(Far).DefaultIfEmpty(-1).First();
+            if (rear < 0) GD.Print("     all of his shoot: nobody is in the rear");
+            else
+            {
+                foreach (int i in Choose(rear)) yield return i; Over(Where(rear), Math.Clamp(Far(rear), 1200, 5000), 0); yield return 0; Hit(_c.KeyOf(rear)); yield return 0; if (!_c.Eye.Follows) { Hit(_c.KeyOf(rear)); yield return 0; } Check("its number twice goes to it and stays with it", _c.Eye.Follows && !_c.Keeps, $"{_c.Eye.Follows}, {_c.Keeps}"); float alone = 0; bool wrong = false, stood = false;
+                for (float t = 0; t < 12 && View.Result == null && View.Ship(rear) != null && _c.Eye.Follows; t += Dt) { if (_c.Paused) Hit(Key.Space); yield return 0; bool none = View.Ships.Any(s => _c.Fires(s.Id)) && !View.Ships.Any(s => _c.Fires(s.Id) && _c.InPicture(s.Id)); alone = none ? alone + Dt : 0; stood |= Button().X > 0; wrong |= alone > 3.5f && Button().X < 0; }
+                Check("beside a ship in the rear the button stands when nobody who shoots is in the picture", !wrong, $"alone for {alone:0.0} s"); GD.Print($"     the {View.Ship(rear)?.Class.Name}, {Far(rear):0} m from the next who shoots: the button {(stood ? "stood" : "did not stand")}"); if (stood) foreach (int i in Keep("rear")) yield return i;
+            }
+        }
         Check("there was such a moment", seen > 0, $"{seen}");
     }
 }

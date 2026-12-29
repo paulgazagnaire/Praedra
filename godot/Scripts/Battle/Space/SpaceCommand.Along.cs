@@ -29,14 +29,16 @@ public partial class SpaceCommand
     void FollowAgain()
     {
         if (!GivesBack) return; Sends(); _ours = true; _fightsOutside = false; _outside = 0; if (Chased) { Pairs(false); if (AlongView() is { } to) _eye.Go(look: to.Look, across: to.Across); return; }
-        _goal = null; _width = 0; _soughtAt = -99; if (Fighters() is not { Length: > 0 } those) { _eye.Free(); return; }
+        _goal = null; _width = 0; _soughtAt = -99; var those = Fighters(); if (those.Length == 0) { those = [.. Own().Select(s => s.Id)]; _coming = -1; _reaches = _screen.CameraWidest; if (those.Length > 0) _first = those[0]; } if (those.Length == 0) { _eye.Free(); return; } // nobody is near yet: back to his own ships. The whole field stayed, and the second 0 was a key that does nothing (its critic, before the start and until the first contact)
         var all = Held(those); var blocks = Blocks(); var from = (_eye.Look, _screen.CameraNearest); /* as near as all of it allows, and not the picture there is because they are all in it somewhere */ if ((Frame(all, from, _reaches, blocks) ?? Frame(all, from, _screen.CameraWidestBig, blocks)) is { } fight) _eye.Go(look: fight.Look, across: fight.Across); else _eye.Go(look: Known(_first), across: _reaches); // at once, also while the battle stands: a key that does nothing is pressed again
     }
     bool _fightsOutside; float _outside; const float OutFor = 3; // seconds, on the clock on the wall
     /// <summary>In every picture: he has the view, and somebody who shoots is not in it. River of Stone as a stranger: one press of 0, and for almost four minutes the view followed nobody, the enemy he was shooting at lay under the ship's card and then outside, and nothing said how to hand it back.</summary>
     void LooksOutside(float dt)
     {
-        if (!GivesBack || Chased || _eye.Follows || _eye.Rides || !_begun) { _outside = 0; _fightsOutside = false; return; } bool outside = _view.Ships.Any(s => (Fires(s.Id) || _chosen.Any(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == s.Id)) && !InPicture(s.Id));
+        if (!GivesBack || Chased || _eye.Rides || !_begun) { _outside = 0; _fightsOutside = false; return; }
+        var shoot = _view.Ships.Where(s => Fires(s.Id)).Select(s => s.Id).ToArray(); bool outside = _eye.Follows ? shoot.Length > 0 && !shoot.Any(InPicture) /* he went to this ship himself (its number twice): only when nobody at all who shoots is beside it. A Statute and a Writ died outside the picture, and no button told him how to get there (its critic) */
+            : shoot.Any(i => !InPicture(i)) || _chosen.Any(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null && !InPicture(o.Target));
         _outside = Math.Clamp(_outside + (outside ? dt : -dt), 0, OutFor); if (_outside >= OutFor) _fightsOutside = true; else if (_outside <= 0) _fightsOutside = false;
     }
 
