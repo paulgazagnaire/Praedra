@@ -73,13 +73,16 @@ public sealed partial class SpaceCommand
     /// <summary>", 3 of 4 engines left": the hits on them that the player has seen. Empty before the first one.</summary>
     string EnginesLeft => One && _log.Engines.Where(e => e.Ship == Duty.Ships[0]).Select(e => e.Hits).DefaultIfEmpty(0).Max() is > 0 and var hits ? $", {Math.Max(0, Rules.Flight.EnginesOut - hits)} of {Rules.Flight.EnginesOut} engines left" : "";
     /// <summary>"your Wasps": who of his can shoot at engines at all. Only CIWS aims at them (§12.10); "shoot out its engines from behind" sent the Rakes round, and whoever does that wins 46 instead of 59 of 96 (its critic). Nothing: he has nobody left for it.</summary>
-    string Hounds => _view.Ships.Where(s => s.Side == Side && s.Class is { Small: true, Troops: 0, Batteries.IsDefaultOrEmpty: false }).Select(s => s.Class.Name).ToArray() is { Length: > 0 } all ? all.Distinct().Count() > 1 ? "your small ships" : $"your {all[0]}{(all.Length > 1 ? "s" : "")}" : null;
+    string Hounds => HoundsOf(_ => true);
+    /// <summary>And whom of them he has not sent yet: the line told him from the first second to the last to do what he had done (Out of the Dust, 3:29, the Space lead's critic). Nothing: they are all on their way.</summary>
+    string Unsent => HoundsOf(s => !Duty.Ships.Any(f => GoesAt(s.Id, f)));
+    string HoundsOf(Func<Rules.ShipView, bool> which) => _view.Ships.Where(s => s.Side == Side && s.Class is { Small: true, Troops: 0, Batteries.IsDefaultOrEmpty: false } && which(s)).Select(s => s.Class.Name).ToArray() is { Length: > 0 } all ? all.Distinct().Count() > 1 ? "your small ships" : $"your {all[0]}{(all.Length > 1 ? "s" : "")}" : null;
 
     (string Text, Color Ink) EscortSays()
     {
         bool own = OnGuard || Watching; float left = FirstJump - _clock; string who = IsConvoy ? own ? "The convoy" : "Their convoy" : OnGuard ? $"Your {_log.Ships[Duty.Ships[0]].Class}" : Listed(Duty.Ships);
         if (!own && Jailer is { } j) return ($"Your {j.Class.Name} holds {(IsConvoy ? "their convoy" : Them)} here", Bright); if (OnGuard && _view.Trapped != null) return ("", Bright); // the line above says who keeps him here
-        if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy); string engines = !Engined ? "" : EnginesLeft is { Length: > 0 } some ? some + (own || Hounds != null ? "" : $": destroy {(One ? "it" : "them")}") : own ? "" : Hounds is { } go ? $": send {go} at {(One ? "its" : "their")} engines" : $": destroy {(One ? "it" : "them")}";
+        if (!own && Opener is { } shut) return ($"{who} can jump {(left > 0 ? $"in {Clocked(left)}" : "now")}: your {shut.Class.Name}'s field is off", left > 0 ? Amber : Ui.Enemy); string engines = !Engined ? "" : EnginesLeft is { Length: > 0 } some ? some + (own || Hounds != null ? "" : $": destroy {(One ? "it" : "them")}") : own ? "" : Hounds == null ? $": destroy {(One ? "it" : "them")}" : Unsent is { } go ? $": send {go} at {(One ? "its" : "their")} engines" : "";
         if (OnGuard && !Watching) { var (text, ink) = BringsHome(who); return engines == "" || text == "" || text.Contains("press R") || text.Contains("cannot jump") ? (text, ink) : (text + engines, Amber); } // what the key brings stands alone: it is what he has to do now
         return left > 0 ? ($"{who} can jump in {Clocked(left)}{engines}", Bright) : (left > -6 || !IsConvoy ? $"{who} can jump now{engines}" : "", own ? Amber : Ui.Enemy);
     }

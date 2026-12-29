@@ -44,6 +44,8 @@ public partial class SpaceCommand
     Vector3 Lifted(int ship) => _s.Ships[ship].Flight.Place(_clock) with { Y = _s.Ships[ship].Node.Position.Y };
     /// <summary>For the check: a panel lies over this place of the picture.</summary>
     public bool UnderPanel(Vector2 p) => Hides(p);
+    /// <summary>For the check: whose mark the engines at this "?" may be, or -1.</summary>
+    public int Thought(Rules.Contact c) => Perhaps(c) is { } who ? MarkOf(who.Id) : -1;
     public const float RingWide = 0.6f; // of a ship's length: how far its ring stands from its middle
     bool Shown(Vector2 p) => new Rect2(Vector2.Zero, GetViewportRect().Size).HasPoint(p) && !Hides(p);
     /// <summary>The list or the panel lies over this place.</summary>
