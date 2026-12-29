@@ -22,6 +22,8 @@ public partial class GameScreen
     (SpaceRecord Of, bool Ours)? _left; Task<CampaignOutcome> _admiral; string _admiralDoes = "", _before = "", _kept = "";
     /// <summary>The day waits for an answer.</summary>
     internal bool BattleOpen => _battle != null;
+    /// <summary>The world of the battle that he is asked about now, one of perhaps several of this day.</summary>
+    internal string BattleAt => _battle?.Force.System;
 
     /// <summary>The day has stopped before its battles: the first card.</summary>
     void AskBattles()

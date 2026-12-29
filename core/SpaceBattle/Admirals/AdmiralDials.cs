@@ -61,6 +61,10 @@ public sealed record AdmiralDials
     public bool Charge { get; init; }
     /// <summary>In a battle about a place it wins the fight first and then stands there. rule: m7-space-battle §30.13</summary>
     public bool PlaceLater { get; init; }
+    /// <summary>A ship that must not get away has not been seen: so many seconds after the first contact one goes looking along the rim. rule: m7-space-battle §30.9 (order 228)</summary>
+    public int LooksS { get; init; } = 15;
+    /// <summary>And a small ship sets out from the start, as long as another one stays with the fleet.</summary>
+    public bool LooksAtOnce { get; init; }
     /// <summary>For trials.</summary>
     public bool Onward { get; init; } = true;
     /// <summary>For trials: 0 = it chooses its plan, else the number of the plan it takes, counted from 1.</summary>

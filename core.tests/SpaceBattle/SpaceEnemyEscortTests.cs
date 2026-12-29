@@ -26,9 +26,9 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
 
     private static int[] Beside(SB b, int ward) => b.Ships.Where(s => s.Class.Name == "Writ" && s.Order is { Kind: SpaceOrderKind.Escort } o && o.Target == ward).Select(s => s.Id).ToArray();
 
-    // m7-space-battle T785: as soon as it sees bombers, a small ship (two on Hard) is told to escort its dearest big one, and nothing calls it away as long as the bombers are out. When the shield of the other big one falls it stays
-    // where it is on Normal, so the player can strike there; on Hard they go over to that one. Against fighters that carry no torpedoes nobody is told so, and on Easy nobody ever is
-    [Theory, InlineData(AdmiralGrade.Easy, 0), InlineData(AdmiralGrade.Normal, 1), InlineData(AdmiralGrade.Hard, 2)]
+    // m7-space-battle T785: on Hard, as soon as it sees bombers, two small ships are told to escort its dearest big one, and nothing calls them away as long as the bombers are out. When the shield of the other big one falls they go
+    // over to that one. Against fighters that carry no torpedoes nobody is told so, and on Easy and Normal nobody ever is (the Admiral, 29 December, 08:28)
+    [Theory, InlineData(AdmiralGrade.Easy, 0), InlineData(AdmiralGrade.Normal, 0), InlineData(AdmiralGrade.Hard, 2)]
     public void TheyStayBesideTheOneTheBombersAreFor(AdmiralGrade grade, int many)
     {
         var b = Field("Ox"); var head = new ComputerAdmiral(0, grade, 3);
@@ -36,7 +36,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
         int dear = b.Ships[0].Class.Worth >= b.Ships[1].Class.Worth ? 0 : 1, other = 1 - dear;
         if (many == 0) { Steps(300, () => Assert.Empty(head.Escorting)); return; }
         Steps(30); Assert.Equal(many, head.Escorting.Count); Assert.Superset(head.Escorting.ToHashSet(), Beside(b, dear).ToHashSet());
-        int then = grade == AdmiralGrade.Hard ? other : dear;
+        int then = other;
         Steps(600, () => { b.Ships[other].Shield = 0; b.Ships[other].LastHit = b.Tick; if (b.Tick > 60) { Assert.Equal(many, head.Escorting.Count); Assert.Superset(head.Escorting.ToHashSet(), Beside(b, then).ToHashSet()); } });
         // the bombers are in the north: the first of them lies on that side of it, within an eighth of a turn and what the big one has turned since
         var guard = b.Ships[head.Escorting.First()]; int to = SpaceMath.Direction(b.Fighters[0].M.Xmm - b.Ships[then].M.Xmm, b.Fighters[0].M.Ymm - b.Ships[then].M.Ymm);
@@ -47,7 +47,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
     [Fact]
     public void AgainstFightersNobodyIsNeeded()
     {
-        var b = Field("Fang"); var head = new ComputerAdmiral(0, AdmiralGrade.Normal, 3);
+        var b = Field("Fang"); var head = new ComputerAdmiral(0, AdmiralGrade.Hard, 3);
         for (int k = 0; k < 300; k++) { b.Step(); foreach (var o in head.Think(b.View(0))) b.Submit(o); Assert.Empty(head.Escorting); }
     }
 
@@ -56,7 +56,7 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
     public void ItStandsWhereTheBombersComeFrom()
     {
         var b = SB.Create(Open with { Ships = ImmutableArray.Create(At("Mandate", 0, 0, 0), At("Writ", -1500, -1500, 0), At("Ark", 0, 7000, 180)), Squadrons = ImmutableArray.Create(Out("Ox", 4500, 0)) }, Harmless, 1, false, true);
-        b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive)); var head = new ComputerAdmiral(0, AdmiralGrade.Normal, 3); var off = new List<int>();
+        b.Submit(SpaceOrder.Behave(2, SpaceBehaviour.Passive)); var head = new ComputerAdmiral(0, AdmiralGrade.Hard, 3); var off = new List<int>();
         for (int k = 0; k < 900; k++) // round the ship it has a minute and more to fly
         {
             b.Fighters[0].M = b.Fighters[0].M with { X = b.Ships[0].M.X + 4500L * M * 1000, Y = b.Ships[0].M.Y };
@@ -91,20 +91,20 @@ public class SpaceEnemyEscortTests(ITestOutputHelper output)
     }
 
     // m7-space-battle T786: 20 s after the last bomber was seen they are free again, unless the shield of a big one is down
-    [Theory, InlineData(false, 0), InlineData(true, 1)]
+    [Theory, InlineData(false, 0), InlineData(true, 2)]
     public void WhenTheyAreGoneTheEscortsAreFree(bool bare, int stay)
     {
-        var b = Field("Ox"); var head = new ComputerAdmiral(0, AdmiralGrade.Normal, 3);
+        var b = Field("Ox"); var head = new ComputerAdmiral(0, AdmiralGrade.Hard, 3);
         void Steps(int n) { for (int k = 0; k < n; k++) { b.Step(); if (bare) { b.Ships[0].Shield = 0; b.Ships[0].LastHit = b.Tick; } foreach (var o in head.Think(b.View(0))) b.Submit(o); } }
-        Steps(30); Assert.Single(head.Escorting);
+        Steps(30); Assert.Equal(2, head.Escorting.Count);
         foreach (int i in new[] { 6, 7 }) b.Fighters[i - b.Ships.Count].HullLost = b.Fighters[i - b.Ships.Count].Hull;
-        Steps(150); Assert.Single(head.Escorting);
+        Steps(150); Assert.Equal(2, head.Escorting.Count);
         Steps(80); Assert.Equal(stay, head.Escorting.Count);
     }
 
     // m7-space-battle T787: in the fights of the game: the same battles with the escorts and without, the player's bombers against his big ships; with them his small ships shoot down at least half as many more pairs of torpedoes
-    // (24 battles each: 179 against 105 on Normal, 142 against 2 on Hard, 2026-12-29, since only whoever escorts shoots at torpedoes; without this rule some escort for other reasons)
-    [Trait("Category", "Play"), Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
+    // (24 battles each on Hard: 142 against 2, 2026-12-29, since only whoever escorts shoots at torpedoes; without this rule some escort for other reasons). On Normal none is sent
+    [Trait("Category", "Play"), Theory, InlineData(AdmiralGrade.Hard)]
     public void InTheFightsOfTheGame(AdmiralGrade grade)
     {
         var fights = new[] { "burn-the-books", "thunderheads", "the-canyon" }; var down = new int[2];

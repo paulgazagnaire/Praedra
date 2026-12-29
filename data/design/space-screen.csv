@@ -14,6 +14,7 @@ CameraDriftMs,1800,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: 
 CameraFastestPercent,30,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: it never hurries: so many hundredths of the picture a second at the most, coming nearer or going back included)"
 CameraLooksMs,400,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: how often it works out anew where to be)"
 CameraRestsMs,500,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: so long after the pointer has moved it stands still)"
+CameraHoldsMs,4000,Admiral,"m7-space-battle §17 (order 233: while the pointer rests on a ship, or on the place a way would lead to, the view stands still for so long after the last move of the hand; then the hand has let go and the view goes with the fight again)"
 TouchPercent,2,Admiral,"m7-space-battle §17 (68-camera-and-last-points A1: a slide or pinch of less than this part of the picture's width is a tap that slipped, not a hand on the camera)"
 KillJustNowMs,1500,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: the ship that fell so shortly before a side can hurt nobody any more is the one that decided the battle)"
 HandRestsMs,1000,Admiral,"m7-space-battle §17 (68-camera-and-last-points A2: the camera goes there when the player's hand has rested for so long)"

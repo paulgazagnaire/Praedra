@@ -142,6 +142,28 @@ public class SpaceStoryTests(ITestOutputHelper output)
         Assert.Equal(sent, s.Single().Share > 1);
     }
 
+    // m7-space-battle T831: a Rake is sent at one of two Mandates, a second one is told to fly to a place, or to stop, and shoots at the other Mandate from there, and one of the two is shot down. Whom that one
+    // fired at was no choice of its player's: the card does not say that his guns went at different ones. It says so when he sends it at that one himself
+    [Theory]
+    [InlineData("move", false)]
+    [InlineData("stop", false)]
+    [InlineData("attack", true)]
+    public void WhoeverHoldsAPlace(string told, bool two)
+    {
+        var b = Fight(Clear, 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 3500, 0, 0), At("Rake", 300, 2300, 180), At("Rake", 3300, 2300, 180));
+        b.Submit(SpaceOrder.Attack(2, 0));
+        b.Submit(told switch { "move" => SpaceOrder.Move(3, (3300 * 1000L, 2000 * 1000L)), "stop" => new SpaceOrder(3, SpaceOrderKind.Stop), _ => SpaceOrder.Attack(3, 1) });
+        b.Submit(SpaceOrder.Attack(0, 2)); b.Submit(SpaceOrder.Attack(1, 2));
+        var shot = new List<TurnFired>();
+        for (int k = 0; k < 3000 && !b.Ships[2].Gone; k++) { b.Step(); (b.Ships[3].Shield, b.Ships[3].Hull) = (b.Ships[3].Class.ShieldMilli, b.Ships[3].Class.HullMilli); shot.AddRange(b.DrainEvents().OfType<TurnFired>()); }
+        Assert.True(b.Ships[2].Gone);
+        var s = b.MistakesOf(1).Where(m => m.Kind == StoryKind.Swarmed).Single();
+        var at = shot.Where(f => f.Ship > 1 && f.Gun != GunKind.Ciws && f.Tick >= s.From && f.Tick <= s.To).Select(f => (f.Ship, f.Target)).Distinct().Order().ToArray();
+        output.WriteLine($"{b.Tick}: {s}\n{string.Join(" ", at)}");
+        Assert.Contains((3, 1), at);
+        Assert.Equal((2, two ? 2 : 1), (s.Own, s.Share));
+    }
+
     // m7-space-battle T633 (order 179): a ship among three that shoot it down goes at one of them until that one is gone, then at the next, and then at the last. That is one at a time: the card does not say
     // that its guns went at different ones, not even when it takes two seconds to tell it who is next, and it goes for the last one by itself meanwhile
     [Theory]
@@ -149,8 +171,8 @@ public class SpaceStoryTests(ITestOutputHelper output)
     [InlineData(20)]
     public void OneAtATime(int pause)
     {
-        // with the guns it was written for (before order 192): one Mandate alone still finishes a Rake within the window
-        var b = Fight(With(p => p with { Fog = false, DamagePercent = 60, ShellDamagePercent = 52 }), 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
+        // with the guns it was written for (before order 192) and the hulls (before order 217): one Mandate alone still finishes a Rake within the window. The one below has today's
+        var b = Fight(OldHulls(With(p => p with { Fog = false, DamagePercent = 60, ShellDamagePercent = 52 })), 1, Open, At("Mandate", 0, 0, 0), At("Mandate", 2000, 0, 0), At("Mandate", 1000, 4600, 180), At("Rake", 1000, 2300, 180));
         b.Submit(SpaceOrder.Attack(3, 0));
         while (b.Ships[3].Hull * 10 > b.Ships[3].Class.HullMilli * 8) b.Step();
         int last = Down(0) ?? 2, next = 3 - last; // the one it goes for by itself comes last
@@ -375,6 +397,23 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         var s = b.MistakesOf(0).SingleOrDefault(s => s.Kind == StoryKind.Ignored && s.Enemy == 2);
         Assert.Equal(told, s != null);
         if (told) Assert.Equal(together ? 3 : -1, s!.Friend);
+    }
+
+    // m7-space-battle T748 (order 179): the same two Decrees, and the Rake they are at does not die, it leaves the field. Gone is gone: then they go at the next one, and nobody is told that the other one was forgotten meanwhile.
+    // When it lives and stays, and they go on to the next one all the same, it is told
+    [Theory, InlineData(true), InlineData(false)]
+    public void WhomTheyDroveOffWasNoMistake(bool leaves)
+    {
+        var far = Clear["Rake"].LongReachMm / M - 100;
+        var b = Fight(With(p => p with { Fog = false, QuietEnds = false }), 1, Open, At("Decree", 0, 0, 90), At("Decree", 3500, 0, 90), At("Rake", 0, far, 90), At("Rake", 0, -2500, 90), At("Rake", 3500, -2500, 90));
+        void Whole() { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); }
+        b.Submit(SpaceOrder.Behave(3, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(4, SpaceBehaviour.Passive));
+        b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
+        Nailed(b, 450, Whole);
+        if (leaves) (b.Ships[3].Gone, b.Ships[3].Left) = (true, true);
+        b.Submit(SpaceOrder.Attack(0, 4)); b.Submit(SpaceOrder.Attack(1, 4));
+        Nailed(b, 200, Whole);
+        Assert.Equal(!leaves, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored && s.Enemy == 2));
     }
 
     // m7-space-battle T634 (order 179): a Rake behind a Mandate without a shield. "Let nobody get behind it" is said when the Mandate went at another one or had no order; not when it was told to fly away from
