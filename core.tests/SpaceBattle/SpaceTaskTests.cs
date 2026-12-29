@@ -328,12 +328,14 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void TheGuardIsToldOfTheHunter()
     {
+        bool leaves = false; // the Bond has the order to leave
         Assert.Equal(("Dodger", ""), Told((-7000, 0), ("Dodger", 6800, 0, 0, 5400, 4600)));                                        // along the edge
         Assert.Equal(("", ""), Told((-7000, 0), ("Dodger", 6800, 0, 270, 1500, 0)));                                              // away from it, to the middle
         Assert.Equal(("", ""), Told((-7000, 0), ("Dodger", 6800, 0, 0, 5400, 4600), ("Rake", 5600, 1500, 0, 4600, 4600)));         // with the others
         Assert.Equal(("", ""), Told((-7000, 0), ("Grudge", 6800, 0, 0, 5400, 4600)));                                             // a big one goes there to fight
         Assert.Equal(("", "Bond"), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600)));                                        // it has found it
         Assert.Equal(("", ""), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600), ("Mandate", 4500, 2500, 0, 4500, 2400)));   // its guard is there
+        leaves = true; Assert.Equal(("", ""), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600)));                             // told to leave: he has read that they see it, nobody found it
 
         (string Looks, string Found) Told((int X, int Y) bond, params (string Name, int X, int Y, int H, int ToX, int ToY)[] others)
         {
@@ -344,6 +346,7 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
             }, Blunt, 1, false, true);
             for (int i = 0; i < 2; i++) b.Submit(SpaceOrder.Behave(i, SpaceBehaviour.Passive));
             for (int i = 0; i < others.Length; i++) b.Submit(SpaceOrder.Move(2 + i, (others[i].ToX * 1000L, others[i].ToY * 1000L)));
+            if (leaves) b.Submit(SpaceOrder.Retreat(0));
             for (int i = 0; i < 80; i++) b.Step();
             var v = b.View(0); string Name(int id) => id < 0 ? "" : v.Ship(id)!.Class.Name; Assert.All(others, o => Assert.Contains(v.Ships, s => s.Class.Name == o.Name));
             Assert.Equal(-1, RimWatch.LooksFor(b.View(1), 1)); Assert.Equal(-1, RimWatch.Found(b.View(1), 1)); // whoever hunts is told nothing

@@ -87,7 +87,10 @@ public partial class SpaceCommand
     {
         if (_view.Data[_log.Ships[ship].Class].Batteries.Any(b => b.Gun != Rules.GunKind.Ciws)) return null; float came = _log.Shots.Where(s => s.At == ship && s.Gun != SpaceLog.Gun.Ciws).Select(s => s.Fired).Append(at).Min();
         var (far, by) = _log.Ships.Where(o => Yours(o.Id) && o.Id != ship && !_view.Data[o.Class].Small && !_log.Deaths.Any(d => d.Ship == o.Id && d.At <= came)).Select(o => (_s.Ships[o.Id].Flight.Place(came).DistanceTo(_s.Ships[ship].Flight.Place(came)), o.Id)).DefaultIfEmpty((float.MaxValue, -1)).Min();
-        return far > BesideM ? null : $"It was {far / 1000:0.0} km from your {Which(by)}, and their guns go there first: leave it behind, far from your big ships.";
+        if (far <= BesideM && _log.Shots.Any(s => s.At == by && s.Gun != SpaceLog.Gun.Ciws && s.Fired < came)) return $"It was {far / 1000:0.0} km from your {Which(by)}, and their guns go there first: leave it behind, far from your big ships.";
+        // nobody had fired at that big ship yet: they came for the Bond, for it was the first thing in their way (White Lie, put beside the ice where the picture shows it, lost at 1:07 with a card that told him to do what he had done)
+        int gun = _log.Shots.Where(s => s.At == ship && s.Gun != SpaceLog.Gun.Ciws).OrderBy(s => s.Fired).Select(s => s.From).FirstOrDefault(-1); if (gun < 0 || by < 0) return null; float Off(int i) => _s.Ships[i].Flight.Place(came).DistanceTo(_s.Ships[gun].Flight.Place(came));
+        return Off(ship) < Off(by) ? "It was nearer to them than your big ships: put it farther away, with a rock between it and them." : null;
     }
     const float BesideM = 4000; // metres. DEFAULT
     const int LitLeast = 100, EarlyTicks = 900; // seen by that light alone for 10 s; told 90 s before its drive is ready: whoever waits for the line under the clock never is
