@@ -174,7 +174,7 @@ public static class TacticalLook
     {
         // asked in every picture for every button, and the system takes its time with it (one seventh of all the new battle's screen did): it is asked once a second, so that another keyboard still counts
         ulong now = Time.GetTicksMsec(); if (now - _labelsOf > 1000) { _labels.Clear(); _labelsOf = now; } if (_labels.TryGetValue(physical, out string said)) return said;
-        var k = DisplayServer.KeyboardGetLabelFromPhysical(physical);
+        var k = DisplayServer.GetName() == "headless" ? Key.None : DisplayServer.KeyboardGetLabelFromPhysical(physical); // a check without a screen: it would write forty lines about it every second
         return _labels[physical] = k == Key.None ? OS.GetKeycodeString(physical) : OS.GetKeycodeString(k);
     }
     static readonly System.Collections.Generic.Dictionary<Key, string> _labels = new(); static ulong _labelsOf;

@@ -61,8 +61,9 @@ public partial class SpaceFilm
     /// <summary>`part=lost setup=white-lie seeds=1,2,3` (a list): battles that somebody else leads, without pictures; of each lost convoy the card says who took it, not what a warship had to suffer (QA-259), and the same number for the same two ships above and below (QA-258).</summary>
     IEnumerable<int> LostOnes()
     {
-        string setup = Opt("setup", "white-lie"); int lost = 0; foreach (int seed in Opt("seeds", "1,2,3").Split(',').Select(int.Parse))
+        string setup = Opt("setup", "white-lie"); int lost = 0, played = 0; var asked = Opt("seeds", "1,2,3").Split(',').Select(int.Parse).ToArray(); foreach (int seed in asked.Concat(Enumerable.Range(11, 8)))   // none lost in the battles asked for: up to eight others
         {
+            if (played++ >= asked.Length && lost > 0) break;
             foreach (int i in Fresh(setup, (ulong)seed, true, true)) yield return i; Draws(false); while (View.Result == null) { if (_c.Paused) Hit(Key.Space); yield return 0; } for (int i = 0; i < 40 / Dt && !_c.CardStands; i++) yield return 0; yield return 0; bool mine = View.Result.Winner == 1 - View.Side; string more = _c.Card.More; GD.Print($"     {setup}, seed {seed}: {View.Result.Reason}, {_c.Card.Title} | {_c.Card.Why} | {more} | {_c.Card.Account.Best?.Class} {_c.Card.Account.Line}"); Check("one number for the same two ships", SameNumbers(), more);
             if (!mine || View.Result.Reason != Rules.SpaceEndReason.Task) continue; lost++; var names = View.Scene.Task.Ships.Select(i => _c.Log.Ships[i].Class).ToArray(); Check("a lost convoy: the reason is about the convoy", names.Any(n => more.Contains(n)), more); if (lost == 1) { Draws(true); for (int i = 0; i < 1 / Dt; i++) yield return 0; foreach (int i in Keep($"lost-{setup}-{seed}")) yield return i; }
         }
@@ -163,7 +164,7 @@ public partial class SpaceFilm
     IEnumerable<int> Counted()
     {
         var foe = new Leaver(F("after", 45), false, true); foreach (int i in Again(foe, false)) yield return i; int by = Own(1); var wasps = _c.View.Scene.Ships.Select((s, i) => (s, i)).Where(s => s.s.Class == "Wasp").Select(s => s.i).ToArray(); var mid = wasps.Select(w => SpaceLog.Place(View.Scene.Ships[w].X, View.Scene.Ships[w].Y)).Aggregate(Vector3.Zero, (a, b) => a + b) / wasps.Length; var to = SpaceLog.Mm(mid.Normalized() * (mid.Length() + 700)); _c.Host.Give(Rules.SpaceOrder.Behave(by, Rules.SpaceBehaviour.Passive)); _c.Host.Give(Rules.SpaceOrder.Behave(Own(0), Rules.SpaceBehaviour.Passive)); _c.Host.Give(Rules.SpaceOrder.Move(by, to)); Hit(Key.Space);
-        for (int i = 0; i < 200 / Dt && !foe.Off; i++) yield return 0; Check("a Wasp was seen and they leave", foe.Off, $"{_c.Clock:0} s"); foreach (int i in Wait(1)) yield return i; Check("the news says that they leave", _c.News.Any(n => n.EndsWith("Wasps are leaving.")), string.Join(" / ", _c.News));
+        for (int i = 0; i < 200 / Dt && !foe.Off; i++) yield return 0; Check("a Wasp was seen and they leave", foe.Off, $"{_c.Clock:0} s"); foreach (int i in Wait(1)) yield return i; int there = wasps.Count(w => View.Ship(w) != null); /* only of those he sees; since order 129 they lie farther apart */ Check("the news says that those he sees leave", _c.News.Any(n => n.EndsWith(there > 1 ? "Wasps are leaving." : "Wasp is leaving.")), $"{there} in sight: {string.Join(" / ", _c.News)}");
         var ring = new Dictionary<int, float>(); float back = 0, wrong = 0; int seen = 0, jumped = 0, lit = 0; string news = ""; int look = -1, none = 0; for (int i = 0; i < 150 / Dt && jumped < wasps.Length && none < 3 / Dt; i++)
         {
             yield return 0; none = wasps.Any(w => View.Ship(w) != null) ? 0 : none + 1; foreach (int w in wasps)

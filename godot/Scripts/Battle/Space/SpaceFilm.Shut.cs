@@ -46,13 +46,13 @@ public partial class SpaceFilm
     IEnumerable<int> Boxed()
     {
         foreach (int i in Again(new Nobody(), false)) yield return i; int own = Mine().Where(c => View.Fighters.Any(f => f.Carrier == c)).DefaultIfEmpty(-1).First(); if (own < 0) { Check("there is a carrier", false, _c.Setup); yield break; } var me = View.Ship(own).Class; if (!_c.Paused) Hit(Key.Space); yield return 0;
-        var rock = View.Scene.Rocks.SelectMany(r => r.Circles).Where(c => c.R > me.LengthMm / 3).OrderBy(c => (SpaceLog.Place(c.X, c.Y) with { Y = 0 }).DistanceTo(_c.Scene.Ships[own].Flight.Place(_c.Clock))).FirstOrDefault(); if (rock.R == 0) { Check("there is a rock", false, _c.Setup); yield break; } var at = SpaceLog.Place(rock.X, rock.Y) with { Y = 0 };
-        foreach (int i in Choose(own)) yield return i; Over(at, 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(at + (_c.Scene.Ships[own].Flight.Place(_c.Clock) - at).Normalized() * (rock.R / 1000f + 60)), 0.2f)) yield return i; foreach (int i in Wait(0.5f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Lies1()) yield return i;
+        var rock = View.Scene.Rocks.SelectMany(r => r.Circles).Where(c => c.R > me.LengthMm / 3 && Mine().All(m => m == own || _c.Scene.Ships[m].Flight.Place(_c.Clock).DistanceTo(SpaceLog.Place(c.X, c.Y) with { Y = 0 }) > c.R / 1000f + 1500) /* a tap beside a friend would escort it */).OrderBy(c => (SpaceLog.Place(c.X, c.Y) with { Y = 0 }).DistanceTo(_c.Scene.Ships[own].Flight.Place(_c.Clock))).FirstOrDefault(); if (rock.R == 0) { Check("there is a rock", false, _c.Setup); yield break; } var at = SpaceLog.Place(rock.X, rock.Y) with { Y = 0 };
+        foreach (int i in Choose(own)) yield return i; Over(at, 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(at + (_c.Scene.Ships[own].Flight.Place(_c.Clock) - at).Normalized() * (rock.R / 1000f + 60)), 0.2f)) yield return i; foreach (int i in Wait(0.5f)) yield return i; Check("nobody stands beside the rock", _c.Pointed < 0, $"ship {_c.Pointed}"); foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Lies1()) yield return i;
         Hit(Key.Space); yield return 0; Over(at, 9000, 0); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(at), 0.2f)) yield return i; Hit(Key.T); yield return 0; foreach (int i in Click(MouseButton.Left)) yield return i; foreach (int i in Lies1()) yield return i;
         var m = View.Ship(own).Motion; var to = at - SpaceLog.Place(m.Xmm, m.Ymm) with { Y = 0 }; GD.Print($"     {me.Name}: {to.Length() - rock.R / 1000f:0} m from a rock, its bow {Mathf.Abs(Mathf.Wrap(SpaceLog.Nose(m.H) - Mathf.RadToDeg(Mathf.Atan2(to.X, -to.Z)), -180, 180)):0} degrees off it, after {_c.Clock:0} s");
         IEnumerable<int> Lies1()
         {
-            Hit(Key.Space); yield return 0; foreach (int i in Wait(1)) yield return i; float since = -1, still = 0; int said = 0, first = 0; for (float t0 = _c.Clock; _c.Clock - t0 < 200 && still < 2;)
+            Hit(Key.Space); yield return 0; foreach (int i in Wait(1)) yield return i; float since = -1, still = 0; int said = 0, first = 0; for (float t0 = _c.Clock; _c.Clock - t0 < 200 && still < 2 && View.Result == null;)
             {
                 if (_c.Paused) Hit(Key.Space); yield return 0; var s = View.Ship(own); bool turns = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W != 0 && s.Order is { Facing: not null }; if (turns) { string row = _c.RowSays(own); bool told = row.StartsWith("Turning, ") && int.TryParse(row[9..].TrimEnd('s', ' '), out said); Check("the list says that it turns, and how long", told, row); if (since < 0 && told) { since = _c.Clock; first = said; } } still = s.Plan == null && s.Motion.Speed == 0 && s.Motion.W == 0 ? still + Dt : 0;
             }
@@ -79,27 +79,34 @@ public partial class SpaceFilm
     {
         string how = field ? "with the field" : quiet ? "field off, guns silent" : "field off, shoots on"; int rake = -1; GoesFor leads = null; for (ulong seed = (ulong)F("seed", 1), tries = 0; tries < 6; tries++, seed += 7) // often its guns are shot out before it falls: then it was harmless already, and its end decides nothing
         {
-            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "kept", Opens = false, ByHand = Dt, Led = true, Leader = leads = new GoesFor(5, 0), Against = new Nobody(), Fought = 120, Seed = seed, Choice = new SpaceChoice { Place = "night", Fleets = [Rules.SpaceFleet.Of("Subpoena", "Edict", "Mandate", "Mandate"), Rules.SpaceFleet.Of("Mule", "Rake", "Barge", "Mule")] } }); MoveChild(_c, 0);
+            RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = "kept", Opens = false, ByHand = Dt, Led = true, Leader = leads = new GoesFor(5, 0, field || quiet ? -1 : 3), Against = new Nobody(), Fought = 120, Seed = seed, Choice = new SpaceChoice { Place = "night", Fleets = [Rules.SpaceFleet.Of("Subpoena", "Edict", "Mandate", "Mandate"), Rules.SpaceFleet.Of("Mule", "Rake", "Barge", "Mule")] } }); MoveChild(_c, 0);
             while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0; if (_c.Paused) Hit(Key.Space); rake = _c.Log.Ships.First(s => s.Class == "Rake").Id; float from = _c.Clock; while (_c.Clock - from < 150 && _c.Wreck < 0 && View.Result == null && (View.Ship(rake) != null || _c.Clock - from < 5 || !_c.Log.Deaths.Any(d => d.Ship == rake && _c.Clock - d.At > 5))) { if (_c.Paused) Hit(Key.Space); yield return 0; }
-            GD.Print($"     {how}, seed {seed}: {(_c.Wreck >= 0 ? "its end decides it" : "it was harmless before")} at {_c.Clock:0} s, own {string.Join(" ", View.Ships.Where(s => s.Side == View.Side).Select(s => s.Class.Name))}"); if (_c.Wreck >= 0) break;
+            GD.Print($"     {how}, seed {seed}: {(_c.Wreck >= 0 ? "its end decides it" : "it was harmless before")} at {_c.Clock:0} s, own {string.Join(" ", View.Ships.Where(s => s.Side == View.Side).Select(s => s.Class.Name))}"); if (_c.Wreck >= 0 && (field || quiet || InReach())) break; // nobody shoots at a rest that is out of reach: that start says nothing about it
         }
+        bool InReach() => View.Ships.Any(s => s.Side == View.Side && View.Ships.Any(r => r.Side != View.Side && r.Id != rake && Rules.SpaceMath.Length(r.Motion.Xmm - s.Motion.Xmm, r.Motion.Ymm - s.Motion.Ymm) < s.Class.LongReachMm * 0.9f));
         float since = _c.Clock; Check("its end is shown", _c.Wreck == rake, $"{how}: {_c.Wreck} at {since:0} s"); if (_c.Wreck < 0) yield break; if (Opt("shots", "") != "") foreach (int i in Keep($"wreck-{(field ? "kept" : quiet ? "ends" : "shot")}-1")) yield return i;
         leads.Off = !field; leads.Quiet = quiet; while (_c.Clock - since < 30 && _c.Wreck >= 0 && View.Result == null) yield return 0; float stood = _c.Clock - since;
         if (quiet) { Check("it stays in the picture until the end", View.Result != null && _c.Shows(_c.Scene.Ships[rake].Flight.Place(_c.Clock)), $"{stood:0.0} s, wreck {_c.Wreck}, {View.Result?.Reason}"); yield break; }
         if (field) Check("the field keeps the other one", View.Result == null && _c.KeepsWho != "", $"{View.Result?.Reason} {_c.KeepsWho}"); else Check("they shoot at what is left, and the battle goes on for it", View.Result == null && View.Helpless == 1 - View.Side, $"{View.Result?.Reason}, helpless {View.Helpless}, under fire {View.HelplessShot}");
-        Check("the camera goes back by itself", _c.Wreck < 0 && (field ? stood is > 5 and < 9 : stood is > 10 and < 26), $"{how}: {stood:0.0} s"); foreach (int i in Wait(6)) yield return i; int there = Mine().Count(_c.InPicture); Check("and shows his ships", there > 1, $"{there} of {Mine().Count()} are in the picture"); if (Opt("shots", "") != "") foreach (int i in Keep($"wreck-{(field ? "kept" : "shot")}-2")) yield return i;
+        Check("the camera goes back by itself", _c.Wreck < 0 && (field ? stood is > 5 and < 9 : stood is > 10 and < 26), $"{how}: {stood:0.0} s"); int there = 0; for (float t0 = _c.Clock; _c.Clock - t0 < 6 && View.Result == null;) { yield return 0; if (View.Result == null) there = Mine().Count(_c.InPicture); } /* the last of them may fall meanwhile: then the view goes to that wreck */ Check("and shows his ships", there > 1, $"{there} of {Mine().Count()} are in the picture"); if (Opt("shots", "") != "") foreach (int i in Keep($"wreck-{(field ? "kept" : "shot")}-2")) yield return i;
         GD.Print($"     {how}: the wreck stood there {stood:0.0} s");
     }
 
     /// <summary>Leads the player's side in that check: every ship at that enemy, or to where it is seen or was seen last, and the field of that one of its own on.</summary>
-    sealed class GoesFor(int foe, int field) : Rules.ISpaceCommander
+    sealed class GoesFor(int foe, int field, int waits = -1) : Rules.ISpaceCommander
     {
+        const int Rest = 4; // the first troop ship: one of his ships lies in reach of it with silent guns until the foe has fallen, and then shoots at it
         public bool Off, Quiet;
         public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v)
         {
             var all = new List<Rules.SpaceOrder>(); var mark = v.Marks.FirstOrDefault(m => m.Id == foe);
             foreach (var s in v.Ships.Where(s => s.Side == v.Side))
                 if (Quiet && s.Behaviour != Rules.SpaceBehaviour.Passive) all.Add(Rules.SpaceOrder.Behave(s.Id, Rules.SpaceBehaviour.Passive));
+                else if (s.Id == waits && v.Tick >= 1)
+                {
+                    bool now = v.Ship(foe) == null && v.Tick > 50 && mark == null; var must = now ? Rules.SpaceBehaviour.Aggressive : Rules.SpaceBehaviour.Passive; if (s.Behaviour != must) all.Add(Rules.SpaceOrder.Behave(s.Id, must)); var t = v.Scene.Ships[Rest]; long dx = s.Motion.Xmm - t.X, dy = s.Motion.Ymm - t.Y, far = Rules.SpaceMath.Length(dx, dy);
+                    if (now && v.Ship(Rest) != null) { if (s.Order?.Target != Rest) all.Add(Rules.SpaceOrder.Attack(s.Id, Rest)); } else if (s.Order == null && far > 4_500_000) all.Add(Rules.SpaceOrder.Move(s.Id, (t.X + dx * 4_000 / (far / 1000), t.Y + dy * 4_000 / (far / 1000))));
+                }
                 else if (s.Id == field) { var to = Off ? Rules.FieldSwitch.Off : Rules.FieldSwitch.On; if (v.Tick >= 30 && s.Field?.Switch != to) all.Add(Rules.SpaceOrder.Field(s.Id, to)); }
                 else if (v.Ship(foe) != null) { if (s.Order is not { Kind: Rules.SpaceOrderKind.Attack }) all.Add(Rules.SpaceOrder.Attack(s.Id, foe)); }
                 else if (s.Order == null && mark != null) all.Add(Rules.SpaceOrder.Move(s.Id, (mark.Motion.Xmm, mark.Motion.Ymm)));
