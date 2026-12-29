@@ -137,6 +137,7 @@ public sealed partial class SpaceShip
     internal int LastTurn = -1;     // the tick in which it was last its turn with that. rule: m7-space-battle §7.4 (The work is shared out)
 
     internal Plan? Cleared;         // the way it has last asked its smaller friends to clear. rule: m7-space-battle §7.10
+    internal ImmutableArray<int> NotAsked = ImmutableArray<int>.Empty; // big friends in that way that it asks when it has done looking for a better one. rule: m7-space-battle §7.10
     internal bool OwnWill;          // the order is the ship's own: an aggressive ship picks its targets. rule: m7-space-battle §9
     internal int GhostAt, BiggerAt; // not before this tick does it leave a target of its own again, for one it sees, and for a big one. rule: m7-space-battle §9 (order 147)
     internal int Meant = -1;        // the enemy that the player's contact turned out to be: his order, although the ship took it. rule: m7-space-battle §24.4
@@ -395,7 +396,9 @@ public sealed partial class SpaceBattle
         if (Result != null) return;
         Tick++;
         TakeOrders();
-        foreach (var s in _ships) if (s.Plan != s.Cleared) { s.Cleared = s.Plan; ClearTheWay(s); }
+        foreach (var s in _ships)
+            if (s.Plan != s.Cleared) { s.Cleared = s.Plan; s.NotAsked = ClearTheWay(s, _ships); }
+            else if (!s.NotAsked.IsEmpty) s.NotAsked = ClearTheWay(s, s.NotAsked.Select(i => _ships[i]));
         foreach (var s in _ships)
         {
             if (s.Gone) continue;
@@ -1171,18 +1174,22 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// The way of a ship under way to a place is laid out: every smaller friend that it leads through clears it at once, not when the ship arrives. One under way
     /// itself lays its own way out anew, clear of this one, a big one on the way that it has as long as the other is more than 5 s off; one that lies there goes aside, and back when the ship has passed.
+    /// Two big ones that got their orders in the same tick, each to a place: while the bigger one still looks for its first way the other keeps the one that it has, as long as they are more than 5 s apart. Those are given back, and asked
+    /// again in the next tick; all others are asked once.
     /// rule: m7-space-battle §7.10
     /// </summary>
-    private void ClearTheWay(SpaceShip s)
+    private ImmutableArray<int> ClearTheWay(SpaceShip s, IEnumerable<SpaceShip> friends)
     {
-        if (!HasWay(s) || s.YieldsTo >= 0 || s.Order is not { Kind: not (SpaceOrderKind.Escort or SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) } || Data.Params.YieldTicks == 0) return;
-        foreach (var f in _ships)
+        var later = ImmutableArray<int>.Empty;
+        if (!HasWay(s) || s.YieldsTo >= 0 || s.Order is not { Kind: not (SpaceOrderKind.Escort or SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) } || Data.Params.YieldTicks == 0) return later;
+        foreach (var f in friends)
         {
             if (f.Id == s.Id || f.YieldsTo >= 0 || !Clears(f, s) || !Meets(s, s.Plan!, f)) continue;
             if (HasWay(f))
             {
                 if (f.Plan!.Start >= _done) continue; // it has laid it out just now and reckons with this one
                 bool far = BigFriends(s, f) && ToPlaces(s, f) && f.PlanFor == f.Order && MeetsIn(s, s.Plan!, f) > OnTicks;
+                if (far && s.Search is { Why: PlanReason.Order } && f.ToldAt == s.ToldAt && Data.Params.WaitsForItsChoice) { later = later.Add(f.Id); continue; } // it may find a better one yet, and nobody gives up a good flight for one that is not flown
                 MakePlan(f, PlanReason.Blocked);
                 if (far && f.Search != null) f.Search.FliesOn = true;
                 continue;
@@ -1195,6 +1202,7 @@ public sealed partial class SpaceBattle
             }
             Yield(f, s);
         }
+        return later;
     }
 
     private bool Meets(SpaceShip s, Plan p, SpaceShip f) => MeetsIn(s, p, f) >= 0;
@@ -2060,7 +2068,7 @@ public sealed partial class SpaceBattle
         h.Add(Tick); h.Add((long)Seed); h.Add(_rng.Draws);
         foreach (var s in _ships)
         {
-            h.Add(s.M); h.Add(s.B); h.Add(s.EngineHits); h.Add(s.RetryAt); h.Add(s.NoWaySince); h.Add(s.Threat); h.Add(s.ThreatSince); h.Add(s.SideAt); h.Add(s.ShownAt); h.Add(s.TurnedAt); h.Add(s.WatchNose); h.Add(s.WatchSince); h.Add(s.MeetsAt); h.Add(s.WarnedAt); h.Add(s.YieldsTo); h.Add(s.YieldsUntil); h.Add(s.StuckSince); h.Add(s.BoxedUntil); h.Add(s.ShownTill); h.Add((s.OtherStops ? 1 : 0) + (s.Plan == s.Cleared ? 2 : 0) + (s.FoeMet ? 4 : 0) + (s.Plan is { Anew: true } ? 8 : 0) + (s.HotRun ? 16 : 0) + 32 * (s.TurnsIn + 1)); h.Add(s.MetBy); h.Add(s.MetAt); h.Add(s.ShutBy); h.Add(s.LiesAs ?? -1); h.Add(s.LieAt); h.Add(s.Leg); h.Add(s.PlannedTo); h.Add(s.WaitsFor ?? -2); h.Add(s.Plan != null && s.Plan == s.Waits ? 1 : 0); h.Add(s.LookAt); h.Add(s.DodgeAt);
+            h.Add(s.M); h.Add(s.B); h.Add(s.EngineHits); h.Add(s.RetryAt); h.Add(s.NoWaySince); h.Add(s.Threat); h.Add(s.ThreatSince); h.Add(s.SideAt); h.Add(s.ShownAt); h.Add(s.TurnedAt); h.Add(s.WatchNose); h.Add(s.WatchSince); h.Add(s.MeetsAt); h.Add(s.WarnedAt); h.Add(s.YieldsTo); h.Add(s.YieldsUntil); h.Add(s.StuckSince); h.Add(s.BoxedUntil); h.Add(s.ShownTill); h.Add((s.OtherStops ? 1 : 0) + (s.Plan == s.Cleared ? 2 : 0) + (s.FoeMet ? 4 : 0) + (s.Plan is { Anew: true } ? 8 : 0) + (s.HotRun ? 16 : 0) + 32 * (s.TurnsIn + 1)); foreach (int i in s.NotAsked) h.Add(i); h.Add(s.MetBy); h.Add(s.MetAt); h.Add(s.ShutBy); h.Add(s.LiesAs ?? -1); h.Add(s.LieAt); h.Add(s.Leg); h.Add(s.PlannedTo); h.Add(s.WaitsFor ?? -2); h.Add(s.Plan != null && s.Plan == s.Waits ? 1 : 0); h.Add(s.LookAt); h.Add(s.DodgeAt);
             h.Add(s.Order); h.Add(s.Plan?.Mark ?? 0); AddBerth(ref h, s);
             var a = s.Attack;
             h.Add(a.PassSide); h.Add((a.BackingOff ? 1 : 0) + (a.Holding ? 2 : 0) + (a.Approaching ? 4 : 0) + (a.Pressing ? 8 : 0) + (a.Leaves ? 16 : 0));

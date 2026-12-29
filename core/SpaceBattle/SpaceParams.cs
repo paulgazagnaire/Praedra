@@ -84,6 +84,9 @@ public sealed record SpaceParams
     /// <summary>A small ship that a person sent at an enemy together with a big one covers against him again when the hunt had found nobody and he comes into sight; off: it stays a plain escort. rule: m7-space-battle §35.5 (QA-267)</summary>
     public bool CoversAgain { get; init; } = true;
 
+    /// <summary>Of big ships that get their orders to go somewhere in the same tick, the smaller gives up its flight for the bigger one's only when that one has done looking; off: each time it finds a better way. rule: m7-space-battle §7.10</summary>
+    public bool WaitsForItsChoice { get; init; } = true;
+
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
 
