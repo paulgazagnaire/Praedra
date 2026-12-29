@@ -36,6 +36,7 @@ public sealed partial class SpaceCommand
         string they = One ? "it" : "they", them = One ? "it" : "them"; if (Watching) return $"{Listed(Duty.Ships)}: one Admiral guards {them}, one hunts.";
         if (OnGuard) return _view.Trapped != null ? $"Get {Them} out of here. An enemy field holds {them}: find the ship that makes it and destroy it." : $"Keep {Them}{(One && Engined ? " and its engines" : "")} alive until {they} can jump.{(AllOrNone ? $" {Everyone} must get away." : "")}";
         if (AllOrNone && Jailer == null) return $"Stop {Them} before {they} jump: destroy one of them and you have won.";
+        return Jailer is { } j ? $"Destroy {Them}. {(One ? "It" : "They")} cannot leave as long as your {j.Class.Name} holds {them} here." : $"Stop {Them} before {they} {(One ? "jumps" : "jump")}{(!Engined ? "" : Hounds is { } who ? AllAtIt ? $". Send all your ships at {them}: {who} {(who[^1] == 's' ? "go" : "goes")} for {(One ? "its engines when its shield is" : "their engines when their shields are")} down" : $". Break {(One ? "its shield" : "their shields")}, then send {who} at {(One ? "its" : "their")} engines" : $": destroy {them}")}.";
     }
     /// <summary>Every one of them has to get away: one lost and it is over. rule: m7-space-battle §31.7 (`escort all`)</summary>
     bool AllOrNone => Duty.All && !One; string Everyone => Duty.Ships.Length == 2 ? "Both" : "All of them";
@@ -72,7 +73,7 @@ public sealed partial class SpaceCommand
     /// They are big ships: long before such a hull breaks its engines can be shot out, and then it is stopped for good and the battle is over. The Stones lead shot at a Mandate's hull for three minutes before anything said the word (order 224). A Bond is gone before its engines are. rule: m7-space-battle §31.7
     /// </summary>
     bool Engined => Duty.Ships.All(i => _view.Data[_log.Ships[i].Class] is { Small: false });
-    /// <summary>", from 0:46 on": since when the last one was there, while he fought the others. Not when the guard can stop the count: then it was no whole stretch.</summary>
+    /// <summary>", 3 of 4 engines left": the hits on them that the player has seen. Empty before the first one.</summary>
     string EnginesLeft => One && _log.Engines.Where(e => e.Ship == Duty.Ships[0]).Select(e => e.Hits).DefaultIfEmpty(0).Max() is > 0 and var hits ? $", {Math.Max(0, Rules.Flight.EnginesOut - hits)} of {Rules.Flight.EnginesOut} engines left" : "";
     /// <summary>"your Wasps": who of his can shoot at engines at all. Only CIWS aims at them (§12.10); "shoot out its engines from behind" sent the Rakes round, and whoever does that wins 46 instead of 59 of 96 (its critic). Nothing: he has nobody left for it.</summary>
     string Hounds => HoundsOf(_ => true);
@@ -84,7 +85,7 @@ public sealed partial class SpaceCommand
     bool BigUnsent => AllAtIt && _view.Ships.Any(s => s.Side == Side && s.Class is { Small: false, Fighter: null } && s is { Armed: true, ComesHome: false } && s.CannotLeave != "engines" && !Retreats(s.Id) && !Duty.Ships.Any(f => GoesAt(s.Id, f)));
     string HoundsOf(Func<Rules.ShipView, bool> which) => _view.Ships.Where(s => s.Side == Side && s.Class is { Small: true, Troops: 0, Batteries.IsDefaultOrEmpty: false } && which(s)).Select(s => s.Class.Name).ToArray() is { Length: > 0 } all ? all.Distinct().Count() > 1 ? "your small ships" : $"your {all[0]}{(all.Length > 1 ? "s" : "")}" : null;
 
-    (string Text, Color Ink) TaskLine() => Over && _card is not { Visible: true } && Stuck(_view.Result) is { Length: > 0 } stuck ? ($"{(OnGuard && !Watching && stuck.Length == 1 ? $"Your {_log.Ships[stuck[0]].Class}" : Listed(stuck))} cannot jump any more", _view.Result.Winner == 0 && Watching || _view.Result.Winner == Side && !Watching ? Ui.You : Orange) /* the best second of the fight, and it was a small line in the corner (its critic) */ : Duty == null || Over ? ("", Bright) : DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() };
+    (string Text, Color Ink) EscortSays()
     {
         bool own = OnGuard || Watching; float left = FirstJump - _clock; string who = IsConvoy ? own ? "The convoy" : "Their convoy" : OnGuard ? $"Your {_log.Ships[Duty.Ships[0]].Class}" : Listed(Duty.Ships);
         if (!own && Jailer is { } j) return ($"Your {j.Class.Name} holds {(IsConvoy ? "their convoy" : Them)} here", Bright); if (OnGuard && _view.Trapped != null) return ("", Bright); // the line above says who keeps him here
@@ -99,7 +100,7 @@ public sealed partial class SpaceCommand
         get { long all = 0, left = 0; for (int i = 0; i < _view.Scene.Ships.Length; i++) if (_view.Data[_view.Scene.Ships[i].Class] is var c && c.Side != Duty.Side) { all += c.Cost; if (!Lost(i)) left += c.Cost; } return (int)(left * 100 / Math.Max(1, all)); }
     }
     bool Burnt => Duty.Ships.All(Lost);
-    (string Text, Color Ink) TaskLine() => Over && _card is not { Visible: true } && Stuck(_view.Result) is { Length: > 0 } stuck ? ($"{(OnGuard && !Watching && stuck.Length == 1 ? $"Your {_log.Ships[stuck[0]].Class}" : Listed(stuck))} cannot jump any more", _view.Result.Winner == 0 && Watching || _view.Result.Winner == Side && !Watching ? Ui.You : Orange) /* the best second of the fight, and it was a small line in the corner (its critic) */ : Duty == null || Over ? ("", Bright) : DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() };
+    (string Text, Color Ink) RaidSays()
     {
         if (AsksBurnt) return ("", Bright); /* the question above says it */ int left = Raiders; bool enough = left >= Duty.Home; string count = $"{left}% of {(OnGuard || Watching ? "them" : "your fleet")} left, {Duty.Home}% must get home";
         if (!enough) return OnGuard || Watching ? ("They have lost too many: the raid has failed", OnGuard ? Ui.You : Bright) : ("Too few of you are left to go home: now only beating them all wins", Orange);
@@ -108,7 +109,7 @@ public sealed partial class SpaceCommand
 
     /// <summary>The seconds that whoever stands there still needs.</summary>
     float HoldLeft => Math.Max(0, (Duty.Ready - _view.TaskHeld.Ticks) * SpaceLog.Tenth + (_view.TaskStops ? 0 : _view.Tick * SpaceLog.Tenth - _clock));
-    (string Text, Color Ink) TaskLine() => Over && _card is not { Visible: true } && Stuck(_view.Result) is { Length: > 0 } stuck ? ($"{(OnGuard && !Watching && stuck.Length == 1 ? $"Your {_log.Ships[stuck[0]].Class}" : Listed(stuck))} cannot jump any more", _view.Result.Winner == 0 && Watching || _view.Result.Winner == Side && !Watching ? Ui.You : Orange) /* the best second of the fight, and it was a small line in the corner (its critic) */ : Duty == null || Over ? ("", Bright) : DutyIs switch { Rules.SpaceTaskKind.Raid => RaidSays(), Rules.SpaceTaskKind.Hold => HoldSays(), _ => EscortSays() };
+    (string Text, Color Ink) HoldSays()
     {
         if (_view.TaskHeld.Ship < 0 && !OnGuard && !Watching && Takers == "") return ("None of your big ships can get there any more: now only beating them all wins", Orange); if (_view.TaskHeld.Ship < 0) return (Watching ? "" : OnGuard ? $"Keep them off {Place1}" : $"Bring {Takers} to {Place2}{(_called != null ? " of your dead" : "")}", Bright); string who = $"{(OnGuard || Watching ? "The" : "Your")} {_log.Ships[_view.TaskHeld.Ship].Class}";
         if (!_view.TaskStops && LeavesPlace(_view.TaskHeld.Ship) is var off && off <= Leaves0) return ($"{who} leaves {Place2} in {Mathf.CeilToInt(off)} s, {Clocked(HoldLeft)} short{(_view.TaskThere > 1 ? $", {_view.TaskThere - 1} more there" : "")}", Amber);
@@ -296,9 +297,9 @@ public sealed partial class SpaceCommand
     // ---------------------------------------------------------------- the card
 
     /// <summary>The title of a battle that ended with its task, and what became of the ships or the place.</summary>
-    (string Title, Color Ink, string Why) HoldEnds()
+    (string Title, Color Ink, string Why) TaskEnds(Rules.SpaceResult r) => DutyIs switch { Rules.SpaceTaskKind.Raid => RaidEnds(r), Rules.SpaceTaskKind.Hold => HoldEnds(), _ => EscortEnds(r) };
 
-    (string Title, Color Ink, string Why) HoldEnds()
+    (string Title, Color Ink, string Why) EscortEnds(Rules.SpaceResult r)
     {
         var dead = Duty.Ships.Where(Lost).ToArray(); var stuck = Stuck(r); var away = Duty.Ships.Except(dead).Except(stuck).ToArray(); bool through = r.Winner == Duty.Side, all = dead.Length == 0; string part = all && stuck.Length == 0 ? "The convoy" : "Part of the convoy";
         string why = $"{(away.Length == 0 ? "" : $"{Listed(away)} got away. ")}{(all ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(OnGuard && !Watching ? "lost" : "destroyed")}. ")}{(stuck.Length == 0 ? "" : $"{Listed(stuck)} cannot leave any more.")}".Trim();
@@ -339,7 +340,7 @@ public sealed partial class SpaceCommand
         return $"{(others.Length == 1 ? $"{(own ? "Your" : "The")} {_log.Ships[others[0]].Class} turns away." : $"{(own ? "Your" : "The")} other {Said(others.Length)} turn away.")}";
     }
 
-    (string Title, Color Ink, string Why) HoldEnds()
+    (string Title, Color Ink, string Why) RaidEnds(Rules.SpaceResult r)
     {
         bool done = r.Winner != Duty.Side, own = !OnGuard && !Watching; int left = Raiders; string what = Listed(Duty.Ships), home = $"{left}% of {(own ? "your fleet" : "them")} got home, {Duty.Home}% {(done ? "were needed" : "had to")}.", is1 = One ? "is" : "are"; var good = Watching ? r.Winner == 0 ? Ui.You : Orange : r.Winner == Side ? Ui.You : Orange;
         if (done) return (own ? $"{what} {(One ? "burns" : "burn")}, and you are home" : $"{what} {is1} lost", good, home); return Burnt ? (own ? "The price was too high" : "They paid too much", good, $"{what} {is1} burnt, but only {home}") : (own || Watching ? "The raid has failed" : $"{what} {is1} safe", good, own ? $"{what} {is1} still there." : $"{left}% of them got home with nothing done.");
@@ -361,4 +362,3 @@ public sealed partial class SpaceCommand
     /// <summary>The second in which the first shot was fired: from then on somebody held them.</summary>
     float FirstShot => _log.Shots.Count == 0 ? 0 : _log.Shots.Min(s => s.Fired);
 }
-        return Jailer is { } j ? $"Destroy {Them}. {(One ? "It" : "They")} cannot leave as long as your {j.Class.Name} holds {them} here." : $"Stop {Them} before {they} {(One ? "jumps" : "jump")}{(!Engined ? "" : Hounds is { } who ? AllAtIt ? $". Send all your ships at {them}: {who} {(who[^1] == 's' ? "go" : "goes")} for {(One ? "its engines when its shield is" : "their engines when their shields are")} down" : $". Break {(One ? "its shield" : "their shields")}, then send {who} at {(One ? "its" : "their")} engines" : $": destroy {them}")}.";
