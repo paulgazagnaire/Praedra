@@ -34,8 +34,8 @@ instance uniform vec3 mark_face = vec3(0.0, 1.0, 0.0); // which way the wall loo
 #endif
 uniform float sun_strength = 4.8;
 uniform float fire_strength = 1.0;
-#ifdef BURST
 #include "res://Scripts/Battle/Space/steps_back.gdshaderinc"
+#ifdef BURST
 const float thin_light = 0.30; // hard clear ice: the sun comes through where it is thin
 #else
 const float thin_light = 0.050;
@@ -309,6 +309,8 @@ void light() {
 		c += v_sky;
 #ifdef BURST
 		c = stepped_back(c, 0.60, 0.34, 100.0);
+#else
+		c = stepped_back(c, 0.30, 1.1, 2.5); // stones, the moon and its brim go with the ring they lie in (rings_view.gdshader): left as light as before they float on it like paper
 #endif
 		vec3 g = mix(v_gas_dark, v_gas_lit, ATTENUATION);
 #ifndef NO_DOTS
