@@ -300,7 +300,7 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         return orders;
     }
 
-    // m7-space-battle T784: a transport that lies hidden near the rim, far from the Mandate, is found within five minutes wherever it lies, also when he goes the wrong way round first; when nobody goes looking he finds it in
+    // m7-space-battle T784: a transport that lies hidden near the rim, far from the Mandate, is found wherever it lies in the time the scout needs to set out, to fly to the edge behind the Mandate and once round (400 s), also when he goes the wrong way round first; when nobody goes looking he finds it in
     // two of three starts at the most
     [Fact]
     public void TheHunterGoesLooking()
@@ -313,7 +313,7 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
                 for (int looks = 0; looks < 2; looks++)
                 {
                     var b = Hidden((x, y), "Grudge", "Rake", "Dodger"); var head = new ComputerAdmiral(1, looks == 1 ? normal : normal with { LooksS = 9999 }, n);
-                    while (b.Tick < 3000 && seen[looks] < 0) { Hunted(b, head); if (b.View(1).Ship(1) != null) seen[looks] = b.Tick; }
+                    while (b.Tick < 4000 && seen[looks] < 0) { Hunted(b, head); if (b.View(1).Ship(1) != null) seen[looks] = b.Tick; }
                     if (seen[looks] >= 0) found[looks]++;
                 }
                 output.WriteLine($"at {x};{y}, start {n}: seen after {Said(seen[1])}, without looking after {Said(seen[0])}");

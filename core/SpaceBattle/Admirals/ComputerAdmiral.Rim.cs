@@ -9,7 +9,8 @@ public sealed partial class ComputerAdmiral
     private const int Stations = 24;             // so many places on the rim
     private const long RimMm = 1_000_000;        // so far from the edge they lie. DEFAULT
     private const int SpreadTicks = 50;          // so often it asks where that ship can have got to, and whether the way is still the best
-    private const int UnderGuns = 4;             // on the way to the rim a stretch in the reach of a big enemy counts for so much more. DEFAULT
+    private const int UnderGuns = 2;             // a stretch in the reach of a big enemy counts for so much more. With 4 the scout flew away from them first and came to the edge behind them last. DEFAULT
+    private const long AloneMm = 4_000_000;      // a ship of the task that far from every big ship of its side has left their line. DEFAULT
     private const long TurnsMm = 6_000_000;      // and to turn round, or to begin somewhere else, for so much. DEFAULT
     private const long RoundMm = 2_000_000;      // round the enemy it flies so far, or twice as far, aside of the straight way. DEFAULT
     private const long LikelyMm = 2_000_000;     // so far from where it began it is half as likely as there. DEFAULT
@@ -57,14 +58,14 @@ public sealed partial class ComputerAdmiral
     private bool Began((long X, long Y) q) => _p.View.Scene.Places == 1 - _side && _p.View.Scene.Third is { } third ? third.Behind(q.X, q.Y) >= 0 : SpaceMath.Length(q.X - _theirs.X, q.Y - _theirs.Y) < BehindMm;
 
     /// <summary>
-    /// As long as one of the ships they came for has not been seen: a party for each of them, two at the most, and no two the same way round. They set out soon after the first contact, on Easy much later
+    /// As long as one of the ships they came for has not been seen: a party for each of them and for each that is known and alone, two at the most, and no two the same way round. They set out soon after the first contact, on Easy much later
     /// (`LooksS`). A small ship sets out from the start when two are to be found, or on Hard, as long as another one stays with the fleet as its eyes; a big one never does: whoever splits up on the way in is beaten one by one.
     /// </summary>
     private void Look(SpaceTask task, List<Known> prey)
     {
         if (_touchAt < 0 && InTouch()) _touchAt = _p.Tick;
         bool late = _touchAt >= 0 && _p.Tick - _touchAt >= _d.LooksS * 10, looks = prey.Count < _p.View.TaskLeft && (late || _d.LooksAtOnce || !Beginner && _wereMost > 1) && _canBe.Any(t => t <= _p.Tick);
-        while (looks && _parties.Count < Math.Min(2, _p.View.TaskLeft - prey.Count)) _parties.Add(new Party());
+        while (_parties.Count < Math.Min(2, (looks ? _p.View.TaskLeft - prey.Count : 0) + (Beginner ? 0 : prey.Count(Alone)))) _parties.Add(new Party());
         foreach (var party in _parties)
             if (looks && (late || party.Scout >= 0 || _p.Small.Count > 1 + _parties.Count(q => q.Scout >= 0))) Ahead(party);
             else party.Scout = -1;
@@ -73,6 +74,9 @@ public sealed partial class ComputerAdmiral
             if (guns-- > 0) Gun(party, prey, late && looks && _parties.TrueForAll(q => q.Scout < 0));
             else (party.Gun, party.At) = (-1, -1);
     }
+
+    /// <summary>It is known, and none of their big ships is near it: a gun goes there at once, whoever has come for it does not wait for the line. rule: m7-space-battle §30.9</summary>
+    private bool Alone(Known f) => !_p.Foes.Exists(b => !b.Class.Small && b.Id != f.Id && Picture.Far(b.M, f.M) < AloneMm);
 
     /// <summary>The small one of them: the fastest that is free. When it is shot, the next one goes.</summary>
     private void Ahead(Party party)
