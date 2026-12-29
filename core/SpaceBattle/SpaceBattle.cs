@@ -569,12 +569,12 @@ public sealed partial class SpaceBattle
             if (now >= 0 && (CanHurt(s, _ships[now]) || SmallShips.Stays(_ships[now].Class, _ships[now].Shield))) return;
             var one = OneForAll(s); // rule: m7-space-battle §9 (order 226)
             var cause = one == null ? Cause(s) : CameFor(s, one) ? one : null;
-            var prey = one ?? cause ?? Worst(s) ?? Prey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
+            var prey = one ?? cause ?? Worst(s) ?? NextPrey(s) ?? (friend == null && now < 0 && s.Armed ? Nearest(s, _ => true) : null);
             if (prey != null) { Take(s, AsBefore(s, prey.Id), true, passesBy: cause == null && !s.Class.Small && Prey(s) is { } near && near != prey && (one == null || Worst(s) == one), cause: cause != null); return; }
             if (friend == null) return;
             s.Returned = true;
         }
-        int goes = SmallShips.Goes(s.M, now, false, _ships.Where(x => x.Side != s.Side && Seen(s.Side, x)).Select(x => new Foe(x.Id, x.Class, x.M, x.Shield, x.EnginesOut)).ToList());
+        int goes = Joins(s, now, SmallShips.Goes(s.M, now, false, _ships.Where(x => x.Side != s.Side && Seen(s.Side, x) && !Shuns(s, x)).Select(x => new Foe(x.Id, x.Class, x.M, x.Shield, x.EnginesOut)).ToList()));
         if (goes >= 0 && s.Armed) { if (goes != now) Take(s, AsBefore(s, goes), true); }
         else if (s.Order?.Kind != SpaceOrderKind.Escort) Take(s, SpaceOrder.Escort(s.Id, friend.Id, PlaceBeside(s, friend)), true);
     }
@@ -586,6 +586,7 @@ public sealed partial class SpaceBattle
     /// </summary>
     private bool Turns(SpaceShip s)
     {
+        if (LetsGo(s) is { } other) { LetGoOf(s, other); return true; }
         if (Data.Params.TurnsTicks == 0 || HasDoneIt(s) || Better(s, out bool ghost) is not { } to || Tick < (ghost ? s.GhostAt : s.BiggerAt)) return false;
         if (ghost) s.GhostAt = Tick + Data.Params.TurnsTicks; else s.BiggerAt = Tick + Data.Params.TurnsTicks;
         Take(s, AsBefore(s, to.Id), true, leaves: s.Order!.Target);
@@ -614,10 +615,10 @@ public sealed partial class SpaceBattle
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
     private SpaceShip? NextFriend(SpaceShip s) => _ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Gone && !f.Class.Small).MinBy(f => Apart(s.M, f.M));
 
-    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false)
+    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false, bool outOfReach = false)
     {
         if (!ownWill) { s.Meant = s.Hunted = -1; NoteLetGo(s, order); }
-        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause }, Own(s));
+        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause, OutOfReach = outOfReach }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
             s.Behaviour = order.Behaviour;
@@ -713,7 +714,7 @@ public sealed partial class SpaceBattle
         SpaceShip? worst = null;
         foreach (var x in _ships) // by id
         {
-            if (x.Side == s.Side || !Seen(s.Side, x) || !InReach(s, x, soon) || fits?.Invoke(x) == false) continue;
+            if (x.Side == s.Side || !Seen(s.Side, x) || !InReach(s, x, soon) || Shuns(s, x) || fits?.Invoke(x) == false) continue;
             long threat = SpaceDamage.Threat(Data, x.Fighting, own), d = Gap(s.Class, s.M, x.Class, x.M);
             if (threat > most || worst != null && threat == most && d < least) (worst, most, least) = (x, threat, d);
         }
@@ -727,8 +728,8 @@ public sealed partial class SpaceBattle
     {
         SpaceShip? best = null;
         long least = long.MaxValue;
-        foreach (var x in _ships) if (Seen(s.Side, x) && x.Side != s.Side && fits(x) && Apart(s.M, x.M) is var d && d < least) { least = d; best = x; }
-        return best;
+        foreach (var x in _ships) if (Seen(s.Side, x) && x.Side != s.Side && fits(x) && !Shuns(s, x) && Apart(s.M, x.M) is var d && d < least) { least = d; best = x; }
+        return best ?? (s.LetGoOf >= 0 && _ships[s.LetGoOf] is var left && Shuns(s, left) && Seen(s.Side, left) && fits(left) ? left : null); // nobody else is there
     }
 
     /// <summary>

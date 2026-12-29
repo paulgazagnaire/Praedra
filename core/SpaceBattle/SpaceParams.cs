@@ -355,6 +355,10 @@ public sealed record SpaceParams
     public bool FightsOn { get; init; } = true;
     /// <summary>A ship leaves a target that it took by itself, out of sight or small, for a better one in reach, once in so many ticks at most; 0: it never does. Admiral (order 147). rule: m7-space-battle §9</summary>
     public int TurnsTicks { get; init; } = 100;
+    /// <summary>A ship lets go of an enemy that it took by itself when that one has been out of its reach for so many ticks and another one is in reach; 0: it never does. Admiral (order 231). rule: m7-space-battle §9</summary>
+    public int LetsGoTicks { get; init; } = 30;
+    /// <summary>And for so many ticks it does not choose that one again, unless it comes back into reach. Admiral (order 231). rule: m7-space-battle §9</summary>
+    public int ShunsTicks { get; init; } = 100;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
     public int NoFightTicks { get; init; } = 300;
 
