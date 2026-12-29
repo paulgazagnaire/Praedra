@@ -70,7 +70,7 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(SpaceChase.WhyNot(both, 1)); // the side that ran
     }
 
-    // m7-pursuit C7: with nothing left that can hurt the hunters it is a flight and no fight: troop ships, a Tender, also with its squadrons, for they take no shield down. A Mandate beside them, and it is one; or a hunter whose shield is broken for good, and squadrons for him
+    // m7-pursuit C7: with nothing left that can hurt the hunters it is a flight and no fight: troop ships, a Tender, also with its squadrons, for they take no shield down. A Mandate beside them, and it is one; or a hunter whose shield is broken for good, and bombers for him
     [Theory]
     [InlineData("Bond+Bond II", true)]
     [InlineData("Bond+Tender", true)]
@@ -78,7 +78,8 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
     [InlineData("Bond+Tender(Gleaner)", true)]
     [InlineData("Bond+Tender(Thresher)", true)]
     [InlineData("Bond+Tender(Thresher)", false, true)]
-    [InlineData("Bond+Tender", false, true)] // its own CIWS does something to a bare hull, as that of a Bond II does
+    [InlineData("Bond+Tender(Gleaner)", true, true)] // no bomber, and a Rake has armour
+    [InlineData("Bond II+Tender", true, true)] // CIWS does something to bare engines, and that wins nothing
     [InlineData("Bond+Bond", true, true)]
     public void OnlyAFlight(string ran, bool flight, bool bare = false)
     {
@@ -87,7 +88,7 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.False(SpaceChase.OnlyFlight(b, 1)); // nobody has run yet
         Fought(b, new RunsAtOnce(0), new SimpleEnemy(1));
         Assert.Contains(b.Ships, s => s.Side == 0 && s.Fate is ShipFate.Left or ShipFate.GotAway);
-        Assert.Equal(flight, SpaceChase.OnlyFlight(b, 1));
+        Assert.Equal(flight, SpaceChase.OnlyFlight(b, 1)); var chase = SpaceChase.Start(b, 1, Shallows, 1).Battle(); Assert.Equal((flight, false), (chase.OnlyFlees(0), chase.OnlyFlees(1))); // the chase itself knows it too, before its first tick
     }
 
     // m7-pursuit C13: what a flight will come to: each of those who ran is told of once, caught, perhaps, or away, none of the hunters is lost, and the same question has the same answer

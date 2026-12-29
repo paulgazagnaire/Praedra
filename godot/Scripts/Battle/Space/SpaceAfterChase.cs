@@ -22,7 +22,7 @@ public partial class SpaceCommand
     bool HuntsMe => Chased && Hunter != Side; Rules.HuntedEnemy _hunted; Rules.Withdrawal _withdraws; bool _toldDoor;
 
     /// <summary>What the first line in the corner says of a chase.</summary>
-    string ChaseAim() => HuntsMe && Chase != null && Rules.SpaceChase.OnlyFlight(Chase.First, Hunter) /* nobody could hold them off */ ? "They are right behind you. Run until your drives are cold." : HuntsMe ? "They are right behind you. Run until your drives are cold, and let one ship hold them off if you must." : "You are right behind them. Stop them before their drives are cold.";
+    string ChaseAim() => HuntsMe && _host.OnlyFlees /* nobody could hold them off */ ? "They are right behind you. Run until your drives are cold." : HuntsMe ? "They are right behind you. Run until your drives are cold, and let one ship hold them off if you must." : "You are right behind them. Stop them before their drives are cold.";
     /// <summary>They have made up their mind: who runs, and who turns round for the others. He would see it a few seconds later. rule: m7-pursuit §C4</summary>
     void TellDoor()
     {

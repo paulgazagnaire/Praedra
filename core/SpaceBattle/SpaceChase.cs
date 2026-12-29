@@ -78,7 +78,7 @@ public sealed class SpaceChase
     /// (48 chases of a Tender or a Nest with every kind: not a point of hull, m7-space-battle §14.11). For them it is a flight and no fight, and the end card says so. rule: m7-pursuit §C7
     /// </summary>
     public static bool OnlyFlight(SpaceBattle ended, int hunter) => Hunted(ended, hunter).ToList() is { Count: > 0 } ran
-        && !ran.Exists(t => Hunters(ended, hunter).Any(h => ended.CanHurtRested(t, h))) && (Hunters(ended, hunter).All(SpaceBattle.ShieldsRested) || Aboard(ended, ran).All(a => a.Length == 0));
+        && ended.Harmless(ran, Hunters(ended, hunter).ToList(), Aboard(ended, ran).SelectMany(a => a).Select(f => ended.Data[f]).ToList());
 
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
