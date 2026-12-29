@@ -39,7 +39,7 @@ public sealed partial class SpaceBattle
     private SpaceShip? OneForAll(SpaceShip s)
     {
         var with = SentWith(s);
-        return with.Count > 1 && (AtBy(s, with).FirstOrDefault() ?? ChooseTogether(with)) is { } one && CanHurt(s, one) && (CameFor(s, one) || InReach(s, one, SoonTicks) || Worst(s) == null) ? one : null;
+        return with.Count > 1 && (AtBy(s, with).FirstOrDefault() ?? ChooseTogether(with)) is { } one && CanHurt(s, one) && !Shuns(s, one) && (CameFor(s, one) || InReach(s, one, SoonTicks) || Worst(s) == null) ? one : null;
     }
 
     /// <summary>Of the enemies that every one of them can hurt, or the most of them, for one may have lost its guns: what they came for; else the one that most of them have in reach or could have there in twenty seconds, of those the one whose guns do the most to
@@ -56,5 +56,5 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>It is at a small enemy that it took by itself, and one that was sent with it has turned to a big one: it does the same when that one is in reach, or will be soon. rule: m7-space-battle §9 (orders 147, 226)</summary>
-    private SpaceShip? TurnsWithThem(SpaceShip s) => AtBy(s, SentWith(s)).FirstOrDefault(t => !t.Class.Small && InReach(s, t, SoonTicks));
+    private SpaceShip? TurnsWithThem(SpaceShip s) => AtBy(s, SentWith(s)).FirstOrDefault(t => !t.Class.Small && InReach(s, t, t.Id == s.LetGoOf ? 0 : SoonTicks));
 }
