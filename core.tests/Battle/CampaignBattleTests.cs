@@ -407,6 +407,16 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains(sent, o => o.Order.Ship >= flown.Ships.Count && o.Order.Kind == SpaceOrderKind.Recall);
     }
 
+    // m7-campaign-battles CB60: the head that guards a harvester knows that it must stay, the raider's does not
+    [Fact]
+    public void CB60_TheGuardOfAHarvesterKnowsIt()
+    {
+        var fight = CampaignFight.Of(Force(Unit("Rake"), Unit("Rake"), Unit("Rake"), Unit("Warrant"), Unit("Warrant"), Harvester()) with { Defender = 0 }, Places);
+        Assert.True(Assert.IsType<ComputerAdmiral>(fight.Admiral(0, AdmiralGrade.Normal)).Stays);
+        Assert.IsType<Withdrawal>(fight.Admiral(1, AdmiralGrade.Normal));
+        Assert.False(Assert.IsType<ComputerAdmiral>(SpaceFight.Head(fight.Scene, 1, AdmiralGrade.Normal, 7)).Stays);
+    }
+
     // m7-campaign-battles CB57: a field holds those who run, and they are on their way to where it comes from. It goes off: they go on, for it may come back. It goes off because its ship is gone: they run at once
     [Theory]
     [InlineData(false)]

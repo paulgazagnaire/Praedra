@@ -50,6 +50,9 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     /// <summary>Its numbers: those of its grade, or the ones it was made with.</summary>
     internal AdmiralDials Dials(SpaceData data) => _d ??= data.Admirals[(int)_grade];
 
+    /// <summary>It guards something that falls when none of its ships stays, a harvester: nobody goes home because nothing is decided, or because it is the weaker one. Whoever can hurt nobody any more still leaves. rule: m7-campaign-battles §Who runs</summary>
+    public bool Stays { get; init; }
+
     public AdmiralPlan Plan { get; private set; }
     public string Story => string.Join(", ", _story);
 
@@ -139,10 +142,10 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         }
         // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
         if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
-        if (_p.View.Trapped == null && (LosesAlone() || Drawn() || NoEnd())) _enough = true; // a field lets nobody go: they fight on
+        if (_p.View.Trapped == null && !Stays && (LosesAlone() || Drawn() || NoEnd())) _enough = true; // a field lets nobody go: they fight on
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
-        if (own * 100 < foes * WeakPercent && !Takes) _enough = true;
+        if (own * 100 < foes * WeakPercent && !Takes && !Stays) _enough = true;
         else _hurtAt = _p.Tick - DryTicks;
     }
 
