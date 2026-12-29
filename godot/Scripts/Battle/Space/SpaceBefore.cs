@@ -27,7 +27,7 @@ public partial class SpaceBefore : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design); _leaders = Rules.SpaceLeaders.Load(data);
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
-        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Kept = 0, Admirals = _own.Known(_leaders) }; Kept1();
+        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Kept = 0, Admirals = _own.Known(_leaders) }; Kept1(); _turned = CameFrom();
         Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
@@ -94,6 +94,17 @@ public partial class SpaceBefore : Control
     Rules.SpaceFight Listed(SpaceChoice c) => _fights.FirstOrDefault(f => f.Id == c.Fight)?.On(c.Grade);
     /// <summary>Those of this side that are not there at the start: they wait in the Deep and come for the ones that are lost. rule: m7-space-battle §32</summary>
     internal ImmutableArray<Rules.FleetShip> Later(int side) => Listed(_now)?.Later[side] ?? [];
+    /// <summary>The page is opened anew, after a battle or another day, on the other side of a fight: which fight that was, by its place, its fleets and who attacks, so that a click back still brings it back with its task.</summary>
+    (SpaceChoice Was, SpaceChoice Now) CameFrom()
+    {
+        if (_now is not { Fight: SpaceChoice.Own, Kept: 0, Given: { } given } || _now.Side == given.Side) return default;
+        foreach (var f in _fights.Where(f => f.Side == given.Side))
+        {
+            var was = Of(f) with { Over = _now.Over }; var other = Graded(was, Rules.AdmiralGrade.Normal).From(_now.Side); if (was.Given != given || other.Place != _now.Place || other.Comes != _now.Comes && !_now.Said || Enumerable.Range(0, 2).Any(s => other.Fleets[s].Line != _now.Fleets[s].Line)) continue;
+            return (was with { Admirals = _now.Admirals == _leaders.Pair(f.Id) ? null : _now.Admirals }, _now);
+        }
+        return default;
+    }
     void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now.From(side)); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal).From(side)); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role, Said = true }); }
     void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = Graded(_now with { Grade = grade }); _own = _own with { Grade = grade }; Keep(); }

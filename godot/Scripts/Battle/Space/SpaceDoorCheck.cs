@@ -271,7 +271,11 @@ public partial class SpaceDoorCheck : Node
     IEnumerable<bool> PlainSide()
     {
         foreach (bool b in On("fight the-convoy")) yield return b; int side = Page.Now.Side; Check("the fight itself says nothing about a plain battle", !Page.Plain && Page.Now.Fight == "the-convoy"); foreach (bool b in All(On($"lead {1 - side}"), Shot("the other side of a fight with a task"))) yield return b; Check("from the other side it is a plain battle, and the page says so", Page.Plain && Page.Now.Side == 1 - side); foreach (bool b in On("enemy 2")) yield return b; Check("also when he changes who is how hard", Page.Plain);
-        foreach (bool b in On($"lead {side}")) yield return b; Check("a click back brings the fight back, with its task", !Page.Plain && Page.Now.Fight == "the-convoy" && Page.Now.Side == side && (int)Page.Now.Grade == 2); foreach (bool b in All(On("enemy 1"), On("fight five-wasps"))) yield return b; foreach (bool b in On($"lead {1 - Page.Now.Side}")) yield return b; Check("and nothing is said where there was no task", !Page.Plain); foreach (bool b in All(On("fight what-the-hand-left"), Shot("the list of fights"))) yield return b;
+        foreach (bool b in On($"lead {side}")) yield return b; Check("a click back brings the fight back, with its task", !Page.Plain && Page.Now.Fight == "the-convoy" && Page.Now.Side == side && (int)Page.Now.Grade == 2); 
+        // the same after the page was closed and opened again, as after every battle
+        foreach (bool b in All(On($"lead {1 - side}"), On("back"), Click("Battle test mode"), Drawn())) yield return b; Check("opened again, the page still knows that this is the other side of a fight", Page.Plain && Page.Now.Side == 1 - side);
+        foreach (bool b in On($"lead {side}")) yield return b; Check("and a click back brings the fight back with its task", !Page.Plain && Page.Now.Fight == "the-convoy" && Page.Now.Side == side);
+        foreach (bool b in All(On("enemy 1"), On("fight five-wasps"))) yield return b; foreach (bool b in On($"lead {1 - Page.Now.Side}")) yield return b; Check("and nothing is said where there was no task", !Page.Plain); foreach (bool b in All(On("fight what-the-hand-left"), Shot("the list of fights"))) yield return b;
         // whoever takes the other side of a fight attacks where the first one defends; what he has set himself stays (the Specials lead, 27 December, 19:55)
         var other = new List<string>(); int turned = 0; var moved = new List<string>();
         foreach (var f in Praedra.Core.SpaceBattle.SpaceFight.All(SpaceRecords.Design))
