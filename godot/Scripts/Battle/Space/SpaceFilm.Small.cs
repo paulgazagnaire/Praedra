@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 public partial class SpaceFilm
 {
     IEnumerable<int> Smalls() => Opt("part", "empty") switch { "wall" => Wall(), "pointer" => OnlyLooks(), "gone" => GoneShip(), "once" => OnceIsNoHand(), "first" => FirstSecond(), "held" => HeldStill(), "corner" => InCorner(), _ => EmptyBays() };
-    /// <summary>Enemies who come to the middle of the field, fly to and fro there and shoot at nobody. They have to keep flying: a ship that is Passive and lies still with dark engines is not seen from two kilometres away (24.5), and two of these checks waited 200 s for one.</summary>
+    /// <summary>Enemies who come to the middle of the field, fly to and fro there and shoot at nobody. They have to keep flying: a ship that is Passive and lies still with dark engines is not seen from two kilometres away (24.5), and one of these checks waited 200 s for them.</summary>
     sealed class Comer : Rules.ISpaceCommander
     {
         public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v)
@@ -38,7 +38,7 @@ public partial class SpaceFilm
     /// <summary>Enemies who fall one after the other: only the last line says who goes on to whom, the older ones say what has happened.</summary>
     IEnumerable<int> Wall()
     {
-        var foes = Rules.SpaceFleet.Parse(Opt("foe", "Rake*4+Shiv")); foes = foes with { Ships = [.. foes.Ships.Select(s => s with { HullMilli = 450_000 })] }; foreach (int i in Stage(new Comer(), Opt("fleet", "Edict+Mandate*2+Decree"), foes)) yield return i; if (_c.Paused) Hit(Key.Space);
+        var foes = Rules.SpaceFleet.Parse(Opt("foe", "Rake*5")); foes = foes with { Ships = [.. foes.Ships.Select(s => s with { HullMilli = 450_000 })] }; foreach (int i in Stage(new Rules.SimpleEnemy(1), Opt("fleet", "Mandate*3+Decree*2"), foes)) yield return i; if (_c.Paused) Hit(Key.Space);
         int kills = 0, most = 0, twice = 0, dead = 0, said = 0; string bad = ""; float last = -99, soonest = 1e9f, told = -99; bool kept = false; foreach (int m in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(m, (0, -1_500_000)));
         while (View.Result == null && _c.Clock < 420)
         {
