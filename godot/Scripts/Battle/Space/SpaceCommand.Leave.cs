@@ -57,6 +57,18 @@ public partial class SpaceCommand
         var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will hardly live that long." : late.Length == _chosen.Count ? "They will hardly live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will hardly live that long." : $"{late.Length} of them will hardly live that long.";
     }
 
+    readonly Dictionary<int, int> _lateHome = new(); float _lateHomeAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateHomeAsk; const float LateAgain = 2; const int LateStays = 3; // seconds of the battle; so many times in a row the forecast must say that it lives after all
+    /// <summary>The same for one that has been sent off: whoever pressed R read "Leaving, 81 s" over a ship that was dead 15 s later (River of Stone as a stranger). Asked every two seconds while it is on its way and hurt; said at the first yes and taken back after the third no in a row. Counted over 84 battles (records/leaving-too-late.txt): two yeses warned later and were no surer, and with a shorter memory the words came and went over the same ship.</summary>
+    void AskLateHome()
+    {
+        bool stands = _host.Paused; if (_lateHomeAsk is { IsCompleted: true } told) { _lateHomeAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); }
+        if (Over || Watching || _lateHomeAsk != null) return; var view = _view; int[] ships = Own().Where(s => s.CannotLeave == null && s.HeldBy == null && Hurt(s) && Retreats(s.Id)).Select(s => s.Id).ToArray(); foreach (int gone in _lateHome.Keys.Except(ships).ToArray()) _lateHome.Remove(gone);
+        bool fresh = ships.Any(i => !_lateHome.ContainsKey(i)); if (ships.Length == 0 || !fresh && (stands || Math.Abs(_clock - _lateHomeAt) < LateAgain)) return; _lateHomeAt = _clock; if (stands) ships = [.. ships.Where(i => !_lateHome.ContainsKey(i))]; /* while the battle stands the answer stays the same: once for each. "It will hardly live that long" stood on the button before R, and "Leaving, 46 s" as long as he looked at it afterwards (its critic) */ (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateHomeAsk = System.Threading.Tasks.Task.Run(Asks);
+        void Take((int Ship, bool Late)[] all) { foreach (var (ship, late) in all) _lateHome[ship] = late ? LateStays : Math.Max(0, _lateHome.GetValueOrDefault(ship) - 1); }
+    }
+    /// <summary>This one is on its way out and will hardly live so long.</summary>
+    public bool HardlyHome(int ship) => _lateHome.GetValueOrDefault(ship) > 0 && Retreats(ship);
+
     // ---------------------------------------------------------------- who is leaving
 
     /// <summary>A ship that leaves. Seconds: until it is gone; NaN: nobody can say. Counts: its jump drive counts them; else they are the rules' own forecast (Sure) or what the player could measure himself.</summary>
@@ -123,7 +135,7 @@ public partial class SpaceCommand
             // it looks out from behind a panel, or others crowd it: the nearest room there is, on a name before nowhere
             Vector2? Near(Func<Vector2, bool> good) => Enumerable.Range(16, 20 * 16).Select(i => mid + Vector2.FromAngle(i % 16 * Mathf.Pi / 8) * (i / 16 * 20 * k)).Where(good).Select(p => (Vector2?)p).FirstOrDefault();
             if ((n >= 0 ? places[n] : Near(Free) ?? Near(Fits)) is not { } there) continue;
-            Say(there, text, call != null ? Red : held != null || going.Kept ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
+            Say(there, text, call != null || s.You && held == null && HardlyHome(v.Id) ? Red : held != null || going.Kept ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
         }
     }
     /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>
@@ -190,13 +202,15 @@ public partial class SpaceCommand
         bool won = r.Winner == Side; int[] Of(bool hand, bool dead) => _log.Ships.Where(s => s.Hand == hand && !StillWaits(s.Id) && _log.Deaths.Any(d => d.Ship == s.Id) == dead).Select(s => s.Id).ToArray(); var fled = Of(!won, false); bool saved = Saved(won ? 1 - Side : Side);
         string dead = won && _view.Ships.Where(s => s.Side == Side && s.Class.Armoured && (s.State & 4) != 0).Select(s => s.Id).ToArray() is { Length: > 0 } lame ? $" Your {_log.Ships[lame[0]].Class}'s engines are dead." : "";
         if (!won && r.Winner >= 0 && r.Reason == Rules.SpaceEndReason.Helpless && _away.Any(Yours) && _view.Ships.Where(s => s.Side == Side).All(s => Retreats(s.Id))) return saved ? ("You left the field", Look.Text, null) : ("You lost", Orange, null); // the rules end it when only small ones are still on their way out
-        if (won && r.Reason == Rules.SpaceEndReason.Helpless && saved && fled.Length > 0) return dead != "" ? ("Crippled", Orange, $"{Listed(fled)} got away.{dead}") : ("You drove them off", Ui.You, null); // the same for them
+        if (won && r.Reason == Rules.SpaceEndReason.Helpless && saved && fled.Length > 0) return dead != "" ? ("Crippled", Orange, $"{Listed(fled)} got away.{dead}") : (Drove, Ui.You, null); // the same for them
         if (r.Reason is not (Rules.SpaceEndReason.Left or Rules.SpaceEndReason.Destroyed) || r.Winner < 0 || fled.Length == 0) return (won ? "You won" : r.Winner < 0 ? "Nobody won" : "You lost", won ? Ui.You : r.Winner < 0 ? Look.Text : Orange, null); foreach (int i in fled) _away.Add(i); // nobody of that side is on the field any more: whoever is not destroyed has left, seen or not
         if (!won) { var lost = Of(true, true); string gone = lost.Length == 0 ? "" : $"{Listed(lost)} {(lost.Length == 1 ? "is" : "are")} lost."; return saved ? ("You left the field", Look.Text, $"{Listed(fled)} got away. {gone}".TrimEnd()) : ("You lost", Orange, $"{gone} {Listed(fled)} got away."); }
         if (!saved) return ("You won", Ui.You, GotAway(false) + dead);
         if (dead != "") return ("Crippled", Orange, $"{Listed(fled)} got away.{dead}"); var fell = Of(false, true); float hull = LastHull(fled.MaxBy(i => _log.Ships[i].Length)); var rest = fled.OrderByDescending(i => _log.Ships[i].Length).Skip(1).ToArray(); string badly = hull < 0.4f ? rest.Length == 0 ? $"{Listed(fled)} got away, badly hit." : $"{Listed([fled.MaxBy(i => _log.Ships[i].Length)])} got away, badly hit, and {Small(Listed(rest))} with it." : $"{Listed(fled)} got away.";
-        return ("You drove them off", Ui.You, badly + (fell.Length == 0 ? "" : $" You destroyed {Small(Listed(fell))}.")); static string Small(string s) => char.ToLowerInvariant(s[0]) + s[1..];
+        return (Drove, Ui.You, badly + (fell.Length == 0 ? "" : $" You destroyed {Small(Listed(fell))}.")); static string Small(string s) => char.ToLowerInvariant(s[0]) + s[1..];
     }
+    /// <summary>He holds the field, but whoever left it had more left than he has, by what the ships are worth and what is left of their hulls: then nobody was driven off, they broke it off (the Computer admiral lead, 29 December).</summary>
+    string Drove { get { long left(int side, bool stays) => _host.Ended.Ships.Where(s => s.Side == side && (stays ? s.Fate == Rules.ShipFate.OnField : s.Fate is not (Rules.ShipFate.Destroyed or Rules.ShipFate.Waiting))).Sum(s => s.Class.Worth * 100L * Math.Max(0, s.Hull) / Math.Max(1, s.Class.HullMilli)); return left(1 - Side, false) > left(Side, true) ? "They broke off" : "You drove them off"; } }
     /// <summary>At least half of that fleet, by what its ships are worth in a battle, was not destroyed: then it has left the field, and else it has lost, whoever of it got away. Ruling of the Admiral, 2026-12-26.</summary>
     public bool Saved(int side) { var all = _host.Ended.Ships.Where(s => s.Side == side).ToArray(); return 2 * all.Where(s => s.Fate != Rules.ShipFate.Destroyed).Sum(s => s.Class.Worth) >= all.Sum(s => s.Class.Worth); }
     /// <summary>The state of its hull when the player saw it last, 1 to 0; 1 when he never did.</summary>

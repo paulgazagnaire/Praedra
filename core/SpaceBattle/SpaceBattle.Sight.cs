@@ -114,8 +114,18 @@ public sealed partial class SpaceBattle
 
     /// <summary>As <see cref="CanHurt"/>, but with the target's shield up again, if its generator still works: so it meets the hunters. rule: m7-pursuit §C1</summary>
     internal bool CanHurtRested(SpaceShip s, SpaceShip t) => HurtsRestedFrom(s, t) > 0;
+    /// <summary>
+    /// Nobody of these who ran can do anything to any of those who come after them, with the hunters' shields up again: neither with guns (bare engines alone never win a battle, m7-space-battle §15.3) nor with
+    /// their squadrons, which take no shield down (§14.11): they count before a hunter whose shield is broken for good, bombers always and the others when it has no armour. rule: m7-pursuit §C7
+    /// </summary>
+    internal bool Harmless(IReadOnlyList<SpaceShip> ran, IReadOnlyList<SpaceShip> hunters, IReadOnlyList<SpaceClass> wings) =>
+        !ran.Any(s => hunters.Any(t => HurtsFrom(s, t, false, ShieldsRested(t)) > 0)) && hunters.Where(t => !ShieldsRested(t)).All(t => t.Class.Armoured && !wings.Any(f => f.Fighter!.Bomber) || wings.Count == 0);
+    /// <summary>This side has been hunted down here and can only run: nothing it has can hurt anybody. For what the screen says at the start of a chase, here or on the map. rule: m7-pursuit §C7</summary>
+    public bool OnlyFlees(int side) => Scene.HotSide == side && Harmless(_ships.Where(s => !s.Gone && s.Side == side).ToList(), _ships.Where(s => !s.Gone && s.Side != side).ToList(), _fighters.Where(f => !f.Gone && f.Side == side).Select(f => f.Class).ToList());
     /// <summary>The longest reach of its guns that can do something to this ship then; 0 when none can.</summary>
-    internal int HurtsRestedFrom(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0);
+    internal int HurtsRestedFrom(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, true, ShieldsRested(t));
+    /// <summary>Its shield comes up again when it has rested: there is one, and its generator works. rule: m7-pursuit §C1</summary>
+    internal static bool ShieldsRested(SpaceShip t) => t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0;
 
     /// <summary>The longest reach of its guns that can do something to this ship now; 0 when none can.</summary>
     private int HurtsFrom(SpaceShip s, SpaceShip t, bool engines = true) => HurtsFrom(s, t, engines, t.Shield > 0);

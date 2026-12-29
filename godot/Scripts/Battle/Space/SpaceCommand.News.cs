@@ -14,7 +14,7 @@ public partial class SpaceCommand
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
     bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
-    public string[] News => _news.Select(n => n.Text).ToArray(); public bool Ended => _card is { Visible: true };
+    public string[] News => _news.Select(n => n.Text).ToArray(); public string NewsOf(int ship) => _news.LastOrDefault(n => n.Ship == ship && n.Lost).Text; public bool Ended => _card is { Visible: true };
 
     /// <summary>Called for every event of a tick: which of them is news.</summary>
     void Tell(Rules.SpaceEvent e)
@@ -31,7 +31,7 @@ public partial class SpaceCommand
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s when _view.Data[_log.Ships[s.Ship].Class].Batteries.IsDefaultOrEmpty: break; // "Your Bond: guns hit": it has none (the critic of build 33)
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
-            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true, Yours(d.Ship) && TakenBy(d.Ship) is { Length: > 0 } who ? $" to {who}" + FlyOn(d.Ship) : Yours(d.Ship) ? FlyOn(d.Ship) : ""); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
+            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true, Yours(d.Ship) && LostTo(d.Ship) is { Length: > 0 } who ? $" to {who}" + FlyOn(d.Ship) : Yours(d.Ship) ? FlyOn(d.Ship) : ""); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
             case Rules.OrderTaken { OwnWill: true, Leaves: >= 0, Order: var o } turn when Mine(o.Ship): TurnsTo(o.Ship, turn.Leaves, o.Target, turn.OutOfReach); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } go when Mine(o.Ship): GoesOn(o.Ship, o.Target, go.Cause ? _cause : go.HurtsMost ? _worst : ""); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {Which(o.Ship)} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7

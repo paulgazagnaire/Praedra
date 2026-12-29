@@ -89,7 +89,7 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
 
     /// <summary>The same cloud, whatever its colours: what is worked out for one is right for the other.</summary>
     public bool SameShape(CloudLook o) => (this with { Lit = o.Lit, Edge = o.Edge, Body = o.Body, Deep = o.Deep, Pale = o.Pale }).Same(o);
-    public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Heads.SequenceEqual(o.Heads) && Tops.SequenceEqual(o.Tops) && Stars.SequenceEqual(o.Stars) && this with { Rounds = o.Rounds, Heads = o.Heads, Tops = o.Tops, Stars = o.Stars } == o;
+    public bool Same(CloudLook o) => Rounds.SequenceEqual(o.Rounds) && Heads.SequenceEqual(o.Heads) && Tops.SequenceEqual(o.Tops) && Stars.SequenceEqual(o.Stars) && Frays.SequenceEqual(o.Frays) && this with { Rounds = o.Rounds, Heads = o.Heads, Tops = o.Tops, Stars = o.Stars, Frays = o.Frays } == o;
     /// <summary>The same cloud in the field of an Edict: the middle of its rounds goes farther out and it grows as one body round that, as the rules move it. rule: m7-space-battle §20.2</summary>
     public CloudLook Wide()
     {

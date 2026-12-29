@@ -91,7 +91,7 @@ public sealed class Yard : SpaceMap
     {
         if (seen.Over == null) { var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.Put("world_map", _world); world.Put("works_map", _works); world.Put("reach", Reach); world.Put("land_map", _land ??= SpaceWorld.Drained(1536, 9, 0.44f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From))))); }
         SpaceStreams.Under(root, seen, Wind, From, (High, _high), (Middle, _middle), (Low, _low));
-        SpaceGlow.Lamps(root, seen, Bodies().SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
+        SpaceGlow.Lamps(root, seen, AsBuilt.Bodies.SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
         MeshInstance3D Add(SpaceForm form, Transform3D at, bool shades = true) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = shades ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
         int i = 0; foreach (var at in Stands(seen))
@@ -117,7 +117,7 @@ public sealed class Yard : SpaceMap
     }
 
     /// <summary>Where the docks stand in this field, for all that hangs on them: they are the first of the bodies.</summary>
-    IEnumerable<Transform3D> Stands(SpaceSeen seen) => Bodies().Take(Docks.Length).Select(b => SpaceGlow.Place(b, seen));
+    IEnumerable<Transform3D> Stands(SpaceSeen seen) => AsBuilt.Bodies.Take(Docks.Length).Select(b => SpaceGlow.Place(b, seen));
     /// <summary>The cones of light over the docks: from the towers beside the mouth and from the closed end.</summary>
     IEnumerable<SpaceCone> Floods(SpaceSeen seen)
     {
