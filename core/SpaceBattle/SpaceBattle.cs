@@ -798,10 +798,13 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// It has a makeshift way, because there was nothing better when it asked: it waits for another ship, stops first or at every corner, or flies slower. Or it
     /// laid its way out anew because an enemy was there; for a friend it does not, because two friends that both look for a sooner way all the time hold each other up.
-    /// The others may have left since. rule: m7-space-battle §7.5
+    /// The others may have left since. The same on the way to the place where it looks for its target. rule: m7-space-battle §7.5, §10.5 (T749)
     /// </summary>
-    private bool Lingers(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Goes: true } && s.PlannedTo == s.Leg
+    private bool Lingers(SpaceShip s) => s.YieldsTo < 0 && (s.Order is { Goes: true } && s.PlannedTo == s.Leg || LooksForTarget(s) && HasWay(s))
         && s.Plan is { } p && (p.Kind != PlanKind.Normal && !p.Bold || p.Anew && s.FoeMet) && p.Arrive - Tick > 2 * SoonerTicks;
+
+    /// <summary>It attacks somebody it does not see, and flies to the place where it looks for him. rule: m7-space-battle §10.5, §35</summary>
+    private static bool LooksForTarget(SpaceShip s) => s.Order is { Kind: SpaceOrderKind.Attack } && s.Attack.Lost;
 
     /// <summary>
     /// It flies the way that was shown when it got this order, and nobody that its side knows of is on the move but its own escorts: nothing has left its way, and whatever is sooner was looked for before it was shown. It is flown as it was
@@ -836,7 +839,7 @@ public sealed partial class SpaceBattle
     /// <summary>Another way is only taken when it is clear of everybody and clearly sooner. In a preview it must be a plain one as well: not stern first. rule: m7-space-battle §7.10</summary>
     private void LookForSooner(SpaceShip s, bool plain = false)
     {
-        s.Search = _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
+        s.Search = LooksForTarget(s) ? _planner.Look(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true) : _planner.Begin(Request(s, s.Order!), PlanReason.Blocked, onlyClear: true);
         s.Search.NotAfter = s.Plan!.Arrive - SoonerTicks; s.Search.BowFirst = plain; s.Search.NoLonger = plain && s.Plan.Kind != PlanKind.LastWay;
     }
 
