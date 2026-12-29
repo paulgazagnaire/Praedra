@@ -696,39 +696,6 @@ internal static partial class SpaceCmd
     }
 
     /// <summary>
-    /// Leads as the other one does, but knows that only eight ships of his are on the field at once: as long as somebody waits in the Deep he sends his ships without a gun home, all at the start, and each that goes makes room for one that
-    /// waits. With a number, `relief40+simple`, later also a big ship that has less than that percent of its hull, one at a time. rule: m7-space-battle §31.8, §32.2
-    /// </summary>
-    private sealed class Relieves(int side, ISpaceCommander then, int percent) : ISpaceCommander
-    {
-        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
-        {
-            var own = v.Ships.Where(s => s.Side == side).OrderBy(s => s.Id).ToList();
-            var going = own.Where(s => s.Order?.Kind == SpaceOrderKind.Retreat).Select(s => s.Id).ToHashSet();
-            var orders = then.Think(v).Where(o => !going.Contains(o.Ship)).ToList();
-            if (v.Helpless == side || v.Tick % 10 != 0 || v.Reserve.IsDefaultOrEmpty) return orders;
-            var go = own.Where(s => !going.Contains(s.Id) && s.CannotLeave == null && s.Class.LongReachMm == 0 && s.Class.CiwsReachMm == 0).ToList();
-            if (go.Count == 0 && going.Count == 0 && percent > 0) go = own.Where(s => !s.Class.Small && s.CannotLeave == null && s.Hull * 100 < s.Class.HullMilli * percent).OrderBy(s => s.Hull).ThenBy(s => s.Id).Take(1).ToList();
-            return orders.Where(o => !go.Exists(s => s.Id == o.Ship)).Concat(go.Select(s => SpaceOrder.Retreat(s.Id))).ToList();
-        }
-    }
-
-    /// <summary>Whoever plays with one or two clicks still clicks once more for each ship that comes out of the Deep: at the nearest big enemy in sight, else at the nearest one. rule: m7-space-battle §32.2, §31.8</summary>
-    private sealed class Again(int side, ISpaceCommander then) : ISpaceCommander
-    {
-        private readonly HashSet<int> _known = new();
-
-        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
-        {
-            var orders = then.Think(v); var own = v.Ships.Where(s => s.Side == side).OrderBy(s => s.Id).ToList();
-            if (v.Tick == 0) foreach (var s in own) _known.Add(s.Id);
-            if (v.Helpless == side || own.Find(s => !_known.Contains(s.Id)) is not { } one) return orders;
-            if (v.Ships.Where(e => e.Side != side).OrderBy(e => e.Class.Small).ThenBy(e => SpaceMath.Length(e.Motion.Xmm - one.Motion.Xmm, e.Motion.Ymm - one.Motion.Ymm)).ThenBy(e => e.Id).FirstOrDefault() is not { } at) return orders;
-            _known.Add(one.Id); return orders.Where(o => o.Ship != one.Id).Append(SpaceOrder.Attack(one.Id, at.Id)).ToList();
-        }
-    }
-
-    /// <summary>
     /// Leads as the other one does, but one big ship flies to the place that the battle is about and stays there: the Hauler, "a wall of rock", else the one with the most hull left. When it is gone the next one goes.
     /// The player who came to take a place and has read what for. rule: m7-space-battle §31.9
     /// </summary>
