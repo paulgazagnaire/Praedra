@@ -153,6 +153,8 @@ public sealed partial class SpaceShip
     internal void Holding(int ticks) { Holds = ticks; Stood = Math.Max(Stood, ticks); }
     internal bool Told;             // it was told to stop: an aggressive ship then waits for a new order
     internal int Struck = -1;       // engine hits from the next tick on, -1 = no change
+    /// <summary>A ship an escort is about: since when its drive shines, by the order to leave (-1: it does not), and for how many ticks the others saw it by that light alone. For the card of a lost battle: no rule reads it. rule: m7-space-battle §31.7</summary>
+    public int LitAt { get; internal set; } = -1; public int LitSeen { get; internal set; }
     internal int ShownUntil = -1, FiredUntil = -1; // both sides see it until then: held back by an unseen ship; fired. rule: m7-space-battle §6.5, §13.5
     internal int LastHit = int.MinValue / 2, LostHullAt = int.MinValue / 2;
     internal int Soon, SoonAt = int.MinValue / 2; // it was held back by an enemy then, and looked for a way again so many ticks later. rule: m7-space-battle §7.6 (order 174)

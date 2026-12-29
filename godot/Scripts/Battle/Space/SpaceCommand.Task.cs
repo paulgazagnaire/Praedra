@@ -34,9 +34,12 @@ public sealed partial class SpaceCommand
     string EscortAim()
     {
         string they = One ? "it" : "they", them = One ? "it" : "them"; if (Watching) return $"{Listed(Duty.Ships)}: one Admiral guards {them}, one hunts.";
-        if (OnGuard) return _view.Trapped != null ? $"Get {Them} out of here. An enemy field holds {them}: find the ship that makes it and destroy it." : $"Keep {Them}{(One && Engined ? " and its engines" : "")} alive until {they} can jump.";
+        if (OnGuard) return _view.Trapped != null ? $"Get {Them} out of here. An enemy field holds {them}: find the ship that makes it and destroy it." : $"Keep {Them}{(One && Engined ? " and its engines" : "")} alive until {they} can jump.{(AllOrNone ? $" {Everyone} must get away." : "")}";
+        if (AllOrNone && Jailer == null) return $"Stop {Them} before {they} jump: destroy one of them and you have won.";
         return Jailer is { } j ? $"Destroy {Them}. {(One ? "It" : "They")} cannot leave as long as your {j.Class.Name} holds {them} here." : $"Stop {Them} before {they} {(One ? "jumps" : "jump")}{(!Engined ? "" : Hounds is { } who ? $". Break {(One ? "its shield" : "their shields")}, then send {who} at {(One ? "its" : "their")} engines" : $": destroy {them}")}.";
     }
+    /// <summary>Every one of them has to get away: one lost and it is over. rule: m7-space-battle §31.7 (`escort all`)</summary>
+    bool AllOrNone => Duty.All && !One; string Everyone => Duty.Ships.Length == 2 ? "Both" : "All of them";
     /// <summary>The player's ship whose field keeps them here.</summary>
     Rules.ShipView Jailer => Watching ? null : _view.Ships.FirstOrDefault(s => s.Side == Side && s.Class.HasField && !ShotOut(s) && SwitchOf(s) != Rules.FieldSwitch.Off /* by itself it holds as soon as they could jump. rule: m7-space-battle §21.2 */);
     /// <summary>His own ship that could hold them and is told not to.</summary>
@@ -296,6 +299,13 @@ public sealed partial class SpaceCommand
     {
         var dead = Duty.Ships.Where(Lost).ToArray(); var stuck = Stuck(r); var away = Duty.Ships.Except(dead).Except(stuck).ToArray(); bool through = r.Winner == Duty.Side, all = dead.Length == 0; string part = all && stuck.Length == 0 ? "The convoy" : "Part of the convoy";
         string why = $"{(away.Length == 0 ? "" : $"{Listed(away)} got away. ")}{(all ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(OnGuard && !Watching ? "lost" : "destroyed")}. ")}{(stuck.Length == 0 ? "" : $"{Listed(stuck)} cannot leave any more.")}".Trim();
+        if (AllOrNone && !through && dead.Concat(stuck).ToArray() is { Length: > 0 } gone)
+        {
+            away = [.. away.Where(i => _host.Ended?.Ships[i].Fate is Rules.ShipFate.Left or Rules.ShipFate.GotAway)]; // the others are still there: "the Bond II got away" stood over one that lay beside the Mandate
+            string lost = away.Length > 0 ? $"Only {Lowered(Listed(away))} got away" : $"{Listed(gone)} {(gone.Length == 1 ? "is" : "are")} lost", rule = $"{Everyone} had to get away."; // one of them decides it: the others are still there, and nothing has happened to them
+            if (dead.Length == 0) return Watching ? ($"{Listed(stuck)} {(stuck.Length == 1 ? "was" : "were")} stopped", r.Winner == 0 ? Ui.You : Orange, $"{Stopped1(stuck, r)} {rule}") : OnGuard ? ($"They stopped your {_log.Ships[stuck[^1]].Class}", Orange, $"{Stopped1(stuck, r)} {rule}") : ($"You stopped {Lowered(Listed(stuck))}", Ui.You, $"{Stopped1(stuck, r)} One of them was enough."); // it is still there with all its hull: "The Bond II is lost" stood beside "none lost"
+            return Watching ? (lost, r.Winner == 0 ? Ui.You : Orange, rule) : OnGuard ? (lost, Orange, rule) : ($"You stopped {Lowered(Listed(gone))}", Ui.You, "One of them was enough.");
+        }
         if (!IsConvoy)
         {
             if (stuck.Length > 0 && !through) return Watching ? ($"{Listed(stuck)} was stopped", r.Winner == 0 ? Ui.You : Orange, Stopped1(stuck, r)) : OnGuard ? ($"They stopped your {_log.Ships[stuck[^1]].Class}", Orange, Stopped1(stuck, r)) : ($"You stopped {Them}", Ui.You, Stopped1(stuck, r));
@@ -306,7 +316,7 @@ public sealed partial class SpaceCommand
     }
 
     /// <summary>The ships it was all about that are still there and can never leave any more: that ended the battle. Nobody else's. rule: m7-space-battle §31.7</summary>
-    int[] Stuck(Rules.SpaceResult r) => Duty == null || DutyIs != Rules.SpaceTaskKind.Escort || r.Reason != Rules.SpaceEndReason.Task || _host.Ended is not { } ended ? [] : [.. Duty.Ships.Where(i => ended.Ships[i].Fate == Rules.ShipFate.OnField)];
+    int[] Stuck(Rules.SpaceResult r) => Duty == null || DutyIs != Rules.SpaceTaskKind.Escort || r.Reason != Rules.SpaceEndReason.Task || _host.Ended is not { } ended ? [] : [.. Duty.Ships.Where(i => ended.Ships[i].Fate == Rules.ShipFate.OnField && (!AllOrNone || ended.Ships[i].EnginesOut || ended.Ships[i].Hits(Rules.SpaceSystem.Jump) >= Rules.SpaceDamage.Broken))];
     /// <summary>"Its last engine died 12 s before it could jump."</summary>
     string Stopped1(int[] stuck, Rules.SpaceResult r)
     {
