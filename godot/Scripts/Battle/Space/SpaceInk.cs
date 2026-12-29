@@ -17,9 +17,10 @@ public partial class SpaceInk : MeshInstance3D
     public SpaceInk(bool over)
     {
         Mesh = _mesh; CastShadow = ShadowCastingSetting.Off; CustomAabb = new Aabb(new Vector3(-60000, -500, -60000), new Vector3(120000, 1000, 120000)); // it is never out of the picture
-        string code = SpaceLook.Shader("space_ink").Code; _mat = new ShaderMaterial { Shader = over ? new Shader { Code = code.Replace("depth_draw_never,", "depth_draw_never, depth_test_disabled,") } : SpaceLook.Shader("space_ink"), RenderPriority = over ? 14 : 6 };
+        _mat = new ShaderMaterial { Shader = over ? Over() : SpaceLook.Shader("space_ink"), RenderPriority = over ? 14 : 6 };
     }
     SpaceInk() : this(false) { }
+    internal static Shader Over() => new() { Code = SpaceLook.Shader("space_ink").Code.Replace("depth_draw_never,", "depth_draw_never, depth_test_disabled,") };
 
     readonly Godot.Collections.Array _lists = HeldLists.New(); // filled anew in every picture
     public void Begin(float scale, float pixel) { _v.Clear(); _n.Clear(); _uv.Clear(); _c.Clear(); _ix.Clear(); Pixel = pixel; _mat.Put("screen_scale", scale); }

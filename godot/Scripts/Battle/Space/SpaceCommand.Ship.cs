@@ -10,7 +10,7 @@ namespace PraedraViewer.Battle.Space;
 // The pointer on a side shows on the field how far that side reaches; a click turns it to the enemy. Several ships chosen: all of them, small, side by side.
 public partial class SpaceCommand
 {
-    const float ShipWide = 344, ShipHigh = 306, Rx = 146, Ry = 72, Inner = 9; const int PlanLong = 205, PlanWide = 92, SmallLong = 72, SmallWide = 34; // points: the pane, the outer ring, from ring to ring; the ship on it
+    const float ShipWide = 344, ShipHigh = 344, Rx = 146, Ry = 72, Inner = 9; const int PlanLong = 205, PlanWide = 92, SmallLong = 72, SmallWide = 34; // points: the pane, the outer ring, from ring to ring; the ship on it
     Rules.GunArc? _side; readonly Dictionary<(int Ship, string Mount), float> _firedAt = new(); const float Flash = 0.45f; // the side under the pointer; when a turret fired last; seconds it stays bright
     static readonly Rules.GunArc[] Sides = [Rules.GunArc.Bow, Rules.GunArc.Starboard, Rules.GunArc.Stern, Rules.GunArc.Port];
     static (float From, float To) Around(Rules.GunArc arc) => arc switch { Rules.GunArc.Bow => (-26, 26), Rules.GunArc.Starboard => (40, 140), Rules.GunArc.Stern => (154, 206), _ => (220, 320) };
@@ -19,9 +19,9 @@ public partial class SpaceCommand
 
     void WriteShip(SpacePane p)
     {
-        var size = Wide; float x0 = size.X - ShipWide, high = size.Y; var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); p.Box = new Rect2(x0, high - ShipHigh, ShipWide, ShipHigh); p.Dark = new Rect2(x0 + 34, high - 254, ShipWide, 270); p.Fades = new Vector4(90, 80, 0, 0);
+        var size = Wide; float x0 = size.X - ShipWide, high = size.Y; var ships = _chosen.Select(i => _view.Ship(i)).Where(s => s != null).ToArray(); p.Box = new Rect2(x0, high - ShipHigh, ShipWide, ShipHigh); p.Dark = new Rect2(x0 + 34, high - 292, ShipWide, 308); p.Fades = new Vector4(90, 80, 0, 0);
         if (ships.Length > 1) { Several(p, ships, x0, high); return; } var s = ships[0]; var c = s.Class; var mid = new Vector2(size.X - 178, high - 162); int Of(Rules.SpaceSystem w) => Math.Min(4, s.Systems[(int)w]); int gunsOut = Of(Rules.SpaceSystem.Weapons), enginesOut = (s.State & 4) != 0 ? 4 : Of(Rules.SpaceSystem.Engines);
-        p.Words(x0, high - 300, Which(s.Id), Bright, 32); var icon = SpaceIcons.Class(c.Name, "you"); p.Picture(size.X - 20 - icon.GetWidth(), high - 294, icon);
+        p.Words(x0, high - 338, Which(s.Id), Bright, 32); var icon = SpaceIcons.Class(c.Name, "you"); p.Picture(size.X - 20 - icon.GetWidth(), high - 332, icon); float line = high - 302; foreach (string words in Broken(OwnLine(s.Id), ShipWide - 20)) { p.Words(x0, line, words, Look.Muted); line += High1; } // the enemy had one, his own had none (order 223)
         // the ship, and what flames at its stern
         var kind = SpaceShips.Get(c.Name); var plan = SpaceIcons.From(kind, PlanLong, PlanWide); p.Picture(mid.X - plan.Of.GetWidth() / 2f, mid.Y - plan.Of.GetHeight() / 2f, plan.Of);
         var engines = kind.Engines.Select(e => MathF.Round(mid.Y + e.X * plan.Scale)).Distinct().Order().ToList(); for (int i = engines.Count - 1; i > 0; i--) if (engines[i] - engines[i - 1] < 6) engines.RemoveAt(i); int dead = (int)MathF.Ceiling(engines.Count * enginesOut / 4f); float stern = mid.X - plan.Of.GetWidth() / 2f; bool burns = s.Thrust.Main != 0;
@@ -54,6 +54,9 @@ public partial class SpaceCommand
         Marks(y, "Engines", enginesOut); if (!c.Batteries.IsDefaultOrEmpty) Marks(y + 20, "Guns", gunsOut);
         void Marks(float at, string word, int hits) { p.Words(size.X - 126, at, word, hits == 4 ? Red : Look.Muted); for (int i = 0; i < 4; i++) p.Fill(size.X - 62 + i * 12, at + 6, 8, 8, i >= 4 - hits ? hits == 4 ? Red : Amber : Look.Soft); }
     }
+
+    /// <summary>What a ship of his is good at and where it is weak: the line that an enemy of its class has in the upper right.</summary>
+    public string OwnLine(int ship) => _screen.OwnWords.GetValueOrDefault(_log.Ships[ship].Class, "");
 
     /// <summary>All that are chosen, four in a row, each with its hull and its shield; a click picks one of them.</summary>
     void Several(SpacePane p, Rules.ShipView[] ships, float x0, float high)

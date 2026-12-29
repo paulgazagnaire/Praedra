@@ -11,7 +11,7 @@ public sealed class Veil : SkyPlace
     public override string Id => "veil";
     public override string Title => "The Veil";
     public override string Words => "Six thick clouds to hide in. Firing gives you away.";
-    public override SunLook Sun => new() { From = 322, Up = 24, Colour = new(1.0f, 0.76f, 0.79f), Above = new(0.085f, 0.062f, 0.115f), Below = new(0.120f, 0.040f, 0.080f), Fill = new(0.08f, 0.44f, 0.41f) }; // rose from the sun's side, teal from the other
+    public override SunLook Sun => new() { From = 322, Up = 24, Colour = new(1.0f, 0.76f, 0.79f), Above = new(0.085f, 0.062f, 0.115f), Below = new(0.120f, 0.040f, 0.080f), Fill = new(0.740f, 0.230f, 0.640f), FillUp = -0.55f }; // rose from the side of the sun; Fill: the glow of the gas the rocks stand in, from below: it draws their lower edge and leaves the middle dark
     public override GasLook Gas => null; // the sky under it says it all; the sheet cost a third of the picture
     public override bool Pebbles => false;
 
@@ -60,13 +60,16 @@ public sealed class Veil : SkyPlace
     /// <summary>Its clouds stand in the gas and not on it: their shadow goes down into it, but the young star shines through.</summary>
     public override (float Much, Vector3 Shines) Under => (1.3f, new Vector3(Born.X, -1, Born.Y) * 2600);
 
+    // The dust of the cloud has lain on these rocks since before the star was there: they are its colour, wine red in the shade and rose where the light strikes them.
+    static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.060f, 0.025f, 0.045f), Pale = new(0.260f, 0.115f, 0.172f), Dust = new(0.225f, 0.090f, 0.142f), Dusty = 0.5f, Edge = 1.1f },
+        Loose = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.066f, 0.028f, 0.048f), Pale = new(0.275f, 0.125f, 0.180f), Dust = new(0.235f, 0.096f, 0.148f), Edge = 0.6f };
     SpaceBody[] _rocks; public override IEnumerable<SpaceBody> Bodies() => _rocks ??= [.. Four()];
     static IEnumerable<SpaceBody> Four()
     {
-        yield return new SpaceBody(SpaceForms.Rock(41, 44, new Vector3(1.2f, 0.75f, 0.85f)), BodyStuff.Stone, new Vector3(-2450, -60, -950), 420, new Vector3(0.2f, 0.7f, 0.15f));
-        yield return new SpaceBody(SpaceForms.Rubble(12, 36), BodyStuff.Rubble, new Vector3(2700, -40, 650), 300, new Vector3(-0.1f, 2.1f, 0.3f)) { Kind = "medium" };
-        yield return new SpaceBody(SpaceForms.Rock(55, 32, new Vector3(1.0f, 0.8f, 0.9f)), BodyStuff.Stone, new Vector3(450, -20, 700), 170, new Vector3(0.6f, 1.2f, 0)) { Kind = "small" };
-        yield return new SpaceBody(SpaceForms.Rock(73, 32, new Vector3(1.3f, 0.7f, 0.8f)), BodyStuff.Stone, new Vector3(-1500, -30, -4300), 210, new Vector3(0.1f, 2.6f, 0.4f)) { Kind = "small" };
+        yield return new SpaceBody(SpaceForms.Rock(41, 44, new Vector3(1.2f, 0.75f, 0.85f)), BodyStuff.Stone, new Vector3(-2450, -60, -950), 420, new Vector3(0.2f, 0.7f, 0.15f)) { Look = Stone };
+        yield return new SpaceBody(SpaceForms.Rubble(12, 36), BodyStuff.Rubble, new Vector3(2700, -40, 650), 300, new Vector3(-0.1f, 2.1f, 0.3f)) { Kind = "medium", Look = Loose };
+        yield return new SpaceBody(SpaceForms.Rock(55, 32, new Vector3(1.0f, 0.8f, 0.9f)), BodyStuff.Stone, new Vector3(450, -20, 700), 170, new Vector3(0.6f, 1.2f, 0)) { Kind = "small", Look = Stone };
+        yield return new SpaceBody(SpaceForms.Rock(73, 32, new Vector3(1.3f, 0.7f, 0.8f)), BodyStuff.Stone, new Vector3(-1500, -30, -4300), 210, new Vector3(0.1f, 2.6f, 0.4f)) { Kind = "small", Look = Stone };
     }
 
     const float Reach = 1.9f; // the painting reaches so many times its depth out from the point straight below

@@ -50,7 +50,7 @@ public sealed class SpaceSorties
         var u = _log.Units[unit]; var f = _f[unit]; var o = new Sortie { Unit = unit, Carrier = u.Carrier }; if (door && u.Carrier >= 0 && _k[u.Carrier].Doors is { Length: > 0 } doors) o.Door = doors[_nth[unit - _ships] % doors.Length];
         f.High = 90 + 16 * (unit % 3); // over the decks and the turrets of ships, and not all in one sheet
         if (_in[unit - _ships] is { } before && before.Q.Home > at) { o.Late = before.Q.Home - at; at = before.Q.Home; } // sent out again at once: first it is in, then it comes out, and it is never in the picture twice
-        o.Q = new SpaceSquadron(u.Class, u.Hand, unit) { Since = at, Way = t => Way(o, t), Health = t => f.Hull(Math.Min(t, o.In)), Shield = t => f.Shield(Math.Min(t, o.In)), Seen = t => t > o.In ? (_f[o.On].There(t) || t >= _f[o.On].Dead /* its ship dies right then: it flies on into the burning hull */) && (u.Hand || _f[o.On].Seen(t)) : u.Hand || f.There(t) && f.Seen(t), Points = t => Points(o, t), Heads = t => f.Heading(Math.Min(t, o.In)), Fired = t => o.Bursts.Where(b => t >= b.At && t < b.At + 1.6f) };
+        o.Q = new SpaceSquadron(u.Class, u.Hand, unit) { Since = at, Way = t => Way(o, t), Health = t => f.Hull(Math.Min(t, o.In)), Shield = t => f.Shield(Math.Min(t, o.In)), Seen = t => t > o.In ? (_f[o.On].There(t) || t >= _f[o.On].Dead /* its ship dies right then: it flies on into the burning hull */) && (u.Hand || _f[o.On].Seen(t) && t < _log.TheyLeave) : u.Hand || t < _log.TheyLeave && f.There(t) && f.Seen(t), Points = t => Points(o, t), Heads = t => f.Heading(Math.Min(t, o.In)), Fired = t => o.Bursts.Where(b => t >= b.At && t < b.At + 1.6f) };
         _out[unit - _ships] = o; _all.Add(o); _enters(o.Q);
     }
 

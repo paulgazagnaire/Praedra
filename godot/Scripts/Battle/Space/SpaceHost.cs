@@ -110,7 +110,7 @@ public sealed class SpaceHost : IDisposable
         Praedra.Core.SpaceBattle.SpaceScene next; lock (_wake) { next = _next; _next = null; } if (next != null && _b.Tick == 0)
         {
             // the orders that wait keep waiting; their ways are looked for again from the new places
-            _b = SpaceBattle.Create(next, _b.Data, _b.Seed, false, true); (_asked, _shown, _ways) = ([], [], []); for (int i = 0; i < _waits.Count; i++) _waits[i] = (_waits[i].Order, null, null); _tocks.Enqueue(new Tock(_b.View(_sees), [], Ran) { Anew = true }); _b.DrainEvents(_sees);
+            _b = SpaceBattle.Create(next, _b.Data, _b.Seed, false, true); (_asked, _shown, _ways) = ([], [], []); _home.Clear(); _homeAt.Clear(); for (int i = 0; i < _waits.Count; i++) _waits[i] = (_waits[i].Order, null, null); _tocks.Enqueue(new Tock(_b.View(_sees), [], Ran) { Anew = true }); _b.DrainEvents(_sees);
         }
         bool took = false; while (_orders.TryDequeue(out var o))
         {
@@ -125,7 +125,24 @@ public sealed class SpaceHost : IDisposable
             if (_b.Result != null) (Mistake, GoodMove) = (_b.MistakeOf(_side), _b.GoodMoveOf(_side)); _tocks.Enqueue(new Tock(_b.View(_sees), _b.DrainEvents(_sees), Ran)); if (_b.Tick % Often == 0 || _b.Result != null) Keep();
         }
         else if (step) lock (_wake) _due = double.PositiveInfinity;
-        double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);
+        double at = Seconds; bool given = _waits.Count > 0 && Given(), asked = Asked(); LookHome(); More = given || asked; LongestAnswer = Math.Max(LongestAnswer, (Seconds - at) * 1000);
+    }
+
+    /// <summary>Whoever is to be brought home and has not been sent off yet: the screen asks when each of them would be gone if it were sent off now.</summary>
+    public int[] ToBringHome { get => Volatile.Read(ref _toBring); set => Volatile.Write(ref _toBring, value); }
+    int[] _toBring = []; readonly Dictionary<int, (int Tick, SpacePreview Shown)> _home = new(); readonly System.Collections.Concurrent.ConcurrentDictionary<int, (int At, int Asked)> _homeAt = new(); const int HomeAgain = 10; // ticks: looked up once a second
+    /// <summary>The tick in which it would be gone, by the way it would really fly, round every rock, and the tick in which that was asked; null: not looked up yet, and then the guess straight to the edge has to do. rule: m7-space-battle §17.3, §19.4</summary>
+    public (int At, int Asked)? GoneAt(int ship) => _homeAt.TryGetValue(ship, out var at) ? at : null;
+    /// <summary>The same way that the pointer over Retreat would show: it hits the jump to the second, where the guess straight to the edge was 7 to 29 s short in the middle of the field (the critic, order 223).</summary>
+    void LookHome()
+    {
+        if (_b.Result != null) return; foreach (int i in ToBringHome)
+        {
+            bool had = _home.TryGetValue(i, out var last); if (had && _b.Tick - last.Tick < HomeAgain && last.Shown is not { Searching: true }) continue;
+            var p = _b.Preview(SpaceOrder.Retreat(i), had ? last.Shown : null); _home[i] = (_b.Tick, p);
+            // only a way that is found counts: while it is still looking, a makeshift one that waits for a friend said 205 s where 177 were flown (The Convoy, order 223). One that finds none for ten seconds has no number
+            if (p is { Searching: false, LeavesAt: >= 0 }) _homeAt[i] = (p.LeavesAt, _b.Tick); else if (p == null || _homeAt.TryGetValue(i, out var old) && _b.Tick - old.Asked > HomeAgain * 10) _homeAt.TryRemove(i, out _);
+        }
     }
 
     /// <summary>The ways of the orders that wait for the next tick. True: there is more to look for.</summary>
@@ -158,12 +175,12 @@ public sealed class SpaceHost : IDisposable
     int Waiting(int squadron) => _waits.FindLastIndex(w => w.Order.Ship == squadron && !Aside(w.Order));
     static bool Akin(SpaceOrder a, SpaceOrder b) => a.Ship == b.Ship && a.Kind == b.Kind && a.Target == b.Target && a.Manner == b.Manner && a.Hunts == b.Hunts && a.Leader == b.Leader && a.Points.Length == b.Points.Length;
     SpacePreview Before(SpaceOrder o) => Array.FindIndex(_asked, a => Akin(a, o)) is int k and >= 0 ? _shown[k] : null;
-    int Takes() => _ways.Where(w => w?.Plan != null).Select(w => w.Plan.Arrive - _b.Tick).DefaultIfEmpty(-1).Max();
+    int Takes() => _ways.Where(w => w?.Plan != null).Select(w => w.Plan.There - _b.Tick).DefaultIfEmpty(-1).Max();
     /// <summary>The search is over, or it has found ways that take no more than a tenth longer than the last ones that were shown. A way from corner to corner with a stop at each is there first, and it is never the last word.</summary>
     bool Ripe() => _ways.All(w => w != null && (!w.Searching || w.Plan is { } p && p.Kind != PlanKind.LastWay)) && (_took < 0 || !_ways.Any(w => w.Searching) || Takes() <= _took * 11 / 10 + 20);
 
     /// <summary>It sets something on the ship and leaves its order alone.</summary>
-    public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field or SpaceOrderKind.Launch or SpaceOrderKind.Recall;
+    public static bool Aside(SpaceOrder o) => o.Kind is SpaceOrderKind.Behaviour or SpaceOrderKind.Field or SpaceOrderKind.Launch or SpaceOrderKind.Recall or SpaceOrderKind.LetGo;
 
     Way Of(SpaceOrder o, SpacePreview p, Way before) => Laid(o, p, before) with { InRangeAt = p.InRangeAt, FormsUnder = p.FormsUnder, Holds = p.Holds, Field = p.Field, Showing = p.Showing, Held = p.JumpHeld };
     Way Laid(SpaceOrder o, SpacePreview p, Way before)

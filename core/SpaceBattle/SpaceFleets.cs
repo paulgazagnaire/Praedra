@@ -228,7 +228,7 @@ public sealed partial record SpaceScene
     {
         // a way has to lead from there to the enemy's start or to the middle: among the rocks there are holes that this ship does not get out of. Whatever a carrier has aboard has to get out over its bow
         // (order 132). And out of the lane of the biggest ship. When no place has all three, the way counts most and the lane least
-        var rooms = InTheWay(c).Select(q => q with { R = q.R + c.RockRoomMm + Planner.RockSpareMm }).ToList();
+        var rooms = InTheWay(c).Select(q => q with { R = q.R + c.StartRoomMm + Planner.RockSpareMm }).ToList();
         bool Way(long x, long y) => !Routes.ShutOff(x, y, enemy.X, enemy.Y, rooms, RadiusMm - 1000) || !Routes.ShutOff(x, y, 0, 0, rooms, RadiusMm - 1000);
         foreach (var good in new Func<long, long, bool>?[] { (x, y) => doors(x, y) && Way(x, y), Way, null })
             foreach (var free in new[] { lane, null })
@@ -289,7 +289,7 @@ public sealed partial record SpaceScene
     /// <summary>The same without the gas: the defender may put a ship into a cloud. rule: m7-space-battle §26.2</summary>
     private NoPlace Why(SpaceClass c, long x, long y, List<(SpaceClass C, long X, long Y)> others, long clear)
     {
-        long room = c.RockRoomMm + OffRockM * 1000;
+        long room = c.StartRoomMm + OffRockM * 1000;
         if (SpaceMath.Length(x, y) > RadiusMm - room) return NoPlace.OffTheField;
         foreach (var r in RockCircles) if (SpaceMath.Length(x - r.X, y - r.Y) < r.R + room) return NoPlace.InTheRock;
         foreach (var o in others) if (SpaceMath.Length(x - o.X, y - o.Y) < Math.Max(Beside(c, o.C), clear)) return NoPlace.TooNear;

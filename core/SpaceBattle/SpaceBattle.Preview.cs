@@ -131,7 +131,7 @@ public sealed partial class SpaceBattle
         // a squadron is steered, not planned: there is no way to show. rule: m7-space-battle §14.2
         if (Fighter(o.Ship) != null || o.Kind is SpaceOrderKind.Launch or SpaceOrderKind.Recall) return null;
         if (o.Kind == SpaceOrderKind.Behaviour) return Refusal(o) != null ? null : new SpacePreview(order, _ships[o.Ship].Copy()) { Tick = _done, Showing = ShowingOf(_ships[o.Ship], o.Behaviour == SpaceBehaviour.Passive, true) };
-        if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop || _ships[o.Ship].EnginesOut) return null;
+        if (Refusal(o) != null || o.Kind is SpaceOrderKind.Stop or SpaceOrderKind.LetGo || _ships[o.Ship].EnginesOut) return null;
         var real = _ships[o.Ship];
         var p = before != null && before.Shows(order) ? before : new SpacePreview(order, real.Copy());
         var s = p.Ship;
@@ -142,7 +142,7 @@ public sealed partial class SpaceBattle
         p.Worked = p.Tick != _done || !p.Known.SequenceEqual(known) || strays || s.Search != null || GoesOn(s);
         if (p.Tick != _done || !p.Known.SequenceEqual(known) || strays)
         {
-            s.M = real.M; s.B = real.B;
+            s.M = Starts(real); s.B = real.B;
             if (Again(real, o)) { Begins(s, o); (s.Plan, s.Attack, s.Search, s.PlannedTo) = (real.Plan, real.Attack, null, real.PlannedTo); p.Tick = _done; p.Known = known; } // the same order again changes nothing. rule: m7-space-battle §10.12
             // the clock runs, or a ship before it has another way now: the same way from here; when something new stands in it, or there was none, another one
             else if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && !strays && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))

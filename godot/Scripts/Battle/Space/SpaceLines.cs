@@ -17,6 +17,16 @@ public partial class SpaceLines : Node3D
     /// <summary>A hull as the names see it: middle, way, half length and half width on the field, with room for its height as seen from the camera.</summary>
     readonly record struct Body(Vector2 At, Vector2 Way, float Long, float Wide, float Ring, Node3D Ship, float Half, float Beam, float Rise); // Half, Beam: without that room; Rise: how far its height reaches along the view
 
+    static readonly Dictionary<string, Shader> _behind = new();
+    /// <summary>The same line once more, only where a tall rock stands before it, at half its strength: a ship behind a block is lost from sight, but not from the player (the Admiral, 28 December, 16:47). space_behind_rock.gdshaderinc</summary>
+    static ShaderMaterial Behind(ShaderMaterial of, string shader)
+    {
+        if (!_behind.TryGetValue(shader, out var s)) _behind[shader] = s = Behind(shader);
+        var m = new ShaderMaterial { Shader = s, RenderPriority = of.RenderPriority }; of.NextPass = m; return m;
+    }
+    internal static Shader Behind(string shader) => new() { Code = SpaceLook.Shader(shader).Code.Replace("depth_draw_never,", "depth_draw_never, depth_test_inverted,").Replace("#define KEEPS_COLOUR", "#define BEHIND\n#define KEEPS_COLOUR") };
+    static void Both(ShaderMaterial m, string name, Variant v) { m.Put(name, v); (m.NextPass as ShaderMaterial)?.Put(name, v); }
+
     /// <summary>The ring round a ship: four broken quarters, one for each side of the hull; for a big ship a thick piece shows the side that fires.</summary>
     public void Ship(Node3D ship, string name, bool you, float radius, float strength, bool thick)
     {
@@ -52,7 +62,7 @@ public partial class SpaceLines : Node3D
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arrays[(int)Mesh.ArrayType.Normal] = n.ToArray(); arrays[(int)Mesh.ArrayType.TexUV] = uv.ToArray(); arrays[(int)Mesh.ArrayType.TexUV2] = round.ToArray(); arrays[(int)Mesh.ArrayType.Index] = ix.ToArray();
         var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays);
-        var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_line"), RenderPriority = 5 }; mat.Put("colour", colour); m.SurfaceSetMaterial(0, mat); _mats.Add(mat);
+        var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_line"), RenderPriority = 5 }; if (kind < 2) Behind(mat, "space_line"); Both(mat, "colour", colour); m.SurfaceSetMaterial(0, mat); _mats.Add(mat);
         var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, ExtraCullMargin = 200 }; AddChild(mi); _rings.Add((mi, ship, hull));
     }
 
@@ -67,7 +77,7 @@ public partial class SpaceLines : Node3D
             if (i < N) { int k = i * 2; ix.AddRange(new[] { k, k + 2, k + 3, k, k + 3, k + 1 }); }
         }
         var arrays = new Godot.Collections.Array(); arrays.Resize((int)Mesh.ArrayType.Max); arrays[(int)Mesh.ArrayType.Vertex] = v; arrays[(int)Mesh.ArrayType.TexUV] = uv; arrays[(int)Mesh.ArrayType.Index] = ix.ToArray();
-        var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays); var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_word"), RenderPriority = 12 }; mat.Put("word", tex); mat.Put("colour", c); m.SurfaceSetMaterial(0, mat);
+        var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, arrays); var mat = new ShaderMaterial { Shader = SpaceLook.Shader("space_word"), RenderPriority = 12 }; Behind(mat, "space_word"); Both(mat, "word", tex); Both(mat, "colour", c); m.SurfaceSetMaterial(0, mat);
         float big = r + height * 4; var mi = new MeshInstance3D { Mesh = m, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, CustomAabb = new Aabb(new Vector3(-big, -10, -big), new Vector3(2 * big, 20, 2 * big)) }; AddChild(mi);
         float wide = height * tex.GetWidth() / tex.GetHeight(); _words.Add(new Title { Node = mi, Ship = ship, Mat = mat, R = r, High = height, Wide = wide, Near = near, Best = near ? -off : Mathf.Pi - off });
     }
@@ -98,10 +108,10 @@ public partial class SpaceLines : Node3D
     {
         foreach (var (ring, ship, round) in _rings) { ring.Position = ship.Position; ring.Rotation = new Vector3(0, ship.Rotation.Y, 0); ring.Visible = ship.Visible; if (round > 0) ring.Scale = Vector3.One * (Drawn(round) / round); }
         foreach (var w in _words) if (w.Round > 0) w.R = Drawn(w.Round) * 1.1f + 47 + w.High * 0.45f;
-        _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown * Strong; if (Under != null) _below[s.Node] = s.InSight ? Under(s.Index) * scale / (metre * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))) : -1; }
-        for (int i = 0; i < _rings.Count; i++) if (_shown.TryGetValue(_rings[i].ship, out float shown)) { _rings[i].ring.Visible &= shown > 0; _mats[i].Put("fade", shown); }
-        if (Full != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Full(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float full)) _mats[i].Put("full", full); }
-        foreach (var m in _mats) m.Put("screen_scale", scale);
+        _below.Clear(); foreach (var s in all) if (s.Index >= 0) { _shown[s.Node] = s.Shown * Strong; if (Under != null) _below[s.Node] = s.InSight || s.Stands != null /* it is shown where it came out of the Deep, before the battle: with its name, or nobody knows what stands there */ ? Under(s.Index) * scale / (metre * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))) : -1; }
+        for (int i = 0; i < _rings.Count; i++) if (_shown.TryGetValue(_rings[i].ship, out float shown)) { _rings[i].ring.Visible &= shown > 0; Both(_mats[i], "fade", shown); }
+        if (Full != null) { _full.Clear(); foreach (var s in all) if (s.Index >= 0) _full[s.Node] = Full(s.Index); for (int i = 0; i < _rings.Count; i++) if (_full.TryGetValue(_rings[i].ship, out float full)) Both(_mats[i], "full", full); }
+        foreach (var m in _mats) Both(m, "screen_scale", scale);
         _bodies.Clear(); var from = _toCamera = new Vector2(Mathf.Sin(cameraYaw), Mathf.Cos(cameraYaw));
         foreach (var s in all)
         {
@@ -122,7 +132,7 @@ public partial class SpaceLines : Node3D
             if (w.Next != w.At) { w.Fade -= dt / 0.12f; if (w.Fade <= 0) { w.At = w.Next = Pick(w, cameraYaw); w.Fade = 0; } } else w.Fade = Math.Min(1, w.Fade + dt / 0.2f);
             bool shown = w.At != Nowhere && Free(w, w.At, cameraYaw, 0, out _); w.Node.Visible = shown; if (!shown) continue; _laid.Add(w);
             w.Node.Position = w.Ship.Position; w.Node.Rotation = new Vector3(0, cameraYaw, 0); bool near = Math.Abs(w.At) < Mathf.Pi / 2;
-            w.Mat.Put("place", new Vector4(w.R + (w.Grow - 1) * w.High * 0.5f, w.At, w.High * w.Grow, w.Wide * w.Grow)); w.Mat.Put("near", near ? 1f : -1f); w.Mat.Put("fade", w.Fade * seen);
+            Both(w.Mat, "place", new Vector4(w.R + (w.Grow - 1) * w.High * 0.5f, w.At, w.High * w.Grow, w.Wide * w.Grow)); Both(w.Mat, "near", near ? 1f : -1f); Both(w.Mat, "fade", w.Fade * seen);
         }
     }
 

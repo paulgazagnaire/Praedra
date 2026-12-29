@@ -26,9 +26,11 @@ public partial class SpaceCommand
     (long X, long Y) PointedMm => SpaceLog.Mm(Ground(_mouse) + _gripOff);
     void Hang()
     {
-        var (x, y) = PointedMm; _putAt = _view.Scene.NearestPlace(_puts, x, y, _view.Data); if (_putAt != null) { _putNot = ""; return; } var (why, friend) = _view.Scene.WhyNot(_puts, x, y, _view.Data);
+        var (x, y) = PointedMm; _putAt = _view.Scene.NearestPlace(_puts, x, y, _view.Data, Heading1(_puts)); if (_putAt != null) { _putNot = ""; return; } var (why, friend) = _view.Scene.WhyNot(_puts, x, y, _view.Data, Heading1(_puts));
         _putNot = why switch { Rules.NoPlace.OffTheField => "Outside the field", Rules.NoPlace.InTheRock => "In the rock", Rules.NoPlace.InItsDock => "It lies in its dock", Rules.NoPlace.NotYours => "Beyond your line", Rules.NoPlace.TooNear when friend >= 0 => $"Too close to the {_log.Ships[friend].Class}", _ => "No room here" };
     }
+    /// <summary>It can fight: only such a ship stays chosen after it was put down.</summary>
+    public bool HasGuns(int ship) => _view.Ship(ship)?.Class.LongReachMm > 0;
     static Vector3 Place(long x, long y) => SpaceLog.Place(x, y);
     int Heading1(int ship) => Rules.SpaceMath.Wrap(_view.Scene.Ships[ship].Heading + (long)_putTurn * Rules.SpaceMath.Degree);
     void Stands(int ship, (long X, long Y) at, int heading) => _s.Ships[ship].Flight.Stands(_log.Rows[ship][0] with { At = Place(at.X, at.Y), Nose = Deg(heading) });
@@ -37,8 +39,8 @@ public partial class SpaceCommand
     /// <summary>The button comes up: there it stands, and the battle begins from there.</summary>
     void PutDown()
     {
-        if (_puts < 0) return; Hang(); int ship = _puts, heading = Heading1(ship); var at = _putAt; Back1(ship); if (!CanPlace || at is not { } p) return; var scene = _view.Scene; if (scene.Why(ship, p.X, p.Y, _view.Data) != Rules.NoPlace.None) return;
-        Stands(ship, p, heading); _hasPut = true; _host.Put(scene.Put(ship, p.X, p.Y, heading, _view.Data)); Choose([ship]); Did("place");
+        if (_puts < 0) return; Hang(); int ship = _puts, heading = Heading1(ship); var at = _putAt; Back1(ship); if (!CanPlace || at is not { } p) return; var scene = _view.Scene; if (scene.Why(ship, p.X, p.Y, _view.Data, heading) != Rules.NoPlace.None) return;
+        Stands(ship, p, heading); _hasPut = true; _host.Put(scene.Put(ship, p.X, p.Y, heading, _view.Data)); Choose([HasGuns(ship) ? ship : FirstShip()]); Did("place"); // a transport put down out of the way must not take the next click at an enemy: it flew at them alone (White Lie, the critic of 28 December)
     }
     /// <summary>The wheel, or the keys that turn the view, turn the ship on the pointer.</summary>
     bool TurnPut(int by) { if (_puts < 0) return false; _putTurn = (_putTurn + by * TurnStep) % 360; return true; }

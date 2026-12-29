@@ -71,7 +71,8 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
             if (mirrored) x = -x;
             return degrees switch { 90 => (y, -x), 180 => (-x, -y), 270 => (-y, x), _ => (x, y) };
         }
-        SpaceShape Round(SpaceShape s) => s with { Circles = s.Circles.Select(c => To(c.X, c.Y) is var (x, y) ? new Circle(x, y, c.R) : c).ToImmutableArray(), Look = Moved(s.Look, To), InWide = s.InWide is { } far ? To(far.X, far.Y) : null };
+        ImmutableArray<Circle> There(ImmutableArray<Circle> all) => all.Select(c => To(c.X, c.Y) is var (x, y) ? new Circle(x, y, c.R) : c).ToImmutableArray();
+        SpaceShape Round(SpaceShape s) => s with { Circles = There(s.Circles), Rim = There(s.Rim), Look = Moved(s.Look, To), InWide = s.InWide is { } far ? To(far.X, far.Y) : null };
         SideStart Start(int k)
         {
             var own = Sides[degrees == 180 ? 1 - k : k];
@@ -155,7 +156,8 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
     {
         var (mx, my) = s.Middle;
         var (x, y) = s.InWide ?? (Out(mx), Out(my));
-        return s with { Circles = s.Circles.Select(c => new Circle(x + Grown(c.X - mx), y + Grown(c.Y - my), Grown(c.R))).ToImmutableArray(), Look = Out(s.Look, x, y), InWide = null };
+        ImmutableArray<Circle> There(ImmutableArray<Circle> all) => all.Select(c => new Circle(x + Grown(c.X - mx), y + Grown(c.Y - my), Grown(c.R))).ToImmutableArray();
+        return s with { Circles = There(s.Circles), Rim = There(s.Rim), Look = Out(s.Look, x, y), InWide = null };
     }
 
     /// <summary>The drawn rock goes with it: `at` in metres, the third number is its height, `r` its size. x and y: where it goes, in millimetres.</summary>
@@ -182,7 +184,26 @@ public sealed record SpaceGround(string Id, long RadiusMm, ImmutableArray<SpaceS
     {
         string file = Path.Combine(designDir, Folder, id + ".csv");
         if (!File.Exists(file)) throw new DataLoadException($"{Folder}: no place '{id}'.");
-        return Load(CsvTable.Load(file), id);
+        return Rimmed(Load(CsvTable.Load(file), id), Path.Combine(designDir, RimFile));
+    }
+
+    /// <summary>What a player sees of the rocks beyond their circles, one row for each circle of it: written by the screen (`--space-still x rims=all`), for it alone knows what is drawn. rule: m7-space-battle §6.1 (order 216)</summary>
+    private const string RimFile = "space-rims.csv";
+    private static SpaceGround Rimmed(SpaceGround g, string file)
+    {
+        if (!File.Exists(file)) return g;
+        var t = CsvTable.Load(file);
+        t.Require("place", "rock", "x_m", "y_m", "radius_m");
+        var by = new SortedDictionary<int, List<Circle>>();
+        for (int r = 0; r < t.RowCount; r++)
+        {
+            if (t.Get(r, "place").Trim() != g.Id) continue;
+            int rock = t.GetInt(r, "rock");
+            if (!g.Rocks.Any(s => s.Id == rock)) throw new DataLoadException($"{t.Where(r)}: '{g.Id}' has no rock {rock}.");
+            if (!by.TryGetValue(rock, out var all)) by[rock] = all = new List<Circle>();
+            all.Add(new Circle(t.GetInt(r, "x_m") * 1000L, t.GetInt(r, "y_m") * 1000L, t.GetInt(r, "radius_m") * 1000L));
+        }
+        return by.Count == 0 ? g : g with { Rocks = g.Rocks.Select(s => by.TryGetValue(s.Id, out var all) ? s with { Rim = all.ToImmutableArray() } : s).ToImmutableArray() };
     }
 
     internal static SpaceGround Load(CsvTable t, string id)

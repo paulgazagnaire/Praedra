@@ -175,7 +175,7 @@ public partial class SpaceCommand
     /// <summary>Enemy squadrons fly, and one of the player's troop ships has just left the last ring: they fly in under its shield. rule: m7-space-battle §14.16</summary>
     void TellOpen()
     {
-        if (!_metCraft) return; foreach (var s in _view.Ships) if (s.Side == Side && s.Uncovered) { if (!_openAt.ContainsKey(s.Id)) Put(s.Id, $"Nobody covers your {s.Class.Name}: squadrons fly in under its shield. A ship with CIWS must stay beside it.", false); _openAt[s.Id] = _clock; } else if (_openAt.TryGetValue(s.Id, out float at) && _clock - at > OpenAgain) _openAt.Remove(s.Id);
+        if (!_metCraft) return; foreach (var s in _view.Ships) if (s.Side == Side && s.Uncovered) { if (!_openAt.ContainsKey(s.Id)) Put(s.Id, $"Nobody covers your {s.Class.Name}: squadrons get through its shield.", false); /* no "a ship with CIWS must stay beside it": a stranger did not know which one has it, and whoever sent one lost battles by it (order 223: Night Shift, six starts, 47 instead of 68 of 100 of the fleet left) */ _openAt[s.Id] = _clock; } else if (_openAt.TryGetValue(s.Id, out float at) && _clock - at > OpenAgain) _openAt.Remove(s.Id);
     }
     const float OpenAgain = 20; // it must have been covered for so long before the player is told again
 

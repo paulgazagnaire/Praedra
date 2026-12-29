@@ -20,9 +20,9 @@ public partial class SpaceCommand
         nose = null; _hides = (ship, -1); _snugBy = Vector3.Zero; Vector3? feared = null;
         if (_view.Ship(ship) is not { } s) return goal; var p = Flat(goal); (Vector2 At, float R)[] rock = null; (Vector2 At, float R) by = default; float near = CoverFrom;
         foreach (var shape in _view.Scene.Rocks) { var all = shape.Circles.Select(Flat).ToArray(); if (Across(all) < s.Class.LengthMm / 1000f * CoverWide) continue; foreach (var c in all) if (p.DistanceTo(c.At) - c.R is var d && d < near) { near = d; rock = all; by = c; } }
-        if (rock == null || near >= 0 && Free(ship, goal)) return goal; /* there is room for it: under the pointer itself (order 171) */ var from = by.At; var way = p - by.At;
+        if (rock == null || near >= 0) return goal; /* under the pointer itself (order 171): the rules lay it alongside the rock as near to that as its hull has room (order 216) */ var from = by.At; var way = p - by.At;
         if (near < 0 && Feared(ship, goal).Select(k => ((int Id, Vector3 At)?)(k.Id, k.At)).FirstOrDefault() is (int id, { } foe)) { _hides = (ship, id); feared = foe; from = rock.Aggregate(Vector2.Zero, (a, c) => a + c.At) / rock.Length; way = from - Flat(foe); }
-        if (way.LengthSquared() < 1) return goal; way = way.Normalized(); float room = s.Class.RockRoomMm / 1000f + CoverOff, far = 0; var rooms = _view.Scene.RockCircles.Select(Flat).ToArray(); bool moved = true;
+        if (feared == null || way.LengthSquared() < 1) return goal; /* nobody to hide from: alongside the rock, where the rules find room for its hull (order 216) */ way = way.Normalized(); float room = s.Class.RockRoomMm / 1000f + CoverOff, far = 0; var rooms = _view.Scene.RockCircles.Select(Flat).ToArray(); bool moved = true;
         while (moved && far < 20000) { moved = false; foreach (var c in rooms) { var a = from + way * far - c.At; float r = c.R + room; if (a.LengthSquared() >= r * r) continue; float along = a.Dot(way); far += -along + MathF.Sqrt(Math.Max(0, along * along - a.LengthSquared() + r * r)) + 0.5f; moved = true; } } // out along that line until there is room beside every rock
         var to = from + way * far; if (to.DistanceTo(p) > CoverMost || to.Length() > Scene.Radius - 5) return goal; var place = new Vector3(to.X, goal.Y, to.Y);
         if (feared is { } fear) { var side = way.Orthogonal() * (s.Class.LengthMm / 1000f * 0.45f); if (!new[] { to - side, to + side }.All(end => rooms.Any(r => Between(Flat(fear), end, r.At) < r.R))) nose = Facing(place, fear); }
@@ -55,7 +55,7 @@ public partial class SpaceCommand
     public Vector3? WayEnds => _shown?.Ways is { Length: 1 } ways && ways[0] is { Plan: { } plan, Ahead: 0 } w && _want.Length == 1 && Same(w.Order, _want[0]) ? Place(plan.Rest) : null;
     public string WaySays => _shown?.Ways is { Length: 1 } w ? $"searching {w[0].Searching}, ahead {w[0].Ahead}, there in {(w[0].Plan?.Arrive ?? 0) - _view.Tick} ticks, asked at {w[0].Tick} of {_view.Tick}" : "";
     public bool TagShows => _tag.On; public Rules.SpaceOrder NewestOf(int ship) => OrderOf(ship);
-    public string TagSays => AtPointer() is { } t ? $"{t.Verb} {t.Word}".Trim() : "";
+    public string TagSays => AtPointer() is { } t ? $"{t.Verb} {t.Word}".Trim() : ""; public Rules.AttackManner MannerNow(int ship) => MannerOf(ship);
     public Vector3 OnGround(Vector2 p) => Ground(p);
 
     /// <summary>The part of a hull at its goal that a rock hides from an enemy, hatched. Nothing in the open field.</summary>
@@ -64,9 +64,9 @@ public partial class SpaceCommand
         var k = _s.Ships[ship].Kind; var here = (ship, (Flat(at) / 5).Round(), Mathf.RoundToInt(nose), _view.Tick); float pixel = Pixel();
         if (here != _coverFor || Math.Abs(pixel / _hatchPixel - 1) > 0.05f)
         {
-            _coverFor = here; _hatchPixel = pixel; _hatch.Clear(); _coverOf = []; _coverNot = _coverBy = -1; var rocks = _view.Scene.RockCircles.Select(Flat).ToArray(); float half = k.Length / 2; rocks = Array.FindAll(rocks, r => r.At.DistanceTo(Flat(at)) < r.R + half + CoverFrom).Length > 0 ? rocks : []; var hulls = Hulls(ship, at); if (rocks.Length + hulls.Length == 0) return;
+            _coverFor = here; _hatchPixel = pixel; _hatch.Clear(); _coverOf = []; _coverNot = _coverBy = -1; var rocks = _view.Scene.RockCircles.Select(Flat).ToArray(); float half = k.Length * SpaceShipSize.Share / 2; rocks = Array.FindAll(rocks, r => r.At.DistanceTo(Flat(at)) < r.R + half + CoverFrom).Length > 0 ? rocks : []; var hulls = Hulls(ship, at); if (rocks.Length + hulls.Length == 0) return;
             var bow = Ahead(nose); var known = Feared(ship, at).OrderBy(f => ship == _hides.Ship && f.Id == _hides.Foe ? 0 : 1).ToArray(); /* first the one for whose sake the place was chosen */ _coverKnown = known.Length; bool Hidden(Vector3 foe, Vector3 p) => Stone(foe, p) || hulls.Any(h => Stops(h.Id, foe, p)); bool Stone(Vector3 foe, Vector3 p) => rocks.Any(r => Between(Flat(foe), Flat(p), r.At) < r.R);
-            _coverOf = known.Where(f => new[] { -0.45f, 0, 0.45f }.All(x => Hidden(f.At, at + bow * (k.Length * x)))).Select(f => f.Id).ToArray(); if (_coverOf.Length == 0) return; if (known[0].Hurts && !_coverOf.Contains(known[0].Id)) _coverNot = known[0].Id; var foes = known.Where(f => _coverOf.Contains(f.Id)).Select(f => f.At).ToArray(); var first = known.First(f => f.Id == _coverOf[0]).At; if (rocks.Length == 0) _coverBy = hulls.Where(h => Stops(h.Id, first, at)).Select(h => h.Id).FirstOrDefault(-1);
+            _coverOf = known.Where(f => new[] { -0.45f, 0, 0.45f }.All(x => Hidden(f.At, at + bow * (half * 2 * x)))).Select(f => f.Id).ToArray(); if (_coverOf.Length == 0) return; if (known[0].Hurts && !_coverOf.Contains(known[0].Id)) _coverNot = known[0].Id; var foes = known.Where(f => _coverOf.Contains(f.Id)).Select(f => f.At).ToArray(); var first = known.First(f => f.Id == _coverOf[0]).At; if (rocks.Length == 0) _coverBy = hulls.Where(h => Stops(h.Id, first, at)).Select(h => h.Id).FirstOrDefault(-1);
             var hull = SpaceOutline.Of(k, Pose(at, nose), Towards(at)); float step = 7 * pixel, left = 0; for (int i = 0; i < hull.Length; i++)
             {
                 Vector3 a = hull[i], b = hull[(i + 1) % hull.Length]; float length = a.DistanceTo(b); for (; left < length; left += step)

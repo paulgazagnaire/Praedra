@@ -13,7 +13,7 @@ public partial class SpaceFilm
     /// </summary>
     IEnumerable<int> ComesHome()
     {
-        SpaceShipSize.Set((int)F("size", 100), false); if (Opt("whose", "") == "foe") { foreach (int i in FoeHome()) yield return i; yield break; }
+        SpaceShipSize.ForFilm((int)F("size", SpaceShipSize.Locked)); if (Opt("whose", "") == "foe") { foreach (int i in FoeHome()) yield return i; yield break; }
         foreach (string own in Opt("own", "Decree(Sickle*2)+Writ|Mandate(Sickle*3 Thresher*3)+Writ").Split('|'))
         {
             var ours = Rules.SpaceFleet.Parse(own); var theirs = Rules.SpaceFleet.Parse(Opt("foe", F("side", 0) > 0 ? "Mandate+Writ" : "Rake+Wasp*2")); bool other = F("side", 0) > 0;
