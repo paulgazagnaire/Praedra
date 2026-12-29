@@ -64,7 +64,7 @@ public partial class SpaceCommand
         var k = _s.Ships[ship].Kind; var here = (ship, (Flat(at) / 5).Round(), Mathf.RoundToInt(nose), _view.Tick); float pixel = Pixel();
         if (here != _coverFor || Math.Abs(pixel / _hatchPixel - 1) > 0.05f)
         {
-            _coverFor = here; _hatchPixel = pixel; _hatch.Clear(); _coverOf = []; _coverNot = _coverBy = -1; var rocks = _view.Scene.RockCircles.Select(Flat).ToArray(); float half = k.Length * SpaceShipSize.Share / 2; rocks = Array.FindAll(rocks, r => r.At.DistanceTo(Flat(at)) < r.R + half + CoverFrom).Length > 0 ? rocks : []; var hulls = Hulls(ship, at); if (rocks.Length + hulls.Length == 0) return;
+            _coverFor = here; CoverAt = at; _hatchPixel = pixel; _hatch.Clear(); _coverOf = []; _coverNot = _coverBy = -1; var rocks = _view.Scene.RockCircles.Select(Flat).ToArray(); float half = k.Length * SpaceShipSize.Share / 2; rocks = Array.FindAll(rocks, r => r.At.DistanceTo(Flat(at)) < r.R + half + CoverFrom).Length > 0 ? rocks : []; var hulls = Hulls(ship, at); if (rocks.Length + hulls.Length == 0) return;
             var bow = Ahead(nose); var known = Feared(ship, at).OrderBy(f => ship == _hides.Ship && f.Id == _hides.Foe ? 0 : 1).ToArray(); /* first the one for whose sake the place was chosen */ _coverKnown = known.Length; bool Hidden(Vector3 foe, Vector3 p) => Stone(foe, p) || hulls.Any(h => Stops(h.Id, foe, p)); bool Stone(Vector3 foe, Vector3 p) => rocks.Any(r => Between(Flat(foe), Flat(p), r.At) < r.R);
             _coverOf = known.Where(f => new[] { -0.45f, 0, 0.45f }.All(x => Hidden(f.At, at + bow * (half * 2 * x)))).Select(f => f.Id).ToArray(); if (_coverOf.Length == 0) return; if (known[0].Hurts && !_coverOf.Contains(known[0].Id)) _coverNot = known[0].Id; var foes = known.Where(f => _coverOf.Contains(f.Id)).Select(f => f.At).ToArray(); var first = known.First(f => f.Id == _coverOf[0]).At; if (rocks.Length == 0) _coverBy = hulls.Where(h => Stops(h.Id, first, at)).Select(h => h.Id).FirstOrDefault(-1);
             var hull = SpaceOutline.Of(k, Pose(at, nose), Towards(at)); float step = 7 * pixel, left = 0; for (int i = 0; i < hull.Length; i++)
@@ -81,7 +81,8 @@ public partial class SpaceCommand
     }
 
     int _coverBy = -1; const float BigEnough = 0.7f; /// <summary>For the check: the friend whose hull is the cover, -1: a rock, or none.</summary>
-    public int CoverBy => _coverBy;
+    public int CoverBy => _coverBy; /// <summary>For the check: the place it was reckoned for. Not anew for every metre the ghost glides.</summary>
+    public Vector3 CoverAt { get; private set; }
     /// <summary>The friends whose hull can cover this ship there: a shell strikes the first one on its way. rule: m7-space-battle §12.15 (order 162). As long as most of it, near that place, and not one that is told to go somewhere else with it.</summary>
     Rules.ShipView[] Hulls(int ship, Vector3 at) => !_view.Data.Params.RealShells ? [] : Own().Where(s => s.Id != ship && !_chosen.Contains(s.Id) && _log.Ships[s.Id].Length >= _log.Ships[ship].Length * BigEnough && _s.Ships[s.Id].Flight.Place(_clock).DistanceTo(at) < CoverMost + _log.Ships[s.Id].Length / 2).OrderByDescending(s => _log.Ships[s.Id].Length).ThenBy(s => s.Id).ToArray();
     /// <summary>Whether the line between these two goes through the hull of that friend, as it lies now.</summary>
