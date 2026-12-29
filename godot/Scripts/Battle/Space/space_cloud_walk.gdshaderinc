@@ -20,6 +20,7 @@ uniform vec3 in_shade = vec3(1.0); // what colour is left of it where no sun get
 uniform vec3 edge = vec3(0.10, 0.36, 0.33); // where it is thin
 uniform vec3 glow = vec3(0.0);
 uniform vec3 bolt = vec3(0.85, 0.80, 1.0);
+uniform float within = 0.0; // 1: the light in it is no lightning but its own, and never goes out
 uniform vec4 flash = vec4(0.0); // where and how bright
 uniform float sky = 0.0; // over 0: the block's b says how much of the sky a spot sees, and its shaded side goes by that so far
 uniform float threads = 0.0;    // 1: its nearest detail is threads, not billows
@@ -104,7 +105,10 @@ vec4 walk(vec3 eye, vec3 d, float t0, float t1, vec2 point) {
 			vec3 e = (p - flash.xyz) * 0.066; float r2 = dot(e, e), cleft = mix(1.25, 0.40, smoothstep(0.25, 0.70, raw));
 			float near = 5.0 * exp(-r2 * 2.6) + 0.75 * exp(-r2 * 0.65), dim = 0.55;
 			if (sky > 0.0) { float deep_in = 1.0 - smoothstep(0.10, 0.68, v.b + 0.35 * (raw - 0.42)); near = 5.5 * exp(-r2 * 1.7) + 3.0 * exp(-r2 * 0.38); cleft = (0.03 + 3.4 * deep_in * deep_in) * (0.35 + 0.65 * through); dim = 0.55 + 0.45 * exp(-r2 * 0.30); } // what sees little of the sky lies deep between the heads
-			li = mix(li, mix(body * 0.45 + li * 0.10, dot(li, vec3(0.3, 0.6, 0.1)) * vec3(0.11, 0.13, 0.30) * own + body * 0.22, sky), min(dim * flash.w * (1.0 + sky), 0.94)) + bolt * own * flash.w * near * cleft; // against the light in it the sunlit heads turn to blue dusk
+			if (within > 0.0) { // deep inside and soft: it wells up between the heads in the middle and is gone before the rim and the feet, or the cloud is a burning crust
+				float core = 1.0 - smoothstep(0.05, 0.66, v.b + 0.14 * (raw - 0.42)); near = 5.0 * exp(-r2 * 1.3) + 2.2 * exp(-r2 * 0.40); cleft = (0.26 * smoothstep(1.0, 0.25, v.b) + core * core * (0.18 + 0.85 * smoothstep(0.34, 0.60, raw))) * (0.35 + 0.65 * through) * smoothstep(-0.9, 0.35, p.y / up); dim = 0.36 * exp(-r2 * 0.16);
+			}
+			li = mix(li, mix(body * 0.45 + li * 0.10, dot(li, vec3(0.3, 0.6, 0.1)) * mix(vec3(0.11, 0.13, 0.30), vec3(0.055, 0.150, 0.120), within) * own + body * 0.22, sky), min(dim * flash.w * (1.0 + sky), 0.94)) + bolt * own * flash.w * near * cleft; // against the light in it the sunlit heads turn to blue dusk (to green dusk round a light that never goes out)
 		}
 #ifndef NO_FIRE_LIGHT
 		if (through > 0.4) { // the light its own flash throws on the ships must not paint it flat, nor the flash of a ship that breaks: strong light is held back, and it falls on the heads and hardly between them
