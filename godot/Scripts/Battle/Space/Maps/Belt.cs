@@ -104,7 +104,7 @@ public sealed class Belt : SpaceMap
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(900, 64, r => (new Vector3((float)(r() * 2 - 1) * 12000, -110 - 600 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 4 + 24 * (float)Math.Pow(r(), 3)))) { Look = Dim(Stone, 0.42f), Haze = haze, HazeInk = ink };
     }
 
-    public override void More(Node3D root, SpaceSeen seen) { BeltWorld.Lie(root, seen, World.Value); root.AddChild(new SpaceShafts(seen, new Vector3(0.315f, 0.236f, 0.066f), 0.13f, 160, 1, 1700, bank: (-5400, -900))); }
+    public override void More(Node3D root, SpaceSeen seen) { BeltWorld.Lie(root, seen, World.Value); root.AddChild(new SpaceShafts(seen, new Vector3(0.315f, 0.236f, 0.066f), 0.13f, 160, 1, 1700, bank: (-5400, -900), feet: 1300)); }
     /// <summary>What the belt was, once.</summary>
-    static readonly Lazy<(SpaceForm Stone, Mesh Gems)> World = new(() => BeltWorld.Form(3, 52));
+    static readonly Lazy<(SpaceForm Stone, Mesh Gems, (Vector3 At, float Wide)[] Hides)> World = new(() => BeltWorld.Form(3, 52));
 }

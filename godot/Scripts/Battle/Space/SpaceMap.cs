@@ -71,6 +71,8 @@ public abstract class SpaceMap
     public virtual float Quieter => 1;
     /// <summary>The same for the ground one fights over and the stones in it, but only while the camera is high: there the ships are small, and white ice beside them was all one saw (The Ice Ring, played on 28 December). Close by it keeps its light. Who gives up how much: steps_back.gdshaderinc.</summary>
     public virtual float StepsBack => 1;
+    /// <summary>How dead whatever was a ship once looks beside those that still fly, once these have their names (0 to 1; The Graveyard): it loses its paint and its lamps. What stands at the height of the ships keeps most of its light, for it is cover; what lies far below loses half of it, for it is none. Close by, where nobody mixes them up, the cover has most of its paint back.</summary>
+    public virtual float DeadSteel => 0;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;
     /// <summary>What hangs behind this field belongs to the place and to no other system: Charter, the world the harvesters left. It never takes a system's planet.</summary>
@@ -180,6 +182,8 @@ public sealed class SpaceSeen
     /// <summary>A material of this place gets everything the shared includes ask for, now and whenever it changes: sun, gas colours, the shadows of the bodies, the light of fire, the size of the dots, the drift.</summary>
     public T Dress<T>(T m) where T : ShaderMaterial { Dressed.Add(m); Dresser?.Invoke(m); return m; }
     internal SpaceBehind Small; internal readonly List<SpaceHalf> Skies = new();
+    /// <summary>Layers of light that the rocks put on themselves (<see cref="SpaceDots.Lay"/>): the picture, how high its sheet lies and how much deeper a rock is wholly in it, metres.</summary>
+    internal readonly List<(Texture2D Of, float At, float Feet)> Films = new();
     /// <summary>A world of the place's own that hides the stars behind it: its middle and radius in metres.</summary>
     internal Action<Vector3, float> Ball { get; init; }
     /// <summary>For everything that is drawn in dots and lies under the field: this node and all under it is worked out once per dot instead of once per pixel (<see cref="SpaceBehind"/>), a ninth of the work on a fine screen. Call it when its

@@ -77,6 +77,13 @@ public partial class SpaceBodies : Node3D
     /// <summary>What stone or ice is made of there, and what a mark on it is painted with. Null: it is a thing with a skin of its own, or no body at all.</summary>
     public (BodyStuff Stuff, BodyLook Look, Transform3D Place, ShaderMaterial Mark)? Grain(int stone) => stone >= 0 && stone < _all.Length && SpaceScars.Grained(_all[stone]) && _all[stone] is var b ? (b.Stuff, LookOf(b), b.Place, _struck[(b.Stuff, LookOf(b))]) : null;
 
+    /// <summary>The layers of light they stand in, two at most: a rock sinks into them softly, what is strewn far below lies wholly in them.</summary>
+    internal void Film(IReadOnlyList<(Texture2D Of, float At, float Feet)> films)
+    {
+        var at = Vector4.Zero; for (int i = 0; i < Math.Min(films.Count, 2); i++) { at[i * 2] = films[i].At / SpaceLook.Unit; at[i * 2 + 1] = SpaceLook.Unit / films[i].Feet; foreach (var m in _mats) m.Put(i == 0 ? "film_1" : "film_2", films[i].Of); }
+        foreach (var m in _mats) m.Put("film_at", at);
+    }
+
     /// <summary>Lets what drifts drift: t seconds since the battle began.</summary>
     public void Move(float t) { foreach (var (node, drift) in _drifting) node.Position = drift * t; }
 

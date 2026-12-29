@@ -15,7 +15,7 @@ uniform float haze_least = 0.08;
 uniform float quiet = 1.0; // SpaceMap.Quieter: a third quieter once the ships have their names
 uniform vec3 fill = vec3(0.042, 0.034, 0.082);
 uniform float strength = 1.55;
-uniform vec3 night_light = vec3(0.132, 0.108, 0.165);
+uniform vec3 night_light = vec3(0.150, 0.134, 0.156);
 uniform vec3 outline = vec3(0.020, 0.019, 0.029); // on the side turned away from the sun: one thin line where the stone ends and the deep begins
 uniform vec3 day = vec3(0.0, 1.0, 0.0);
 uniform float dot_size = 2.0;
@@ -52,6 +52,6 @@ void fragment() {
 	light += sheen * metal * v_lit * (0.42 * pow(max(dot(wn, h), 0.0), 30.0) + 0.75 * limb);
 	// its night side: a breath lighter than the sky behind it, so that one sees how thick the shell is all round, and one thin even edge that goes with the ball and not with every crater
 	vec3 ball = normalize(v_way); float stone = (1.0 - metal) * (1.0 - hollow), night = smoothstep(0.35, -0.05, dot(ball, day)) * stone * smoothstep(0.66, 0.76, length(v_own)), whole = smoothstep(0.86, 0.95, length(v_own)) * smoothstep(1.09, 1.04, length(v_own)), away = 1.0 - max(dot(ball, seen), 0.0);
-	vec3 dim = haze_ink * 0.9 + c * night_light * (0.25 + 1.1 * max(dot(wn, normalize(seen + vec3(-0.5, 0.7, 0.0))), 0.0)); // what light the deep itself throws on it: one sees bed on bed there too
-	ALBEDO = mix(light, haze_ink, haze_least) * quiet + night * (dim * (0.15 + 0.85 * open) + outline * smoothstep(0.80, 1.0, away) * whole);
+	vec3 dim = haze_ink * 0.30 + c * night_light * (0.10 + 2.9 * pow(max(dot(wn, normalize(seen * 0.42 - day)), 0.0), 1.6) * mix(0.34, 1.0, smoothstep(0.20, 0.75, dot(ball, normalize(seen * 0.42 - day))))); // a weak light from the other side: it grows towards the edge and leaves the middle dark, so that one sees a round of stone with its folds and beds there too, and no flat film
+	ALBEDO = mix(light, haze_ink, haze_least) * quiet + night * (dim * (0.15 + 0.85 * open) + outline * 0.45 * smoothstep(0.80, 1.0, away) * whole);
 }
