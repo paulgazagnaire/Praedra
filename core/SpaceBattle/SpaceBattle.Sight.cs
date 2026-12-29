@@ -184,8 +184,8 @@ public sealed partial class SpaceBattle
         // bare engines alone never win a battle. rule: m7-space-battle §15.2, §15.3
         foreach (var s in _ships)
             foreach (var t in _ships)
-                if (!s.Gone && !t.Gone && s.Side != t.Side && (_couldHurt[s.Side] < Tick || _couldMeet < Tick) && CanHurt(s, t, false)) { _couldHurt[s.Side] = Tick; if (Meets(s, t)) _couldMeet = Tick; }
-        for (int side = 0; side < 2; side++) if (!GaveUp(side) && Reserve(side).Any(s => _ships.Any(t => t.Side != side && (!t.Gone || t.InDeep) && CanHurt(s, t, false)))) { _couldHurt[side] = Tick; if (!Shut) _couldMeet = Tick; } // it comes, unless a field keeps it out for good. rule: m7-space-battle §21.6, §32.4
+                if (!s.Gone && !t.Gone && s.Side != t.Side && (_couldHurt[s.Side] < Tick || _couldMeet < Tick) && Beats(s, t)) { _couldHurt[s.Side] = Tick; if (Meets(s, t)) _couldMeet = Tick; }
+        for (int side = 0; side < 2; side++) if (!GaveUp(side) && Reserve(side).Any(s => _ships.Any(t => t.Side != side && (!t.Gone || t.InDeep) && Beats(s, t)))) { _couldHurt[side] = Tick; if (!Shut) _couldMeet = Tick; } // it comes, unless a field keeps it out for good. rule: m7-space-battle §21.6, §32.4
         for (int side = 0; side < 2; side++) if (Strikes(side)) _couldHurt[side] = _couldMeet = Tick; // squadrons get to anybody. rule: m7-space-battle §14.11
         if (!HasShip(0) || !HasShip(1)) _couldHurt[0] = _couldHurt[1] = Tick; // squadrons alone make no enemy helpless: they win only when his last ship is gone. rule: m7-space-battle §14.11
         int? helpless = Data.Params.HelplessTicks == 0 ? null : _couldHurt[0] < Tick && _couldHurt[1] == Tick ? 0 : _couldHurt[1] < Tick && _couldHurt[0] == Tick ? 1 : null;
@@ -289,7 +289,9 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-space-battle §15.3, m7-campaign-battles §Alone among enemies</summary>
-    public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && HurtsFrom(s, t, false, Shielded(t)) > 0));
+    public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && Beats(s, t)));
+
+    private bool Beats(SpaceShip s, SpaceShip t) => HurtsFrom(s, t, false, Shielded(t)) > 0;
 
     /// <summary>It has a shield, or will have one as soon as it fights: whoever could only hurt it because it is still cold has lost all the same, two Mules do not win against two Mandates. rule: m7-space-battle §12.12, §15.3</summary>
     private static bool Shielded(SpaceShip t) => t.Shield > 0 || t.WarmAt < 0 && t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0;
