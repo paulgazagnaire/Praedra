@@ -201,7 +201,7 @@ public sealed partial class SpaceCommand
     void TellPlace()
     {
         if (DutyIs != Rules.SpaceTaskKind.Hold) return; if (_view.TaskHeld is { Ship: >= 0 } now && now.Ticks > _atPlace.Ticks && Yours(now.Ship)) _atPlace = now; if (Over) return; float before = _heldFor; _heldFor = _view.TaskHeld.Ship >= 0 ? _view.TaskHeld.Ticks * SpaceLog.Tenth : 0;
-        if (_view.TaskHeld.Ship == _holder) { if (_holder >= 0 && _toldOut != _holder && _heldFor >= 15 && LeavesPlace(_holder) <= Leaves0) { _toldOut = _holder; Put(_holder, $"Your {_log.Ships[_holder].Class} is leaving {Place2}: its count, {Clocked(_heldFor)}, begins again. A right click on the place keeps it there.", true); } return; }
+        if (_view.TaskHeld.Ship == _holder) { if (_holder >= 0 && _toldOut != _holder && _heldFor >= 15 && LeavesPlace(_holder) <= Leaves0) { _toldOut = _holder; Put(_holder, $"Your {_log.Ships[_holder].Class} is leaving {Place2}: its count, {Clocked(_heldFor)}, {(!Retreats(_holder) ? "begins again. A right click on the place keeps it there" : _view.TaskThere > 1 ? "ends. Whoever stands beside it goes on with its own" /* the Jubilee was one second behind it, and he was told to keep a dying ship there */ : "begins again")}.", true); } return; }
         int was = _holder; _toldOut = -1; _holder = _view.TaskHeld.Ship; if (_holder >= 0)
         {
             // who came in beside the one that is gone has his own time behind him: said as his own, or it reads as if one clock went on for all (QA-234)
