@@ -393,7 +393,7 @@ public sealed partial class SpaceBattle
         if (Result != null) return;
         Tick++;
         TakeOrders();
-        foreach (var s in _ships) if (s.Plan != s.Cleared) { s.Cleared = s.Plan; ClearTheWay(s); }
+        foreach (var s in _ships) if (s.Plan != s.Cleared) { s.Cleared = s.Plan; if (!ClearTheWay(s)) s.Cleared = null; }
         foreach (var s in _ships)
         {
             if (s.Gone) continue;
@@ -1168,11 +1168,13 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// The way of a ship under way to a place is laid out: every smaller friend that it leads through clears it at once, not when the ship arrives. One under way
     /// itself lays its own way out anew, clear of this one, a big one on the way that it has as long as the other is more than 5 s off; one that lies there goes aside, and back when the ship has passed.
+    /// While a big one still looks for a better way, a big friend on its way to a place keeps the one that it has, as long as they are more than 5 s apart: false, it asks again in the next tick.
     /// rule: m7-space-battle §7.10
     /// </summary>
-    private void ClearTheWay(SpaceShip s)
+    private bool ClearTheWay(SpaceShip s)
     {
-        if (!HasWay(s) || s.YieldsTo >= 0 || s.Order is not { Kind: not (SpaceOrderKind.Escort or SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) } || Data.Params.YieldTicks == 0) return;
+        bool all = true;
+        if (!HasWay(s) || s.YieldsTo >= 0 || s.Order is not { Kind: not (SpaceOrderKind.Escort or SpaceOrderKind.Stop or SpaceOrderKind.Behaviour) } || Data.Params.YieldTicks == 0) return true;
         foreach (var f in _ships)
         {
             if (f.Id == s.Id || f.YieldsTo >= 0 || !Clears(f, s) || !Meets(s, s.Plan!, f)) continue;
@@ -1180,6 +1182,7 @@ public sealed partial class SpaceBattle
             {
                 if (f.Plan!.Start >= _done) continue; // it has laid it out just now and reckons with this one
                 bool far = BigFriends(s, f) && ToPlaces(s, f) && f.PlanFor == f.Order && MeetsIn(s, s.Plan!, f) > OnTicks;
+                if (far && s.Search != null && Data.Params.WaitsForItsChoice) { all = false; continue; } // it may find a better one yet: nobody gives up a good flight for one that is not flown
                 MakePlan(f, PlanReason.Blocked);
                 if (far && f.Search != null) f.Search.FliesOn = true;
                 continue;
@@ -1192,6 +1195,7 @@ public sealed partial class SpaceBattle
             }
             Yield(f, s);
         }
+        return all;
     }
 
     private bool Meets(SpaceShip s, Plan p, SpaceShip f) => MeetsIn(s, p, f) >= 0;

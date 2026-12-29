@@ -82,6 +82,9 @@ public sealed record SpaceParams
     /// <summary>Big ships that hunt one enemy together come abreast, each at its own place beside the mark; off: all to the one mark. rule: m7-space-battle §35.2 (order 184)</summary>
     public bool HuntsAbreast { get; init; } = true;
 
+    /// <summary>A big ship under way to a place gives up its flight for a bigger friend's only when that one has done looking and flies it; off: each time the bigger one finds a better way. rule: m7-space-battle §7.10</summary>
+    public bool WaitsForItsChoice { get; init; } = true;
+
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
 
