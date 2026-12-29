@@ -70,6 +70,27 @@ public class SpaceChaseTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Null(SpaceChase.WhyNot(both, 1)); // the side that ran
     }
 
+    // m7-pursuit C7: with nothing left that can hurt the hunters it is a flight and no fight: troop ships, a Tender without its squadrons. A Mandate beside them, or a squadron aboard, and it is one
+    [Theory]
+    [InlineData("Bond+Bond II", true)]
+    [InlineData("Bond+Tender", true)]
+    [InlineData("Bond+Mandate", false)]
+    [InlineData("Bond+Tender(Gleaner)", false)]
+    public void OnlyAFlight(string ran, bool flight)
+    {
+        var b = SB.Create(SpaceScene.Of(Shallows, SpaceFleet.Parse(ran), SpaceFleet.Of("Rake", "Grudge", "Wasp"), 0, 0, Real), Real, 1);
+        Assert.False(SpaceChase.OnlyFlight(b, 1)); // nobody has run yet
+        Fought(b, new RunsAtOnce(0), new SimpleEnemy(1));
+        Assert.Contains(b.Ships, s => s.Side == 0 && s.Fate is ShipFate.Left or ShipFate.GotAway);
+        Assert.Equal(flight, SpaceChase.OnlyFlight(b, 1));
+    }
+
+    /// <summary>Everybody leaves in the first second.</summary>
+    private sealed class RunsAtOnce(int side) : ISpaceCommander
+    {
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v) => v.Ships.Where(s => s.Side == side && s.Order?.Kind != SpaceOrderKind.Retreat).Select(s => SpaceOrder.Retreat(s.Id)).ToList();
+    }
+
     // m7-pursuit C2: the crews of the hunters mend their engines on the way, down to ChaseEngineHits; those who ran do not
     [Fact]
     public void CrewsMendTheEngines()

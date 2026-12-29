@@ -73,6 +73,12 @@ public sealed class SpaceChase
         return grade != AdmiralGrade.Easy && Can(ended, hunter) && Prey(ended, hunter).Any() && Worth(Hunters(ended, hunter)) * 100 >= Worth(Hunted(ended, hunter)) * (hunter == 0 ? HandOddsPercent : CollectiveOddsPercent);
     }
 
+    /// <summary>
+    /// Nobody who ran can do anything to those who would come after them, neither with guns nor with a squadron: three transports before three warships. For them it is a flight and no fight, and the end card says so. rule: m7-pursuit §C7
+    /// </summary>
+    public static bool OnlyFlight(SpaceBattle ended, int hunter) => Hunted(ended, hunter).ToList() is { Count: > 0 } ran
+        && Aboard(ended, ran).All(a => a.Length == 0) && !ran.Exists(t => Hunters(ended, hunter).Any(h => ended.CanHurtRested(t, h)));
+
     /// <summary>The enemy ships that got away, by id. rule: m7-pursuit §C2</summary>
     public static IEnumerable<SpaceShip> Hunted(SpaceBattle ended, int hunter) => ended.Ships.Where(s => s.Side != hunter && s.Fate is (ShipFate.Left or ShipFate.GotAway));
     // who is so much faster than the fastest ship that could hurt it, and has so much of its hull left, gets away: of 119 such ships 7 were caught, of the 219 others 160 (197 chases after the

@@ -15,15 +15,15 @@ public sealed partial class SpaceAfter : Control
     /// <summary>Title, why, what it cost: one line each; the last one may be empty.</summary>
     public string Title = "", Why = "", More = ""; public bool Lesson; /* what decided it, not a count */ public bool Beaten; /* he has lost: then the skull stands at the enemy that hurt him most (order 209) */ public Color Ink = Look.Text; public SpaceAccount Account; public int Side; public (string Own, string Other) Sides = ("You", "Enemy");
     /// <summary>"Two ran. You come out right behind them, and for 2 min they cannot jump.": then there is somebody to go after. Empty: nobody.</summary>
-    public string Runs = ""; /// <summary>What the button says that leads there: "Pursue", or "Fight on" when it is they who come after him.</summary>
+    public string Runs = ""; /// <summary>What the button says that leads there: "Pursue", or when it is they who come after him "Fight on", "Try to get away" when nothing he has left can hurt them, and "See how it ends" when it is over before he could give an order.</summary>
     public string Go = "Pursue";
     /// <summary>"Only your Writ can follow: the Mandate's engines are dead." Empty: all of them can.</summary>
     public string Follow = ""; /// <summary>The chase is being fought to its end in the background: room is kept for what comes of it, which then stands before the line above.</summary>
     public bool Foretells; /// <summary>What came of it: who of them can be caught has an amber arrow, who gets away a grey one. Null: not known yet, or nobody goes after them. rule: m7-pursuit §C13</summary>
     public Rules.ChaseOutlook Outlook; /// <summary>Gold, and Enter, lead him after them only when that is worth it: not while nobody can be caught or they would beat him, and not before the answer is there. Then no other button takes Enter, so that nobody runs into it by habit.</summary>
-    bool Urges => Go == FightOn ? Known && !NoFight : !Foretells || Outlook is { Sure.Length: var sure, Maybe.Length: var maybe } o && sure + maybe > 0 && !(o.Turn && o.Beaten);
+    bool Urges => Comes ? Known && !NoFight && Go == FightOn : !Foretells || Outlook is { Sure.Length: var sure, Maybe.Length: var maybe } o && sure + maybe > 0 && !(o.Turn && o.Beaten);
     /// <summary>They come after him: whether it is known what comes of it, and whether all of his are dead before he could give an order. Then the line says so and nothing is gold: a press on it would only turn the card over. rule: m7-pursuit §C11</summary>
-    public bool Known { get; private set; } public bool NoFight { get; private set; } public const string FightOn = "Fight on"; public void Knows(string lost) { Known = true; if (lost != "") { NoFight = true; Runs = lost; } }
+    public bool Known { get; private set; } public bool NoFight { get; private set; } public const string FightOn = "Fight on", GetAway = "Try to get away", Ends = "See how it ends"; public bool Comes => Go is FightOn or GetAway or Ends; public void Knows(string lost) { Known = true; if (lost != "") { NoFight = true; Runs = lost; Go = Ends; if (_keys.FindIndex(k => k.Name == "pursue") is >= 0 and var i) _keys[i] = _keys[i] with { Text = Ends }; } }
     /// <summary>Somebody ran, and why nobody goes after him: "Two ran. Your Mandate could hurt them, but its engines are dead." The button is there and grey. Empty: there is nothing to explain.</summary>
     public string Stays = "";
     /// <summary>The Admiral of the side that has won, and what they say; null: nobody anybody has heard of. rule: 79-the-admiral-has-a-face 5</summary>
