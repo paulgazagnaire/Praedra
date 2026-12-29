@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 // Three small ones from the five battles that were played as a stranger (records/five-battles-as-a-stranger). --space-trial small part=empty|wall|pointer|gone|once|first|held|corner [seed=1]
 public partial class SpaceFilm
 {
-    IEnumerable<int> Smalls() => Opt("part", "empty") switch { "wall" => Wall(), "pointer" => OnlyLooks(), "gone" => GoneShip(), "once" => OnceIsNoHand(), "first" => FirstSecond(), "held" => HeldStill(), "corner" => InCorner(), "home" => TurnsHome(), _ => EmptyBays() };
+    IEnumerable<int> Smalls() => Opt("part", "empty") switch { "wall" => Wall(), "pointer" => OnlyLooks(), "gone" => GoneShip(), "once" => OnceIsNoHand(), "sent" => SentAlready(), "first" => FirstSecond(), "held" => HeldStill(), "corner" => InCorner(), "home" => TurnsHome(), _ => EmptyBays() };
     IEnumerable<int> Stage(string own, Rules.SpaceFleet foes, params string[] based) => Stage(new Nobody(), own, foes, based);
     IEnumerable<int> Stage(Rules.ISpaceCommander foe, string own, Rules.SpaceFleet foes, params string[] based)
     {
@@ -56,7 +56,8 @@ public partial class SpaceFilm
         while (Foes().Length < 2 && _c.Clock < 200) { if (_c.Paused) Hit(Key.Space); yield return 0; } if (Foes().Length < 2) { Check("two of them come in sight", false, $"{_c.Clock:0} s"); yield break; } int one = Foes()[0], other = Foes()[1]; foreach (int m in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Attack(m, one)); foreach (int i in Wait(6)) yield return i;
         Draws(true); foreach (int i in Choose(Mine().First())) yield return i; _ctrl = true; Hit(Key.A); _ctrl = false; yield return 0; Over((_c.Scene.Ships[one].Flight.Place(_c.Clock) + _c.Scene.Ships[other].Flight.Place(_c.Clock) + _c.Scene.Ships[Mine().First()].Flight.Place(_c.Clock)) / 3, 13000, 0); yield return 0; foreach (int i in Go(() => new Vector2(Size.X * 0.5f, 90), 0.2f)) yield return i; foreach (int i in Wait(1)) yield return i; foreach (int i in Keep("pointer-1-away")) yield return i;
         foreach (int i in Go(() => Spot(other), 0.2f)) yield return i; foreach (int i in Go(() => Spot(other), 1.2f)) yield return i; foreach (int i in Keep("pointer-2-on-the-other")) yield return i; Check("they still attack the first one", Mine().All(m => View.Ship(m).Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == one), "");
-        Hit(Key.Space); foreach (int i in Go(() => Spot(other), 1.2f)) yield return i; foreach (int i in Keep("pointer-3-standing")) yield return i;
+        Hit(Key.Space); foreach (int i in Go(() => Spot(other), 1.2f)) yield return i; foreach (int i in Keep("pointer-3-standing")) yield return i; Check("the ways to it are a question", _c.Dashed > 0, $"{_c.Dashed}");
+        foreach (int i in Click(MouseButton.Right)) yield return i; foreach (int i in Go(() => Spot(other), 1.2f)) yield return i; foreach (int i in Keep("pointer-4-ordered")) yield return i; Check("ordered, and the pointer still lies there: whole lines", _c.Dashed == 0, $"{_c.Dashed}");
     }
 
     /// <summary>He went to a ship to stay with it (its number while it is chosen), and it is lost: the view goes back to the fight by itself, and stays with it. River of Stone, 2:28 to 4:36 (order 233).</summary>
@@ -77,6 +78,15 @@ public partial class SpaceFilm
         Hit(_c.KeyOf(first)); yield return 0; yield return 0; Check("its number once: the view stays the game's", !_c.Eye.Follows && _c.Keeps, Says()); foreach (int i in Wait(3)) yield return i; Hit(_c.KeyOf(first)); yield return 0; yield return 0; Check("and once more after three seconds", !_c.Eye.Follows && _c.Keeps, Says());
         foreach (int i in Wait(0.4f)) yield return i; Hit(_c.KeyOf(first)); yield return 0; yield return 0; Check("twice goes to it and stays with it", _c.Eye.Follows && !_c.Keeps && _c.Following.Ships.SequenceEqual([first]), Says()); foreach (int i in Wait(2)) yield return i; Hit(Key.F); foreach (int i in Wait(2)) yield return i; Lend(true); foreach (int i in Wait(1)) yield return i;
         int other = Mine().First(m => m != first); Hit(_c.KeyOf(other)); yield return 0; foreach (int i in Go(() => _c.RowAt(other), 0.2f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; Check("one click on the row of a ship that is chosen: the view stays the game's", !_c.Eye.Follows && _c.Keeps, Says()); foreach (int i in Wait(1.5f)) yield return i; foreach (int i in Click(MouseButton.Left)) yield return i; yield return 0; Check("and the second click goes to it", _c.Eye.Follows && !_c.Keeps && _c.Following.Ships.SequenceEqual([other]), Says());
+    }
+
+    /// <summary>The line under the clock says whom to send at the engines of the one he has to stop, and no more once they are sent (Out of the Dust, 29 December).</summary>
+    IEnumerable<int> SentAlready()
+    {
+        SpaceCommand.AsListed = true; foreach (int i in Fresh("out-of-the-dust", (ulong)F("seed", 1), false, true)) yield return i; yield return 0; int prey = View.Scene.Task.Ships[0]; string says = _c.TaskSays; GD.Print($"     {says}"); Check("it says whom to send", says.EndsWith(": send all your ships at it") /* only the Wasps, as it said until 29 December, win 0 of 24 */, says);
+        foreach (int i in All1()) yield return i; Hit(Key.Key0); foreach (int i in Wait(1.5f)) yield return i; Draws(true); yield return 0; yield return 0; foreach (int i in Go(() => _c.Scene.Cam.UnprojectPosition(_c.LeadsTo(prey)) /* nobody sees it yet: its outline */, 0.2f)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; yield return 0; says = _c.TaskSays; GD.Print($"     {says} | {string.Join(" / ", Mine().Select(_c.LineOf))}"); Check("the list lies over none of his ships", Mine().All(m => !_c.UnderPanel(Spot(m))), string.Join(", ", Mine().Where(m => _c.UnderPanel(Spot(m))))); Check("everybody goes at it: the line tells him no more to do it", !says.Contains("send") && says.Contains("can jump in"), says); foreach (int i in Keep("sent")) yield return i; Hit(Key.Escape); yield return 0;
+        int back = Mine().First(m => View.Ship(m) is { Class: { Small: true, Troops: 0 } }); foreach (int i in Choose(back)) yield return i; Hit(Key.X); yield return 0; yield return 0; yield return 0; says = _c.TaskSays; GD.Print($"     {says}"); Check("and one of them called back: it names that one", says.EndsWith($": send your {View.Ship(back).Class.Name} at its engines"), says);
+        if (_c.Paused) Hit(Key.Space); Draws(false); int told = 0; for (float until = _c.Clock + 5; _c.Clock < until;) { yield return 0; if (_c.TaskSays.Contains("send your")) told++; } Hit(_c.KeyOf(back)); yield return 0; Check("as long as it has no order", told > 0, $"{told}");
     }
 
     /// <summary>Nobody touches the camera and no enemy is in sight yet: his ships fly eight kilometres, and the view goes with them from the first second on.</summary>

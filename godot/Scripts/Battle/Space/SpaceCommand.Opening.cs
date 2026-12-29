@@ -51,8 +51,8 @@ public partial class SpaceCommand
         var way = Mid(false) - Mid(true); return way with { Y = 0 } == Vector3.Zero ? Faces : Mathf.RadToDeg(MathF.Atan2(-way.X, -way.Z));
     }
 
-    /// <summary>The place that the fight is about, as big as what stands there: the first view shows it, free of what is written, when there is such a view. The Tabularium lay under the order buttons as Burn the Books opened (the Admiral, 27 December, 08:37).</summary>
-    (Vector3 At, float Reach)[] Goal1 => Duty?.Place is { } p ? [(SpaceLog.Place(p.X, p.Y), p.ReachMm / 1000f * 0.3f)] : []; // three tenths of its reach: 840 m at the Tabularium, whose rock measures 811; 660 at the big wreck of Roll Call
+    /// <summary>The place that the fight is about, as big as what stands there: the first view shows it, free of what is written, when there is such a view. The Tabularium lay under the order buttons as Burn the Books opened (the Admiral, 27 December, 08:37). Or the place where the tip of the fight wants a ship to be put: in The Convoy it lay under the panel of the chosen ship (FightPlaces).</summary>
+    (Vector3 At, float Reach)[] Goal1 => Duty?.Place is { } p ? [(SpaceLog.Place(p.X, p.Y), p.ReachMm / 1000f * 0.3f)] : Duty != null && OnGuard && _view.Scene.Places == Side && _screen.FightPlaces.TryGetValue(Choice?.Fight ?? Setup, out var at) ? [(SpaceLog.Place(at.X * 1000L, at.Y * 1000L), at.Reach)] : []; // three tenths of its reach: 840 m at the Tabularium, whose rock measures 811; 660 at the big wreck of Roll Call
     const float Outlined = 0.5f / RingWide, Farther = 1.12f; float _wider = 1; // the share of its ring that the hull alone takes; so many times as wide as the whole field the opening may end
     /// <summary>The nearest picture, from ten kilometres on, that holds the player's ships and every place where an enemy came out of the Deep, free of everything that is written; the whole field at most.</summary>
     (Vector3 Look, float Across) Opened()
@@ -95,7 +95,7 @@ public partial class SpaceCommand
         if (_saidPlaces < _places.Count && _open >= _places[_saidPlaces].There + 0.3f) Say();
         if (!_homewards && _place < _places.Count && _open >= _places[_place].There - Crosses) { _eye.Go(look: _places[_place].Look, across: _places[_place].Across, takes: Crosses, arc: 0.35f); _place++; }
         if (!_homewards && _open >= _leaves) Homewards(_comes.Length > 0 ? Home : Comes1(_eye.Turns)); if (_homewards && _open >= _leaves + Home) Stop();
-        void Stop() { _open = -1; _opened = _real; foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
+        void Stop() { _open = -1; _opened = _real; _restsAt = _mouse; /* a ship's outline with "Move as far as the edge" hung where the pointer lay from the click in the menu (the critic of build 35) */ foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
     }
     /// <summary>One line of news for each place.</summary>
     void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.All(InDock) ? of.Length == 1 ? "lies in the docks." : "lie in the docks." : of.Length == 1 ? "has come out of the Deep." : "have come out of the Deep.")}", false); }

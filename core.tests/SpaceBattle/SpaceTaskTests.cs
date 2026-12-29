@@ -76,6 +76,23 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal((winner, SpaceEndReason.Task), (b.Result!.Winner, b.Result.Reason));
     }
 
+    // m7-space-battle T814: "escort all": the first one lost, or stopped for good, decides it, though another one lives or has got away; all of them away, and the guard has won. The file says it and the record keeps it
+    [Fact]
+    public void EveryOneOfThem()
+    {
+        static SB All() { var c = Convoy(); return SB.Create(c.Scene with { Task = c.Scene.Task! with { All = true } }, Real, 1, true, true); }
+        var lost = All(); lost.Ships[2].Hull = 0; Until(lost, () => lost.Result != null, 3);
+        Assert.Equal((1, SpaceEndReason.Task, ShipFate.OnField), (lost.Result!.Winner, lost.Result.Reason, lost.Ships[1].Fate));
+        var stopped = All(); stopped.Submit(SpaceOrder.Retreat(1)); Until(stopped, () => stopped.Ships[1].Gone); Assert.Null(stopped.Result);
+        stopped.SetEngineHits(2, Flight.EnginesOut); stopped.Step(); Assert.Equal((1, SpaceEndReason.Task), (stopped.Result!.Winner, stopped.Result.Reason));
+        var home = All(); foreach (int i in new[] { 1, 2 }) home.Submit(SpaceOrder.Retreat(i)); Until(home, () => home.Result != null);
+        Assert.Equal((0, SpaceEndReason.Task), (home.Result!.Winner, home.Result.Reason));
+
+        var fight = SpaceFight.Load(Design, "the-convoy"); Assert.False((fight with { Task = "escort: Bond+Bond II after 270 s" }).Scene(Design, Real).Task!.All); // the row itself says `escort all` since 29 December
+        var b = SB.Create(fight.Scene(Design, Real), Real, 3); Assert.True(b.Scene.Task!.All); for (int k = 0; k < 5; k++) b.Step();
+        Assert.True(SpaceRecord.Of(b.Record.Lines()).Task!.All);
+    }
+
     // m7-space-battle T795: whoever can never leave any more is stopped. With the last engine of the last of them dead, or its jump drive broken, the battle is over and the other side has won, though the ships are still there; one that has
     // got away before is enough for the guard; three hits on the engines are not enough, and as long as another one can leave it goes on
     [Fact]
@@ -311,12 +328,14 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
     [Fact]
     public void TheGuardIsToldOfTheHunter()
     {
+        bool leaves = false; // the Bond has the order to leave
         Assert.Equal(("Dodger", ""), Told((-7000, 0), ("Dodger", 6800, 0, 0, 5400, 4600)));                                        // along the edge
         Assert.Equal(("", ""), Told((-7000, 0), ("Dodger", 6800, 0, 270, 1500, 0)));                                              // away from it, to the middle
         Assert.Equal(("", ""), Told((-7000, 0), ("Dodger", 6800, 0, 0, 5400, 4600), ("Rake", 5600, 1500, 0, 4600, 4600)));         // with the others
         Assert.Equal(("", ""), Told((-7000, 0), ("Grudge", 6800, 0, 0, 5400, 4600)));                                             // a big one goes there to fight
         Assert.Equal(("", "Bond"), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600)));                                        // it has found it
         Assert.Equal(("", ""), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600), ("Mandate", 4500, 2500, 0, 4500, 2400)));   // its guard is there
+        leaves = true; Assert.Equal(("", ""), Told((6800, 2500), ("Dodger", 6800, 0, 0, 5400, 4600)));                             // told to leave: he has read that they see it, nobody found it
 
         (string Looks, string Found) Told((int X, int Y) bond, params (string Name, int X, int Y, int H, int ToX, int ToY)[] others)
         {
@@ -327,6 +346,7 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
             }, Blunt, 1, false, true);
             for (int i = 0; i < 2; i++) b.Submit(SpaceOrder.Behave(i, SpaceBehaviour.Passive));
             for (int i = 0; i < others.Length; i++) b.Submit(SpaceOrder.Move(2 + i, (others[i].ToX * 1000L, others[i].ToY * 1000L)));
+            if (leaves) b.Submit(SpaceOrder.Retreat(0));
             for (int i = 0; i < 80; i++) b.Step();
             var v = b.View(0); string Name(int id) => id < 0 ? "" : v.Ship(id)!.Class.Name; Assert.All(others, o => Assert.Contains(v.Ships, s => s.Class.Name == o.Name));
             Assert.Equal(-1, RimWatch.LooksFor(b.View(1), 1)); Assert.Equal(-1, RimWatch.Found(b.View(1), 1)); // whoever hunts is told nothing
