@@ -51,6 +51,18 @@ public partial class SpaceCommand
     {
         if (Campaign != null || Chase != null || Watching || _view.Reserve.IsDefaultOrEmpty) return ""; bool one = _view.Reserve.Length == 1; return $" Your {Counted(_view.Reserve.Select(i => _log.Ships[i].Class))} {(one ? "waits" : "wait")} in the Deep. {(one ? "It comes as soon as" : "One comes for each ship")} you send {(one ? "a ship home or lose one" : "home or lose")}.";
     }
+    const float ComesLate = 65, GoneBy = 45; // seconds: who sends one home before the start has the big one there after 36 to 56; who does it at the first stop of the battle, after 79 to 110
+    /// <summary>
+    /// He has lost, and his biggest ship lay in the Deep until one of the others was shot, while a troop ship of his could have gone home and made room for it. River of Stone, 96 starts, everybody at the first enemy and then at the first big one: 79 won when one Bond went home before the start, 1 when none did; sent home at the first stop, about 0:50, 0 of 24 (Skies lead and the critic, 29 December). Not said when one of his had left early and only a field kept the big one out. The core speaks of the ships that died, and
+    /// "four of them fired at your Mandate together" is no advice. Null: no such battle. rule: m7-space-battle §15.7, §32.2
+    /// </summary>
+    string Waited(Rules.SpaceResult r)
+    {
+        if (Watching || Campaign != null || Chase != null || Duty != null || r.Winner != 1 - Side) return null; int Worth(int i) => _view.Data[_log.Ships[i].Class].Worth;
+        var own = Enumerable.Range(0, _view.Scene.Ships.Length).Where(Yours).ToArray(); int big = own.OrderByDescending(Worth).First(), troop = own.FirstOrDefault(i => !_view.Scene.Ships[i].Waits && _view.Data[_log.Ships[i].Class].Batteries.IsDefaultOrEmpty, -1); if (troop < 0 || !_view.Scene.Ships[big].Waits || own.Count(i => Worth(i) == Worth(big)) > 1) return null;
+        float came = _log.Arrivals.Where(a => a.Ship == big).Select(a => a.At).DefaultIfEmpty(-1).First(); if (came is >= 0 and < ComesLate || _log.Lefts.Any(l => Yours(l.Ship) && l.At < GoneBy)) return null;
+        return $"Your {_log.Ships[big].Class} {(came < 0 ? "never came out of the Deep" : $"waited in the Deep until {(int)came / 60}:{(int)came % 60:00}")}. Send a {_log.Ships[troop].Class} home before the start, and the {_log.Ships[big].Class} comes within a minute.";
+    }
     /// <summary>"Your Rake has come out of the Deep. Its number is 3.", "A Rake and a Dodger have come out of the Deep."</summary>
     string CameOut(int[] ships, bool own)
     {

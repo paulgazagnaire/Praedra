@@ -74,6 +74,9 @@ public sealed partial record SpaceTask(SpaceTaskKind Kind, int Side, ImmutableAr
     /// <summary>This ship lies cold in its dock, and a raid has come for it: it leaves neither during the battle nor after it, for a chase. rule: m7-space-battle §31.8</summary>
     public bool Docks(int ship) => Kind == SpaceTaskKind.Raid && Ships.Contains(ship);
 
+    /// <summary>This ship has to come home: it stays out of every order that a side gives to all its ships together. rule: m7-space-battle §19.6 (order 230)</summary>
+    public bool BringsHome(int ship) => Kind == SpaceTaskKind.Escort && Ships.Contains(ship);
+
     /// <summary>How many of its ships are still on the field, and how many have got away.</summary>
     public (int There, int Away) Count(IReadOnlyList<SpaceShip> ships) =>
         (Ships.Count(i => ships[i].Fate == ShipFate.OnField), Ships.Count(i => ships[i].Fate is ShipFate.Left or ShipFate.GotAway));
