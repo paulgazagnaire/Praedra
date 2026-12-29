@@ -59,6 +59,37 @@ public class SpaceRollCallTests
         b.Submit(SpaceOrder.Move(flag, (place.X, place.Y))); Until(() => { if (There(b.Ships[flag])) return true; had = Held().Ticks; return false; }, 900); Assert.Equal((flag, had + 1), Held());
     }
 
+    // m7-space-battle T864 (§16, §31.9): the record keeps that there is one count: the flagship has had a minute of it beside four others and leaves, and the battle fought again from its lines goes the same way
+    [Fact]
+    public void WrittenDownItIsStillOneCount()
+    {
+        var start = Fight.Scene(Design, Real, 1); var place = start.Task!.Place!.Value; var b = SB.Create(start, Real, 1); int flag = b.Flagship(Fight.Side); foreach (var s in b.Ships) b.Submit(SpaceOrder.Behave(s.Id, SpaceBehaviour.Passive));
+        foreach (var s in b.Ships.Where(s => s.Side == Fight.Side && !s.Class.Small)) b.Submit(SpaceOrder.Move(s.Id, (place.X, place.Y)));
+        while (b.Result == null && b.Tick < 2400) { b.Step(); if (b.Ships[flag].Holds == 600) b.Submit(SpaceOrder.Move(flag, (place.X, place.Y + 2L * place.ReachMm))); }
+        var read = SpaceRecord.Of(b.Record.Lines()); Assert.True(read.Task!.OneCount); var again = read.Again(Design, Real); Assert.Null(read.PartsAt); Assert.Equal((b.Tick, b.Result, b.StateHash()), (again.Tick, again.Result, again.StateHash()));
+    }
+
+    // m7-space-battle T863: his big ships stand at the wreck and Normal leads the other side: whenever the ship that is counted is shot down while others stand there, the strongest of those begins at nothing in the same tick, and never does another one's
+    // count go on for it. Two starts, at least two such losses
+    [Fact]
+    public void WhenItIsLostTheNextOneBegins()
+    {
+        int lost = 0; string said = "";
+        for (ulong seed = 1; seed <= 2; seed++)
+        {
+            var start = Fight.Scene(Design, Real, seed); var place = start.Task!.Place!.Value; var b = SB.Create(start, Real, seed); var foe = SpaceFight.Enemy(start, 1 - Fight.Side, AdmiralGrade.Normal, seed); bool There(SpaceShip s) => s.Side == Fight.Side && !s.Class.Small && s.Fate == ShipFate.OnField && place.Has(s.Motion.Xmm, s.Motion.Ymm);
+            foreach (var s in b.Ships.Where(s => s.Side == Fight.Side && !s.Class.Small)) b.Submit(SpaceOrder.Move(s.Id, (place.X, place.Y)));
+            while (b.Result == null && b.Tick < 4000)
+            {
+                var had = b.Ships.FirstOrDefault(s => s.Holds > 0); int count = had?.Holds ?? 0; foreach (var o in foe.Think(b.View(1 - Fight.Side))) b.Submit(o); b.Step(); if (had == null || had.Fate != ShipFate.Destroyed || b.Result != null) continue;
+                var there = b.Ships.Where(There).ToList(); if (there.Count == 0) { Assert.DoesNotContain(b.Ships, s => s.Holds > 0); continue; }
+                lost++; var next = b.Ships.Single(s => s.Holds > 0); Assert.Equal(1, next.Holds); Assert.True(next.Id == b.Flagship(Fight.Side) || next.Id == there.OrderByDescending(s => s.Hull).ThenBy(s => s.Id).First().Id, $"seed {seed}, tick {b.Tick}: {next.Class.Name} after {had.Class.Name} with {count}");
+            }
+            said += $"start {seed}, tick {b.Tick}, {b.Result}, lost {string.Join(", ", b.Ships.Where(s => s.Side == Fight.Side && s.Fate == ShipFate.Destroyed).Select(s => $"{s.Class.Name} {s.Stood}"))}; ";
+        }
+        Assert.True(lost >= 2, $"{lost}: {said}");
+    }
+
     // m7-space-battle T861: beside the ring, for the side that guards it and in a fight about no place nothing has changed: each keeps its place to the others, to the millimetre
     [Fact]
     public void ElsewhereEachKeepsItsPlace()

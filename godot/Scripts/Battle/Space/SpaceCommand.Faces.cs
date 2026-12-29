@@ -119,7 +119,7 @@ public partial class SpaceCommand
     /// <summary>Before the name on the field.</summary>
     void DrawStars(Overlay on)
     {
-        foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; if (HasStar(ship)) { Stamp(on, Star5, at, ink); at.X -= 11; } if (IsAbout(ship)) { Stamp(on, About, at, ink); at.X -= 11; } }
+        foreach (var (ship, box) in _starAt) { var at = new Vector2(box.Position.X - 9, box.GetCenter().Y - 4).Round(); var ink = Yours(ship) ? Blue : Orange; if (HasStar(ship)) { Stamp(on, Star5, at, ink); at.X -= 11; } if (IsAbout(ship) && !Duty.OneCount /* there it stands with the clock, on the other side of the name */) { Stamp(on, About, at, ink); at.X -= 11; } }
         if (_skullAt is { } skull) Stamp(on, Skull, (skull - new Vector2(4, 4)).Round(), Alarm);
     }
     readonly List<(int Ship, Rect2 Box)> _starAt = new();
