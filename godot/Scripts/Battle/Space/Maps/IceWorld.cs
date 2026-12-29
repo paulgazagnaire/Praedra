@@ -49,6 +49,9 @@ public static class IceWorld
         var eye = Seen(0, 0, 1); return Make(F, Vector3.One * 1.12f, 1 / fine, 0.10f, 0.025f, Own, p => p.Dot(eye) > -0.25f); // nobody ever sees its far side
     }
 
+    /// <summary>The world as one sees it from here (metres): the way there, and the cosine of half its width.</summary>
+    public static Vector4 From(SpaceSeen seen) { var to = seen.Sky * Middle - seen.Cam.GlobalPosition; float far = to.Length(), k = Radius / far; to /= far; return new Vector4(to.X, to.Y, to.Z, MathF.Sqrt(Math.Max(0, 1 - k * k))); }
+
     /// <summary>Puts it into the place. It hangs where the player sees it, however the place lies (<see cref="SpaceSeen.Sky"/>).</summary>
     public static void Lie(Node3D root, SpaceSeen seen, SpaceForm form)
     {
