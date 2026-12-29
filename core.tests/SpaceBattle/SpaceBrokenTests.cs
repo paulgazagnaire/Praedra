@@ -136,6 +136,26 @@ public class SpaceBrokenTests(Xunit.Abstractions.ITestOutputHelper output)
         if (goes) { Assert.Equal(3, home.Count); Assert.All(home.Values, t => Assert.InRange(t - fought, 5900, 6300)); } else Assert.Empty(home);
     }
 
+    // m7-space-battle T789: the same three Warrants, and the Grudge loses so many thousandths a minute. At twice that pace it would be gone in time, so they stay at ten and at fourteen minutes; at the pace as it is it would not:
+    // four minutes before the time is over they set out, and are home. When it would be gone in time they stay and get it
+    [Theory, InlineData(45, true), InlineData(60, false)]
+    public void TheLastLookIsEarlyEnoughToGetHome(int thousandths, bool goes)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, At("Warrant", -1000, -2500, 0), At("Warrant", 0, -2500, 0), At("Warrant", 1000, -2500, 0), At("Grudge", 0, 2500, 180));
+        b.Ships[3].Hull /= 2; long hit = b.Ships[3].Hull * thousandths / 1000; int cap = b.View(0).Data.Params.TickCap;
+        ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(1); var home = new SortedDictionary<int, int>();
+        while (b.Result == null)
+        {
+            b.Step();
+            if (b.Tick % 600 == 0 && !b.Ships[3].Gone) { if (b.Ships[3].Hull > hit) b.Ships[3].Hull -= hit; else Kill(b, 3); }
+            foreach (var o in head.Think(b.View(0))) { if (o.Kind == SpaceOrderKind.Retreat) home.TryAdd(o.Ship, b.Tick); b.Submit(o); }
+            foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+        }
+        output.WriteLine($"{b.Tick / 10} s, {b.Result}; home: {string.Join(" ", home.Values.Select(t => $"{t / 10} s"))}");
+        Assert.NotEqual(SpaceEndReason.Cap, b.Result.Reason);
+        if (goes) { Assert.Equal(3, home.Count); Assert.All(home.Values, t => Assert.InRange(t, cap - 2400, cap - 2300)); } else { Assert.Empty(home); Assert.True(b.Ships[3].Gone); }
+    }
+
     // m7-space-battle T788: one big ship is left of two, two Wasps beside it that can do nothing to a big one, against a Warrant and a Writ, with shells that do next to nothing, and it still hurts one of them now and then: all three go home, four
     // minutes after the other big one was lost and not before, when they are not clearly the stronger ones; when they are they fight on, and so does a fleet that never had more than one big ship
     [Theory, InlineData(20, 100, true, true), InlineData(100, 100, true, true), InlineData(100, 30, true, false), InlineData(40, 100, false, false)]
