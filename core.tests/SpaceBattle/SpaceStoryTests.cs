@@ -377,6 +377,23 @@ back |= shield && b.Fighters.Any(f => SpaceMath.Length(f.M.Xmm - b.Ships[1].M.Xm
         if (told) Assert.Equal(together ? 3 : -1, s!.Friend);
     }
 
+    // m7-space-battle T748 (order 179): the same two Decrees, and the Rake they are at does not die, it leaves the field. Gone is gone: then they go at the next one, and nobody is told that the other one was forgotten meanwhile.
+    // When it lives and stays, and they go on to the next one all the same, it is told
+    [Theory, InlineData(true), InlineData(false)]
+    public void WhomTheyDroveOffWasNoMistake(bool leaves)
+    {
+        var far = Clear["Rake"].LongReachMm / M - 100;
+        var b = Fight(With(p => p with { Fog = false, QuietEnds = false }), 1, Open, At("Decree", 0, 0, 90), At("Decree", 3500, 0, 90), At("Rake", 0, far, 90), At("Rake", 0, -2500, 90), At("Rake", 3500, -2500, 90));
+        void Whole() { foreach (var s in b.Ships) (s.Shield, s.Hull) = (s.Id < 2 ? 0 : s.Class.ShieldMilli, s.Class.HullMilli); }
+        b.Submit(SpaceOrder.Behave(3, SpaceBehaviour.Passive)); b.Submit(SpaceOrder.Behave(4, SpaceBehaviour.Passive));
+        b.Submit(SpaceOrder.Attack(0, 3)); b.Submit(SpaceOrder.Attack(1, 3));
+        Nailed(b, 450, Whole);
+        if (leaves) (b.Ships[3].Gone, b.Ships[3].Left) = (true, true);
+        b.Submit(SpaceOrder.Attack(0, 4)); b.Submit(SpaceOrder.Attack(1, 4));
+        Nailed(b, 200, Whole);
+        Assert.Equal(!leaves, b.MistakesOf(0).Any(s => s.Kind == StoryKind.Ignored && s.Enemy == 2));
+    }
+
     // m7-space-battle T634 (order 179): a Rake behind a Mandate without a shield. "Let nobody get behind it" is said when the Mandate went at another one or had no order; not when it was told to fly away from
     // there, a ship that turns away shows its stern, and not when it attacks that very Rake and turns as it likes
     [Theory]

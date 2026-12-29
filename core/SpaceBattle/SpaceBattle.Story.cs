@@ -220,8 +220,8 @@ public sealed partial class SpaceBattle
         var all = new List<List<Blow>> { new() };
         foreach (var b in hits)
             if (!b.Answered) all.Add(new());
-            // all of them at one other enemy, until that one was gone: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179)
-            else if (!(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate == ShipFate.Destroyed)) all[^1].Add(b);
+            // all of them at one other enemy, until that one was gone, destroyed or driven off the field: that is how it is done, and no reproach. rule: m7-space-battle §15.7 (order 179, T748)
+            else if (!(b.All >= 0 && b.All < _ships.Length && _ships[b.All].Fate != ShipFate.OnField)) all[^1].Add(b);
         return all.Where(l => l.Count > 0).ToList();
     }
 
