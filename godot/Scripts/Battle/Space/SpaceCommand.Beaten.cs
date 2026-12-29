@@ -15,11 +15,11 @@ public partial class SpaceCommand
     /// <summary>How far this beat has come, 0 to 1. Every ship beats in the same moment: one sign, not eight.</summary>
     float Beat => _real / BeatEvery % 1;
 
-    /// <summary>Said once for each side, when it first comes true: the fleet can grow whole again beside an enemy that loses as much, and fall once more.</summary>
+    /// <summary>Said once for each side, when it first comes true and there is room for it: the fleet can grow whole again beside an enemy that loses as much, and fall once more.</summary>
     void TellBeaten()
     {
         if (Over || Watching || _view.Broken is not { } side) return; if (side == Side ? _seenAll : _seesAll) return;
-        if (side == Side) _seenAll = true; else _seesAll = true; Put(-1, side == Side ? Seen1 : Sees1, false);
+        string says = side == Side ? Seen1 : Sees1; Put(-1, says, false); bool stands = _news.Exists(n => n.Text == says); /* three ships lost a moment ago keep their lines: then it comes as soon as one of them goes, or nobody ever read it */ if (side == Side) _seenAll = stands; else _seesAll = stands;
     }
 
     /// <summary>A ring that runs out from the ship's own and fades.</summary>

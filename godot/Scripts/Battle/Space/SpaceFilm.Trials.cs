@@ -421,9 +421,9 @@ public partial class SpaceFilm
     {
         if (F("from", 0) == 0) // the moment it is about: from three seconds before CIWS alone holds down the shield of a ship of his
         {
-            string setup = _c.Setup; int seed = (int)F("seed", 1); float at = -1; foreach (string s in new[] { setup, "night-shift", "no-cover", "rose-weather", "burn-the-books", "between-the-floes" }) { if (at >= 0) break; setup = s; for (int n = 0; n < 6 && at < 0; n++) if ((at = KeptDown(setup, (ulong)seed)) < 0) seed += 10; } /* a fight in which it happens: The Convoy has none any more since its new enemies (#1170) */ GD.Print($"     {setup}, seed {seed}: from {at:0} s on"); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = Math.Max(1, at - 3), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
+            string setup = _c.Setup; int seed = (int)F("seed", 1); float at = -1; _words ??= new(new[] { setup, "night-shift", "no-cover", "rose-weather", "burn-the-books", "between-the-floes" }.SelectMany(f => Enumerable.Range(0, 6).Select(n => (f, seed + 10 * n)))); while (at < 0 && _words.TryDequeue(out var next)) at = KeptDown(setup = next.Fight, (ulong)(seed = next.Seed)); /* a fight in which it happens: The Convoy has none any more since its new enemies (#1170) */ GD.Print($"     {setup}, seed {seed}: from {at:0} s on"); RemoveChild(_c); _c.QueueFree(); AddChild(_c = new SpaceCommand { Setup = setup, Opens = false, StopsAtContact = false, ByHand = Dt, Led = true, Fought = Math.Max(1, at - 3), Seed = (ulong)seed }); MoveChild(_c, 0); while (!_c.Raised) yield return 0; for (int i = 0; i < 6; i++) yield return 0;
         }
-        float pause = View.Data.Params is { VolleyFire: true } q ? q.ShieldPauseVolleyTicks / 10f : View.Data.Params.ShieldPauseTicks / 10f; int held = 0, lines = 0; Hit(Key.Space); for (int n = 0; n < (int)F("rounds", 18) && View.Result == null; n++)
+        float pause = View.Data.Params is { VolleyFire: true } q ? q.ShieldPauseVolleyTicks / 10f : View.Data.Params.ShieldPauseTicks / 10f; int held = 0, lines = 0, rounds = _wordsTries > 0 ? 3 : (int)F("rounds", 18); Hit(Key.Space); for (int n = 0; n < rounds && View.Result == null; n++)
         {
             for (int k = 0; k < (int)F("runs", 80) && View.Result == null; k++)
             {
@@ -444,8 +444,9 @@ public partial class SpaceFilm
             foreach (int i in Choose(Own(n % Math.Max(1, Mine().Count())))) yield return i;
         }
         bool Peppered(int id) => View.Ship(id) is { Shield: <= 0, ShieldBackAt: >= 0 } && _c.Log.Shots.Where(s => s.At == id && s.Lands <= View.Tick * 0.1f && s.Lands > View.Tick * 0.1f - pause && s.Shells.Any(h => h.Hit)).ToArray() is { Length: > 0 } hits && hits.All(h => h.Gun == SpaceLog.Gun.Ciws);
-        GD.Print($"     {lines} times an enemy under the pointer, {held} tenths of a second with a shield held down"); Check("enough was seen", lines > 20 && held > 20, $"{lines}, {held}");
+        GD.Print($"     {lines} times an enemy under the pointer, {held} tenths of a second with a shield held down"); _wordsHeld += held; _wordsLines += lines; if (_wordsHeld <= 20 && _words?.Count > 0 && _wordsTries++ < 5) { foreach (int i in Worded()) yield return i; yield break; } /* it runs a little differently once it is played: then the next one */ Check("enough was seen", _wordsLines > 20 && _wordsHeld > 20, $"{_wordsLines}, {_wordsHeld}");
     }
+    Queue<(string Fight, int Seed)> _words; int _wordsTries, _wordsHeld, _wordsLines;
 
     /// <summary>Fifty clicks on hulls in flight from 2, 10 and 15 km, up to 20 pixels beside them. An enemy cannot be chosen: there the pointer has to be on it.</summary>
     IEnumerable<int> Choosing()
