@@ -79,7 +79,7 @@ public sealed partial class CampaignFight
         int attacker = alone ? -1 : force.Hunted >= 0 ? first : force.Defender >= 0 ? 1 - force.Defender : -1;
         var scene = Placed(places, force, first, (ground, number) => SpaceScene.Of(ground, Fleet(first), Fleet(1 - first), attacker, number, data));
         var there = SpaceBattle.Create(scene, data, force.Seed); // only to ask who can hurt whom
-        bool[] helpless = { there.IsHelpless(0), there.IsHelpless(1) };
+        bool[] helpless = { there.IsHelpless(0, true), there.IsHelpless(1, true) };
         // the side that has nothing to hurt an enemy with while the other one has
         int runs = force.Hunted >= 0 ? -1 : alone ? ships[0].Count > 0 ? 0 : 1 : helpless[0] == helpless[1] ? -1 : helpless[0] ? 0 : 1;
         if (alone) scene = scene with { HotSide = force.Hunted, Runs = runs };

@@ -59,6 +59,10 @@ public sealed partial record SpaceScene
     public int Attacker { get; init; } = -1;
     /// <summary>Which side stands at the place's start 0, and has the first ids.</summary>
     public int FirstSide { get; init; }
+    /// <summary>This side came out of the Deep a moment ago: the attacker, and in a chase both. Where both fleets arrive nobody has an edge. rule: m7-space-battle §12.12</summary>
+    public bool FromTheDeep(int side) => side == Attacker || HotSide >= 0;
+    /// <summary>The ships of this side begin with cold shields. rule: m7-space-battle §12.12</summary>
+    public bool ComesCold(int side, SpaceParams p) => p.ColdShieldPercent < 100 && FromTheDeep(side);
     public bool IsWide => Ground?.IsWide == true;
     /// <summary>The side that was hunted down here: its jump drives are still hot, no ship of it can jump before <see cref="HotUntil"/>. -1 = nobody. rule: m7-pursuit §C4</summary>
     public int HotSide { get; init; } = -1;

@@ -207,6 +207,8 @@ public sealed partial class SpaceShip
     public int DestroyedBy => Fate == ShipFate.Destroyed ? LastBy : -1;
     internal bool Leaving;          // both sides may know that it wants to leave. rule: m7-space-battle §19.4
     internal int MovedAt;           // when it last moved faster than a crawl
+    internal int WarmAt;            // the tick in which its shield is warm; 0 = it is; -1 = it is cold until the ship fights. rule: m7-space-battle §12.12
+    internal bool ShieldUp = true;  // what has been told of its shield. rule: m7-space-battle §12.12
     internal int JumpAt = -1;       // its jump drive counts down: the tick in which it is gone. rule: m7-space-battle §19.2
     internal bool HotRun;           // it has come to the edge while its jump drive was hot, and flies on along it until it is gone. rule: m7-pursuit §C12
     internal int TurnsIn = -1;       // on its way to the edge it turns in since this tick, to come to it along the edge and not head-on (a small one: since it last flew along the edge); -1: it does not. rule: m7-pursuit §C12
@@ -332,6 +334,8 @@ public sealed partial class SpaceBattle
             if (scene.Ships[i].FullSpeed) Flight.Start(_ships[i].Class, ref _ships[i].M);
             Hurt(_ships[i], scene.Ships[i]);
             _ships[i].InDeep = _ships[i].Gone = scene.Ships[i].Waits;
+            if (scene.ComesCold(_ships[i].Side, data.Params)) { _ships[i].WarmAt = -1; _ships[i].Shield = _ships[i].Shield * data.Params.ColdShieldPercent / 100; }
+            _ships[i].ShieldUp = _ships[i].Shield > (Cold(_ships[i]) ? _ships[i].Class.ShieldMilli * ColdUpPercent / 100 : 0);
             if (!scene.Ships[i].Waits && data.Params.BerthGapM >= 0 && _ships[i].Side == scene.Places && !Clear(scene, _ships[i].Class, _ships[i].M)) _ships[i].Berth = scene.BerthAt(_ships[i].Class, scene.Ships[i].X, scene.Ships[i].Y, scene.Ships[i].Heading, data.Params.BerthGapM * 1000L);
         }
         if (NoStart(scene, data) is { } why) throw new ArgumentException(why);

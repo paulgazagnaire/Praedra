@@ -31,6 +31,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("lie_", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var told) { var n = who[4..told].Split('_').Select(long.Parse).ToArray(); return new Lies(side, Lead(who[(told + 1)..], side, seed, data)!, (n[0], n[1]), (int)n[2], (n[3], n[4]), (int)n[5], n.Length > 6 ? (int)n[6] : 0); }
         if (who.StartsWith("far+", StringComparison.Ordinal)) return new FarField(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
+        if (who.StartsWith("late", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var later) return new LateHead(Lead(who[(later + 1)..], side, seed, data)!, int.Parse(who[4..later]));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("bigat", StringComparison.Ordinal) || who.StartsWith("allat", StringComparison.Ordinal)) { var beside = who[5..].Split('/').Select(long.Parse).ToArray(); return new AllThere(side, big: who[0] == 'b', dx: beside[0] * 1000, dy: beside[1] * 1000); } // bigat0/-1500: each big ship by a click of its own so many metres beside the middle; allat: one click there for everybody
         if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
@@ -535,6 +536,9 @@ internal static partial class SpaceCmd
             return list;
         }
     }
+
+    /// <summary>He gives no order for so many tenths of a second, then he leads: late1800+normal stands still for three minutes first. rule: m7-space-battle §12.12</summary>
+    private sealed class LateHead(ISpaceCommander then, int ticks) : ISpaceCommander { public IReadOnlyList<SpaceOrder> Think(SpaceView v) => v.Tick < ticks ? [] : then.Think(v); }
 
     /// <summary>Who is attacked lies still, and leads from the moment in which a big enemy is in sight. rule: m7-space-battle §31.2</summary>
     private sealed class Waits(int side, ISpaceCommander then) : ISpaceCommander
