@@ -193,19 +193,22 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     /// <summary>
     /// No end in sight: the fight is ten minutes old, and at `Faster` times the pace of the last four neither side would be gone before the time is over. Then it breaks off, also as the stronger one: a Rake, a Hauler and three Wasps did not
     /// get through the shield of one Warrant for eight minutes, and a Grudge and two Wasps took a hundredth a minute off a Decree that lay still, until the time was over (T306 with the hulls as they are drawn). Whoever stays looks again
-    /// after four minutes. Whoever fights about something stays, as above. rule: m7-space-battle §30.6 (order 217, T746)
+    /// after four minutes, and once more four minutes before the time is over, then at the pace as it is: a Warrant chased a hurt Grudge from the tenth minute on, set out for home in the nineteenth and was still on its way at the end. Whoever fights about something stays, as above. rule: m7-space-battle §30.6 (order 217, T746)
     /// </summary>
     private bool NoEnd()
     {
         if (_stage != Stage.Fight || Cause != null || _p.Foes.Count == 0 || _foughtAt < 0 || _p.Tick - _foughtAt < LongTicks - DanceTicks) return false;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull)), since = _p.Tick - _longAt;
-        if (_longAt >= 0 && since <= DanceTicks) return false;
-        bool Ends(long was, long now) => now * since <= (was - now) * Faster * (_p.View.Data.Params.TickCap - _p.Tick);
+        long cap = _p.View.Data.Params.TickCap; bool last = _p.Tick >= cap - HomeTicks && _longAt >= 0 && _longAt < cap - HomeTicks && since >= PaceTicks; // the last look from which it still gets home
+        if (_longAt >= 0 && since <= DanceTicks && !last) return false;
+        bool Ends(long was, long now) => now * since <= (was - now) * (last ? 1 : Faster) * (cap - _p.Tick);
         bool ends = _longAt < 0 || Ends(_longOwn, own) || Ends(_longFoes, foes);
         (_longAt, _longOwn, _longFoes) = (_p.Tick, own, foes);
         return !ends;
     }
     private const int LongTicks = 6000;           // a battle in the middle is over after eight minutes. DEFAULT
+    private const int HomeTicks = 2400;           // whoever sets out later is still on its way when the time is over. DEFAULT
+    private const int PaceTicks = 600;            // a pace is taken over a minute at least. DEFAULT
     private int _longAt = -1;                     // when it looked last whether an end is in sight
     private long _longOwn, _longFoes;             // and what both sides had left then
 
