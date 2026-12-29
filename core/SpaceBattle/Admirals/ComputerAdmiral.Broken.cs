@@ -12,7 +12,7 @@ public sealed partial class ComputerAdmiral
         if (_p.Seen.Count > 0) _seenAt = v.Tick;
         _stage = Stage.Fight; _thought = null; // should it be more than next to nothing again, it goes on from here
         bool held = _p.View.Trapped != null;
-        if (!held && (LosesAlone() || Drawn())) { _enough = true; return; } // from its next thought on it goes home. rule: m7-space-battle §30.6
+        if (!held && (LosesAlone() || Drawn() || NoEnd())) { _enough = true; return; } // from its next thought on it goes home. rule: m7-space-battle §30.6
         foreach (var s in _p.Own.Concat(_p.Spent).OrderBy(s => s.Id).ToList())
         {
             if (Picture.Drifts(s) || s.Docked) continue; // that one lies in its dock. rule: m7-space-battle §31.8

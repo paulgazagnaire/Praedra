@@ -115,4 +115,24 @@ public class SpaceBrokenTests
         }
         if (goes) { Assert.Equal(2, home.Count); Assert.All(home.Values, t => Assert.InRange(t - few, 2400, 2700)); } else Assert.Empty(home);
     }
+
+    // m7-space-battle T746: three Warrants against a Grudge with half of its hull, shells that do next to nothing: far stronger, and still nobody is gone before the time is over. They go home ten minutes after the fight began and not before,
+    // also when they take a hundredth of it a minute; when it loses a tenth a minute, or a field holds them, they fight on
+    [Theory, InlineData(0, true), InlineData(1, true), InlineData(10, false), InlineData(0, false, true)]
+    public void AFightWithoutAnEndIsBrokenOff(int share, bool goes, bool field = false)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, At("Warrant", -1000, -2500, 0), At("Warrant", 0, -2500, 0), At("Warrant", 1000, -2500, 0), At(field ? "Snare" : "Grudge", 0, 2500, 180));
+        if (!field) b.Ships[3].Hull /= 2; else b.Submit(SpaceOrder.Field(3, FieldSwitch.On));
+        long hit = b.Ships[3].Hull * share / 100;
+        ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(1); int fought = -1; var home = new SortedDictionary<int, int>();
+        while (b.Result == null && b.Tick < 8000 && home.Count < 3)
+        {
+            b.Step();
+            if (b.Tick % 600 == 0) b.Ships[3].Hull -= Math.Min(hit, b.Ships[3].Hull - 1);
+            foreach (var o in head.Think(b.View(0))) { if (o.Kind == SpaceOrderKind.Retreat) home.TryAdd(o.Ship, b.Tick); b.Submit(o); }
+            foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+            if (b.DrainEvents().Any(e => e is TurnFired) && fought < 0) fought = b.Tick;
+        }
+        if (goes) { Assert.Equal(3, home.Count); Assert.All(home.Values, t => Assert.InRange(t - fought, 5900, 6300)); } else Assert.Empty(home);
+    }
 }
