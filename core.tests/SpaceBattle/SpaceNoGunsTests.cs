@@ -9,7 +9,7 @@ namespace Praedra.Core.Tests.SpaceBattle;
 public class SpaceNoGunsTests
 {
     // 0 Mandate, 1 Writ, 2 Bond (no gun), 3 Bond II (CIWS), 4 Barricade
-    private static SB Convoy() { var b = SB.Create(Open with { Ships = [At("Mandate", 0, -3000, 0), At("Writ", -1500, -4000, 0), At("Bond", 1500, -4500, 0), At("Bond II", 0, -5500, 0), At("Barricade", 0, 5000, 180)] }, Clear, 1, false, true); b.Step(); return b; }
+    private static SB Convoy(SpaceTask? task = null) { var b = SB.Create(Open with { Task = task, Ships = [At("Mandate", 0, -3000, 0), At("Writ", -1500, -4000, 0), At("Bond", 1500, -4500, 0), At("Bond II", 0, -5500, 0), At("Barricade", 0, 5000, 180)] }, Clear, 1, false, true); b.Step(); return b; }
 
     private static List<SpaceEvent> Go(SB b, int ticks, bool shield)
     {
@@ -22,6 +22,8 @@ public class SpaceNoGunsTests
         }
         return all;
     }
+
+    private static SpaceTask? Home(string cls) => cls == "Bond II" ? new(SpaceTaskKind.Escort, 0, [1], 2700) : null; // it has guns: only a task keeps it out
 
     private static bool Attacks(SB b, SpaceEvent e) => e is OrderTaken { Order.Kind: SpaceOrderKind.Attack } t && t.Order.Ship < b.Ships.Count && !b.Ships[t.Order.Ship].Armed;
 
@@ -136,11 +138,14 @@ public class SpaceNoGunsTests
     }
 
     // m7-space-battle T826: with nobody in sight an escort scouts ahead of its friend, and when a small enemy goes for the stern the first escort guards that. A Bond does neither: the place that it flies to is always on the side of the bow's
-    // back, for 150 s of flight; and with a Wasp behind the Mandate it is before the bow, away from the Wasp, while the Writ guards the stern, though the Bond comes before it
-    [Fact]
-    public void ItDoesNotScout()
+    // back, for 150 s of flight; and with a Wasp behind the Mandate it is before the bow, away from the Wasp, while the Writ guards the stern, though the Bond comes before it.
+    // T828: neither does the Bond II, which has guns, in a battle in which it has to come home
+    [Theory]
+    [InlineData("Bond")]
+    [InlineData("Bond II")]
+    public void ItDoesNotScout(string cls)
     {
-        var b = SB.Create(Open with { Ships = [At("Mandate", 0, -5000, 0), At("Bond", 1500, -6500, 0), At("Writ", -1500, -6500, 0), At("Barricade", 0, 6900, 180)] }, With(p => p with { DamagePercent = 0 }), 1, false, true);
+        var b = SB.Create(Open with { Task = Home(cls), Ships = [At("Mandate", 0, -5000, 0), At(cls, 1500, -6500, 0), At("Writ", -1500, -6500, 0), At("Barricade", 0, 6900, 180)] }, With(p => p with { DamagePercent = 0 }), 1, false, true);
         b.Submit(SpaceOrder.Escort(1, 0, SpaceMath.HalfTurn)); b.Submit(SpaceOrder.Escort(2, 0)); b.Submit(SpaceOrder.Move(0, (0, -1500 * M))); long bond = long.MinValue, writ = long.MinValue;
         for (int k = 0; k < 1500; k++)
         {
@@ -150,10 +155,12 @@ public class SpaceNoGunsTests
         Assert.InRange(bond, -3000 * M, -500 * M); Assert.True(writ > 500 * M, $"the Writ scouts: {writ / M} m ahead");
     }
 
-    [Fact]
-    public void ItDoesNotGuardTheStern()
+    [Theory]
+    [InlineData("Bond")]
+    [InlineData("Bond II")]
+    public void ItDoesNotGuardTheStern(string cls)
     {
-        var b = SB.Create(Open with { Ships = [At("Mandate", 0, 0, 0), At("Bond", 1500, 0, 0), At("Writ", -1500, 0, 0), At("Wasp", 0, -4000, 0)] }, Harmless, 1, false, true);
+        var b = SB.Create(Open with { Task = Home(cls), Ships = [At("Mandate", 0, 0, 0), At(cls, 1500, 0, 0), At("Writ", -1500, 0, 0), At("Wasp", 0, -4000, 0)] }, Harmless, 1, false, true);
         b.Submit(SpaceOrder.Escort(1, 0, SpaceMath.HalfTurn)); b.Submit(SpaceOrder.Escort(2, 0, SpaceMath.HalfTurn));
         for (int k = 0; k < 100; k++) { b.Step(); Put(b.Ships[3], 0, -4000); }
         Assert.True(b.EscortPlace(1)!.Value.Y > 0, $"the Bond {b.EscortPlace(1)}"); Assert.True(b.EscortPlace(2)!.Value.Y < 0, $"the Writ {b.EscortPlace(2)}");
@@ -170,5 +177,22 @@ public class SpaceNoGunsTests
         var b = SB.Create(Open with { Ships = [At("Decree II", 0, -3500, 0), At("Mandate", 0, 3000, 180), At("Bond", 0, -5000, 0), what is "past" or "none" ? At("Rake", 1500, 500, 0) : At("Rake", 1000, 5500, 180)] }, Clear, 1, false, true); b.Step();
         if (what == "lame") b.Ships[1].Systems[(int)SpaceSystem.Engines] = 9; if (what == "none") b.Ships[0].Systems[(int)SpaceSystem.Weapons] = 9;
         Assert.Equal(with, SB.AttackTogether(b.View(0), [0, 1, 2], 3).Single(o => o.Ship == 2).Target);
+    }
+
+    // m7-space-battle T828: The Convoy, one tap for everybody: the Bond II has three small guns and stays out all the same, because it has to come home; it flies beside the Mandate like the Bond, never ahead of it, while the shield of the
+    // enemy falls. Chosen alone, or with the Bond only, it goes. A Bond II in a battle that is about nobody covers and goes in as any small ship
+    [Fact]
+    public void WhoHasToComeHomeStaysOutOfEveryTap()
+    {
+        var b = Convoy(new SpaceTask(SpaceTaskKind.Escort, 0, [2, 3], 2700)); Go(b, 5, true);
+        var orders = SB.AttackTogether(b.View(0), [0, 1, 2, 3], 4); Assert.Equal(4, orders.Length);
+        Assert.All(orders.Where(o => o.Ship is 2 or 3), o => Assert.True(o is { Kind: SpaceOrderKind.Escort, Target: 0, Until: -1 }, $"{o}")); Assert.NotEqual(orders.Single(o => o.Ship == 2).Bearing, orders.Single(o => o.Ship == 3).Bearing);
+        Assert.True(orders.Single(o => o.Ship == 1) is { Kind: SpaceOrderKind.Escort, Until: 4 });
+        foreach (var o in orders) b.Submit(o);
+        var all = Go(b, 300, true); all.AddRange(Go(b, 300, false));
+        Assert.DoesNotContain(all, e => e is OrderRefused || e is OrderTaken { Order: { Kind: SpaceOrderKind.Attack, Ship: 2 or 3 } }); Assert.Contains(all, e => e is OrderTaken { Order: { Ship: 1, Kind: SpaceOrderKind.Attack, Target: 4 } });
+        Assert.Contains(SB.AttackTogether(b.View(0), [3], 4), o => o is { Ship: 3, Kind: SpaceOrderKind.Attack, Target: 4 });
+        Assert.Equal(3, Assert.Single(SB.WhoGoes(b.View(0), [2, 3]).Go));
+        Assert.Contains(3, SB.WhoGoes(Convoy().View(0), [0, 1, 2, 3]).Go);
     }
 }

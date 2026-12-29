@@ -49,6 +49,7 @@ RoundBendPercent,60,DEFAULT,"m7-space-battle §10.3 (Admiral 2026-12-23: 30 or m
 ThreatPercent,125,DEFAULT,"m7-space-battle §10.4"
 WatchM,12000,Admiral 129,"m7-space-battle §10.4 (0: a ship at rest looks only at who is nearly in its reach)"
 Fog,on,Paul,"m7-space-battle §13 (off: everybody sees everybody, for tests of flight alone)"
+RoundGasPercent,110,Admiral,"m7-space-battle §10.9 (order 234, 2026-12-29: an attack flies round a cloud only when that is no longer than so many percent of the way through it; 0 = however long)"
 GasSightPercent,25,Paul,"m7-space-battle §13.1 (brief audit 10)"
 RevealTicks,100,Brief,"m7-space-battle §13.5, §6.5 (brief audit 10)"
 WayPercent,20,Admiral,"m7-space-battle §10.6 (42-review-step3a-first-battles, ruling 2; 2026-12-24 coming about: 30 to 20; 0 = it may lie still)"

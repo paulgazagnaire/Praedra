@@ -63,13 +63,13 @@ public sealed partial class SpaceBattle
     {
         CountFleets();
         bool fog = Data.Params.Fog;
-        var eyes = new Eye[_units.Length];
+        var eyes = new Eye[_units.Length]; var crossed = new List<SpaceShip>();
         foreach (var s in _units)
         {
             if (!s.Out) { s.InGas = false; continue; }
             eyes[s.Id] = Sight.From(s.Class, s.M.Xmm, s.M.Ymm);
             bool gas = eyes[s.Id].OwnClouds != 0;
-            if (gas != s.InGas && (Tick > 0 || gas)) Tell(new GasChanged(Tick, s.Id, gas), Seers(s));
+            if (gas != s.InGas && (Tick > 0 || gas)) crossed.Add(s);
             s.InGas = gas;
         }
         for (int side = 0; side < 2; side++)
@@ -102,6 +102,7 @@ public sealed partial class SpaceBattle
                 if (_marks[side][i].Shown && _units.Any(s => s.Out && s.Side == side && Sight.Sees(eyes[s.Id], _marks[side][i].M.Xmm, _marks[side][i].M.Ymm))) _marks[side][i].Shown = false;
             if (fog) Listen(side, eyes);
         }
+        foreach (var s in crossed) Tell(new GasChanged(Tick, s.Id, s.InGas), Seers(s)); // told when both have looked: whoever goes out of sight as it flies in is not told of. rule: m7-space-battle §17.2
     }
 
     /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. In a battle of the campaign the drive of a ship that leaves shines too: it charges. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>

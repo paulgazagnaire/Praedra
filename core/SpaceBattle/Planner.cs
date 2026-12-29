@@ -130,12 +130,18 @@ internal sealed partial class Planner
         s.RoundGas = _p.Fog && _scene.Gas.Length > 0;
         LayRooms(s);
         foreach (var w in ways()) yield return w;
-        if (s.Best != null || s.OnlyClear || !s.RoundGas) yield break;
+        if (s.OnlyClear || !s.RoundGas || s.Best != null && !StandsBeforeACloud(s)) yield break;
         s.RoundGas = false;
         LayRooms(s);
         s.Attack = new AttackState { PassSide = s.Attack.PassSide, Flow = s.Attack.Flow };
         foreach (var w in ways()) yield return w;
     }
+
+    /// <summary>
+    /// A small ship on its way behind the stern of its target steers by the nearest wall and knows no way round a wide one: with a cloud in front it would lie still there. That is no way round, so it goes through.
+    /// rule: m7-space-battle §10.9 (order 234)
+    /// </summary>
+    private bool StandsBeforeACloud(Search s) => _p.RoundGasPercent > 0 && s.Attack.Post.Kind == PostKind.Astern && NeverStands(s.Q.Class) && Rests(s.Q.Class, s.Best!.Plan.Frames) > RestTicks;
 
     /// <summary>A search for the way on from a plan. rule: m7-space-battle §7.7</summary>
     public Search Onward(PlanRequest q, Plan on, bool rests)
@@ -180,7 +186,7 @@ internal sealed partial class Planner
     /// <summary>The ship has flown on since the last trials: the next ones start where it is now.</summary>
     public void Renew(Search s, PlanRequest q)
     {
-        s.Q = s.AsMove ? AsMove(q) : q; s.Fresh = false;
+        s.Q = s.AsMove ? AsMove(q) : s.TurnsAway ? q with { Attacks = false } : q; s.Fresh = false;
         if (s.Target is { } t) s.Target = q.To(t.Id);
         LayRooms(s);
         if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;
@@ -859,24 +865,48 @@ internal sealed partial class Planner
         return wide;
     }
 
-    /// <summary>The rooms of this search from where the ship is now.</summary>
-    public void LayRooms(Search s)
+    /// <summary>The rooms of this search from where the ship is now. drifts: it has no way and only keeps some along its nose: that never leads into a cloud, however far it is round it. rule: m7-space-battle §10.9</summary>
+    public void LayRooms(Search s, bool drifts = false)
     {
-        s.Rooms = Rooms(s.Q.Class, s.Q.Movers, s.Q.From);
+        s.Rooms = Rooms(s.Q.Class, s.Q.Movers, s.Q.From); s.Clouds = null;
         if (!s.RoundGas) return;
         (long X, long Y)? to = s.Target is { } t ? (t.At(0).Xmm, t.At(0).Ymm) : s.Q.Points.Count > 0 ? s.Q.Points[^1] : null;
-        foreach (var g in _scene.Gas) if (FliesRound(g, s.Q, to)) s.Rooms.AddRange(g.Circles);
+        var round = new List<Circle>(); s.Clouds = _p.RoundGasPercent > 0 ? new List<Circle>() : null; // 0: as before order 234
+        foreach (var g in _scene.Gas)
+        {
+            if (FliesRound(g, s.Q, to)) round.AddRange(g.Circles);
+            if (s.Clouds != null && (to is not { } p || !g.Circles.Any(c => SpaceMath.Length(p.X - c.X, p.Y - c.Y) < c.R))) s.Clouds.AddRange(g.Circles);
+        }
+        // from afar it goes through where the way round is much longer; from where its guns reach the target already it goes into none, and shoots from here
+        if (!drifts && to is { } there && !(s.Target != null && InReach(s.Q, there)) && TooFarRound(s.Q, there, round)) return;
+        s.Rooms.AddRange(round);
+    }
+
+    private static bool InReach(in PlanRequest q, (long X, long Y) to) => SpaceMath.Length(to.X - q.From.Xmm, to.Y - q.From.Ymm) < q.Class.LongReachMm;
+
+    /// <summary>
+    /// The way round these clouds is so much longer than the one through them that nobody would fly it: three banks of dust across the whole field made every hunt in the Dust Ring
+    /// twice as long as a Move to the same place. Asked of the rocks and the clouds alone, from where the ship is now. rule: m7-space-battle §10.9 (RoundGasPercent)
+    /// </summary>
+    private bool TooFarRound(in PlanRequest q, (long X, long Y) to, List<Circle> clouds)
+    {
+        long x = q.From.Xmm, y = q.From.Ymm;
+        if (_p.RoundGasPercent == 0 || !clouds.Exists(c => Routes.Near(x, y, to.X, to.Y, c.X, c.Y) < c.R)) return false;
+        var goal = new List<(long X, long Y)> { to }; var rocks = Rooms(q.Class, Array.Empty<Mover>(), q.From);
+        long Shortest(in Motion from, List<Circle> clouded) { long least = long.MaxValue; foreach (var r in LookForRoutes(null, from, goal, [.. rocks, .. clouded])) least = Math.Min(least, Routes.Length(x, y, r)); return least; }
+        long through = Shortest(q.From, []); if (through == long.MaxValue) return false;
+        long round = Shortest(q.From, clouds); return round == long.MaxValue || round * 100 > through * _p.RoundGasPercent;
     }
 
     /// <summary>
-    /// In the gas a ship sees next to nothing. An attack flies round a cloud, but not when its target is in there, nor when the ship is in it itself or cannot stop
+    /// In the gas a ship sees next to nothing. An attack flies round a cloud, but not when its target is in there out of reach, nor when the ship is in it itself or cannot stop
     /// before it any more. rule: m7-space-battle §10.9
     /// </summary>
-    private static bool FliesRound(SpaceShape gas, in PlanRequest q, (long X, long Y)? target)
+    private bool FliesRound(SpaceShape gas, in PlanRequest q, (long X, long Y)? target)
     {
         long v = q.From.Speed, slide = Flight.Slide(q.Class, v), x = q.From.Xmm, y = q.From.Ymm;
         long ex = v == 0 ? x : x + q.From.VX * slide / v, ey = v == 0 ? y : y + q.From.VY * slide / v;
-        foreach (var c in gas.Circles) if (Routes.Near(x, y, ex, ey, c.X, c.Y) <= c.R || target is { } t && SpaceMath.Length(t.X - c.X, t.Y - c.Y) < c.R) return false;
+        foreach (var c in gas.Circles) if (Routes.Near(x, y, ex, ey, c.X, c.Y) <= c.R || target is { } t && SpaceMath.Length(t.X - c.X, t.Y - c.Y) < c.R && (_p.RoundGasPercent == 0 || !InReach(q, t))) return false;
         return true;
     }
 
@@ -1584,7 +1614,7 @@ internal sealed partial class Planner
         var from = s.Q.From;
         var far = new Motion { X = from.X + SpaceMath.Scale(FarAwayMm, SpaceMath.Sin(from.H)) * 1000, Y = from.Y + SpaceMath.Scale(FarAwayMm, SpaceMath.Cos(from.H)) * 1000 };
         var w = new Search { Q = s.Q, Rooms = s.Rooms, Target = s.Target, RoundGas = _p.Fog && _scene.Gas.Length > 0 }; // nor does it drift into the gas. rule: m7-space-battle §10.9
-        LayRooms(w);
+        LayRooms(w, true);
         // one that attacks and has its enemy near shows it its strong side meanwhile. rule: m7-space-battle §10.12
         if (s.Q.Attacks && s.Target is { } foe && foe.At(0) is var f && SpaceMath.Length(f.Xmm - from.Xmm, f.Ymm - from.Ymm) * 100 <= s.Q.Class.LongReachMm * (long)_p.ThreatPercent) { w.Q = s.Q with { Begun = null }; foreach (var _ in Press(w)) { } }
         // a big one whose enemy is far off turns to it meanwhile, in the curve of its ways: it needs that turn in any case. rule: m7-space-battle §10.6 (order 183)
