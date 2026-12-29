@@ -13,7 +13,7 @@ public class SpaceHardAlsoTests
     private static readonly SpaceFight[] Led = SpaceFight.All(Design).Where(f => !f.Fleets.IsEmpty).ToArray();
     private static string[] Ships(SpaceFight f, int side) => f.Fleets[side].Ships.Concat(f.Later[side]).Select(s => new SpaceFleet([s]).Line).ToArray();
 
-    // m7-space-battle T702: on Hard one ship of the enemy's more comes in the fights that say so, and nothing else is another; on Easy and Normal, and in all others, nothing is. It stands in the first eight while there is room,
+    // m7-space-battle T702: on Hard one ship of the enemy's more comes in the fights that say so, and nothing else is another; on Easy and Normal, and in all others, nothing is. Where the row says so it comes on Normal already (order 241). It stands in the first eight while there is room,
     // else it is the last of those that wait. The ship is one of theirs with no more aboard than it holds, and the fight that was counted with it is no lottery: 25 to 60 of 100 (the Admiral, 2026-12-27 17:08)
     [Fact]
     public void OneMoreOnHard()
@@ -21,7 +21,7 @@ public class SpaceHardAlsoTests
         Assert.Contains(Led, f => !f.HardAlso.IsEmpty); Assert.Contains(Led, f => f.HardAlso.IsEmpty);
         foreach (var f in Led)
         {
-            Assert.Same(f, f.On(AdmiralGrade.Easy)); Assert.Same(f, f.On(AdmiralGrade.Normal)); var hard = f.On(AdmiralGrade.Hard);
+            Assert.Same(f, f.On(AdmiralGrade.Easy)); var hard = f.On(AdmiralGrade.Hard); if (f.AlsoFrom == AdmiralGrade.Normal) Assert.Equal(Ships(hard, 1 - f.Side), Ships(f.On(AdmiralGrade.Normal), 1 - f.Side)); else Assert.Same(f, f.On(AdmiralGrade.Normal));
             if (f.HardAlso.IsEmpty) { Assert.Same(f, hard); continue; }
             var ship = Assert.Single(f.HardAlso); int foe = 1 - f.Side; var c = Real[ship.Class]; Assert.Equal(foe, c.Side); Assert.InRange(ship.Squadrons.Length, 0, c.Hangar); Assert.InRange(f.Counted[(int)AdmiralGrade.Hard], 25, 60);
             Assert.Equal(Ships(f, f.Side), Ships(hard, f.Side)); Assert.Equal(Ships(f, foe).Append(new SpaceFleet(f.HardAlso).Line).Order(StringComparer.Ordinal), Ships(hard, foe).Order(StringComparer.Ordinal));
@@ -47,7 +47,7 @@ public class SpaceHardAlsoTests
     }
 
     // m7-space-battle T702: the file itself: one ship, and only in a fight that has fleets
-    [Theory, InlineData("river-of-stone", "Wasp", true), InlineData("river-of-stone", "", true), InlineData("river-of-stone", "Wasp*2", false), InlineData("river-of-stone", "Wasp+Dodger", false), InlineData("five-wasps", "Wasp", false)]
+    [Theory, InlineData("river-of-stone", "Wasp", true), InlineData("river-of-stone", "", true), InlineData("river-of-stone", "Normal:Wasp", true), InlineData("river-of-stone", "Normal:", false), InlineData("river-of-stone", "Wasp*2", false), InlineData("river-of-stone", "Wasp+Dodger", false), InlineData("five-wasps", "Wasp", false)]
     public void TheCellInTheFile(string id, string also, bool good)
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
@@ -57,7 +57,7 @@ public class SpaceHardAlsoTests
             // the line of the fight is in quotes and has commas of its own; every other cell before this one has none
             string[] after = cells[2].Split(','); after[column - 2] = also; cells[2] = string.Join(',', after); File.WriteAllLines(Path.Combine(dir, SpaceFight.File), [rows[0], string.Join('"', cells)]);
             if (!good) { Assert.Throws<DataLoadException>(() => SpaceFight.All(dir)); return; }
-            var fight = Assert.Single(SpaceFight.All(dir)); Assert.Equal(also, fight.HardAlso.IsEmpty ? "" : new SpaceFleet(fight.HardAlso).Line);
+            var fight = Assert.Single(SpaceFight.All(dir)); Assert.Equal(also, fight.HardAlso.IsEmpty ? "" : (fight.AlsoFrom == AdmiralGrade.Normal ? "Normal:" : "") + new SpaceFleet(fight.HardAlso).Line);
         }
         finally { Directory.Delete(dir, true); }
     }
