@@ -865,11 +865,11 @@ internal sealed partial class Planner
         s.Rooms = Rooms(s.Q.Class, s.Q.Movers, s.Q.From); s.Clouds = null;
         if (!s.RoundGas) return;
         (long X, long Y)? to = s.Target is { } t ? (t.At(0).Xmm, t.At(0).Ymm) : s.Q.Points.Count > 0 ? s.Q.Points[^1] : null;
-        var round = new List<Circle>(); s.Clouds = new List<Circle>();
+        var round = new List<Circle>(); s.Clouds = _p.RoundGasPercent > 0 ? new List<Circle>() : null; // 0: as before order 234
         foreach (var g in _scene.Gas)
         {
             if (FliesRound(g, s.Q, to)) round.AddRange(g.Circles);
-            if (to is not { } p || !g.Circles.Any(c => SpaceMath.Length(p.X - c.X, p.Y - c.Y) < c.R)) s.Clouds.AddRange(g.Circles);
+            if (s.Clouds != null && (to is not { } p || !g.Circles.Any(c => SpaceMath.Length(p.X - c.X, p.Y - c.Y) < c.R))) s.Clouds.AddRange(g.Circles);
         }
         // from where its guns reach the target it does not go into one: in there it would stop, turn and shoot
         long reach = s.Target != null ? s.Q.Class.LongReachMm : 0;
