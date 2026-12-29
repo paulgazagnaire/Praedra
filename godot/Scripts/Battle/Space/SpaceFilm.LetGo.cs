@@ -15,7 +15,7 @@ public partial class SpaceFilm
         public IReadOnlyList<Rules.SpaceOrder> Think(Rules.SpaceView v)
         {
             if (_from < 0 && v.Ships.Any(s => s.Side == side && (s.SeenBy & 2 >> side) != 0)) _from = v.Tick + (int)(after / SpaceLog.Tenth); var mine = v.Ships.Where(s => s.Side == side).ToArray(); if (_from >= 0 && v.Tick >= _from) Stage = v.Tick >= _from + (int)(later / SpaceLog.Tenth) ? 2 : 1;
-            int last = Stage == 1 ? mine.OrderByDescending(s => s.Class.HullMilli).ThenBy(s => s.Id).First().Id : -1; var orders = _script.Think(v).Where(o => !_sent.Contains(o.Ship)).ToList(); if (Stage > 0) foreach (var s in mine.Where(s => s.Id != last && s.CannotLeave == null && _sent.Add(s.Id))) { orders.RemoveAll(o => o.Ship == s.Id); orders.Add(Rules.SpaceOrder.Retreat(s.Id)); } return orders;
+            if (mine.Length == 0) return []; /* all of them are gone, and the raiders are still on their way home */ int last = Stage == 1 ? mine.OrderByDescending(s => s.Class.HullMilli).ThenBy(s => s.Id).First().Id : -1; var orders = _script.Think(v).Where(o => !_sent.Contains(o.Ship)).ToList(); if (Stage > 0) foreach (var s in mine.Where(s => s.Id != last && s.CannotLeave == null && _sent.Add(s.Id))) { orders.RemoveAll(o => o.Ship == s.Id); orders.Add(Rules.SpaceOrder.Retreat(s.Id)); } return orders;
         }
     }
 
