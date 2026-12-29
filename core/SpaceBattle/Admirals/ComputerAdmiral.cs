@@ -139,7 +139,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         }
         // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
         if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
-        if (LosesAlone()) _enough = true;
+        if (LosesAlone() || Drawn()) _enough = true;
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent && !Takes) _enough = true;
@@ -157,6 +157,21 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         return _p.Tick - _aloneAt > DanceTicks && Left(_p.Own[0].Class, _p.Own[0].Hull) * 100 < _p.Foes.Sum(f => Left(f.Class, f.Hull)) * WeakPercent;
     }
     private int _aloneAt = -1;                    // since when it is the last one of its side
+
+    /// <summary>
+    /// Two of its ships are left against two at the most, for longer than anybody dances, and it is not clearly the stronger side: nobody wins that in time, so it breaks off and goes home. A Warrant and a Writ flew round a Grudge and a
+    /// Hauler for eleven minutes, until the time was over (T306); one Warrant takes a tenth of such a hull in two minutes. A fight that began so small is no rest of one, and the last one alone has its own rule above.
+    /// rule: m7-space-battle §30.6 (order 219, T783)
+    /// </summary>
+    private bool Drawn()
+    {
+        _most = Math.Max(_most, _p.Own.Count);
+        if (_most <= FewShips || _p.Own.Count != FewShips || _p.Foes.Count is 0 or > FewShips || _stage != Stage.Fight || Cause != null) { _fewAt = -1; return false; }
+        if (_fewAt < 0) _fewAt = _p.Tick;
+        return _p.Tick - _fewAt > DanceTicks && _p.Own.Sum(s => Left(s.Class, s.Hull)) * 100 < _p.Foes.Sum(f => Left(f.Class, f.Hull)) * StrongPercent;
+    }
+    private const int FewShips = 2;               // so few are left of each side. DEFAULT
+    private int _fewAt = -1, _most;               // since when, and the most ships it ever had
 
     /// <summary>They can hurt nobody: there is nothing to wait for, and whoever waits lets them go. rule: m7-space-battle §30.3</summary>
     private bool Prey => _p.View.Helpless == 1 - _side;
