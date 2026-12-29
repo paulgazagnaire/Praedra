@@ -26,7 +26,7 @@ public partial class SpaceFilm
         if (View.Result == null)
         {
             if (_c.Paused) Hit(Key.Space); yield return 0; var all = View.Ships.Where(s => _c.Fires(s.Id)).Select(s => _c.Scene.Ships[s.Id].Flight.Place(_c.Clock)).ToArray(); var mid = all.Aggregate(Vector3.Zero, (a, p) => a + p) / Math.Max(1, all.Length); foreach (int i in Pan(new Vector2(14, 0), 0.5f)) yield return i; Over(mid + new Vector3(0, 0, 5200), 5000, 0); yield return 0; yield return 0; var before = _c.EdgeMarks.ToArray();
-            for (float t = 0; t < 8 && Button().X < 0 && !_c.Keeps && View.Result == null; t += Dt) { if (_c.Paused) Hit(Key.Space); before = _c.EdgeMarks.ToArray(); yield return 0; } var those = _c.EdgeMarks.Where(e => Math.Abs(e.At.X - Size.X / 2) < 160 && before.Any(b => b.Ship == e.Ship)).Select(e => (e.Ship, By: before.First(b => b.Ship == e.Ship).Box.Position.DistanceTo(e.Box.Position))).ToArray();
+            for (float t = 0; t < 8 && Button().X < 0 && !_c.Keeps && View.Result == null; t += Dt) { if (_c.Paused) Hit(Key.Space); before = _c.EdgeMarks.ToArray(); yield return 0; } var those = _c.EdgeMarks.Where(e => before.Any(b => b.Ship == e.Ship)).Select(e => (e.Ship, By: before.First(b => b.Ship == e.Ship).Box.Position.DistanceTo(e.Box.Position))).ToArray();
             Check("no mark jumps when the button comes up above it", Button().X > 0 && those.Length > 0 && those.All(m => m.By < 12), $"{Button()}, {string.Join(", ", those.Select(m => $"{_c.Log.Ships[m.Ship].Class} by {m.By:0}"))}; {_c.EdgeMarks.Count()} marks"); foreach (int i in Keep("marks")) yield return i; Hit(Key.F); foreach (int i in Wait(3)) yield return i;
         }
         int seen = 0; foreach (string way in new[] { "a click", "F", "0 and 0" })

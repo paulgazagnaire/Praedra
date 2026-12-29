@@ -55,7 +55,7 @@ public partial class SpaceBefore
     public override void _Draw()
     {
         _spots.Clear(); var place = _page.Of(_now.Place).Over(_now.Over); _shade.Put("page", Size); _shade.Put("dot", (float)Dots); _shade.Put("per", Per); _shade.Put("gas", new Vector3(place.Ground.R, place.Ground.G, place.Ground.B)); _shade.Put("solid", new Vector3(place.Solid.R, place.Solid.G, place.Solid.B));
-        Plan(); Fights(); Middle(place); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Below(); Tip(); List(_list == _now.Side ? 14 : second);
+        Plan(); Fights(); Middle(place); var helps = Helps(); float room = Size.Y - 92 - 44 - 14 - 2 * FleetHigh, gap = Math.Clamp(room - Math.Max(0, helps.Length - 2) * HelpHigh, 8, 48), second = 14 + FleetHigh + gap; One(14, _now.Side); One(second, 1 - _now.Side); Enemy(second + FleetHigh + 12); Help(helps, second + FleetHigh + 12 + 30); Below(); Tip(); List(_list == _now.Side ? 14 : second);
     }
 
     // ---------------------------------------------------------------- left: the fights
@@ -177,6 +177,11 @@ public partial class SpaceBefore
         for (int y = y0; y <= y1; y++) for (int x = x0; x <= x1; x++) { var p = new Vector2(x * 2, y * 2); if (box.HasPoint(p)) continue; float d = (p - p.Clamp(box.Position, box.End)).Length() / (ring * 2); if (1 - d > (SpaceIcons.Sieve(x, y) + 0.5f) / 64) DrawRect(new Rect2(p, 2, 2), dark); }
     }
 
+    /// <summary>What helps in the fight that is chosen, as space-fight-tips.csv says it, in lines as wide as the fleets: what lies ahead first, then what to do. Nothing for one without a tip, and nothing for whoever only watches. The same words stand in the battle until its first Space. (69-the-big-night board, order 245: they could be read only while the battle loaded)</summary>
+    (string Text, bool Do)[] Helps() { if (_tipOf.Fight != _now.Fight) _tipOf = (_now.Fight, SpaceHelp.TipOf(SpaceRecords.Design, _now.Fight)); var (what, how) = _tipOf.Tip; return _now.Watch || what == null ? [] : [.. SpaceCommand.Broken(what, RightWide).Select(l => (l, false)), .. SpaceCommand.Broken(how, RightWide).Select(l => (l, true))]; } (string Fight, (string What, string How) Tip) _tipOf; const float HelpHigh = 18;
+    void Help((string Text, bool Do)[] lines, float from) { float foot = Size.Y - 76 - 8, y = foot - lines.Length * HelpHigh; HelpSays = ""; if (lines.Length == 0 || y < from) return; /* a low window has no room for them */ foreach (var (text, does) in lines) { Put(text, Size.X - Edge - RightWide, y, does ? White : Look.Text); y += HelpHigh; } HelpSays = string.Join(" ", lines.Select(l => l.Text)); }
+    /// <summary>For the check: the tip that stands on the page.</summary>
+    public string HelpSays { get; private set; } = "";
     void Enemy(float y)
     {
         float left = Size.X - Edge - RightWide; int mine = Strength(_now.Side), theirs = Strength(1 - _now.Side); Push("fair", "Another fair enemy", new Rect2(left, y, 156, 30), false, Fair); if (mine == 0 || theirs == 0) return; var (words, warn) = Odds(mine, theirs); var known = _fights.FirstOrDefault(f => f.Id == _now.Fight); if (known != null && HowHard(known) is { Word: { } hard } h) (words, warn) = ($"{(hard[0] == 'e' ? "An" : "A")} {hard} fight.", h.Warn); /* what was counted, not what the ships are worth: in a fight about a place that says nothing (order 159) */ if (_now.Watch) (words, warn) = (!words.Contains("stronger") && !words.Contains("strong") ? words : $"The {((theirs > mine) == (_now.Side == 0) ? "Collective" : "Hand")} is stronger.", false); if (Bites(_now) is { } none) (words, warn) = none; OddsSay = words; Put(words, Math.Min(left + 170, left + RightWide - Wide(words)), y + 5, warn ? Ui.Warn : Look.Muted);
