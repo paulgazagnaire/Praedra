@@ -41,7 +41,7 @@ public static partial class SpaceChart
         {
             float x = (cx + 0.5f) * dot, y = (cy + 0.5f) * dot, u = (x - mid.X) / radius, v = (y - mid.Y) / radius, r = MathF.Sqrt(u * u + v * v), sieve = (SpaceIcons.Sieve(cx, cy) + 0.5f) / 64; int ix = Math.Min(w - 1, (int)x), iy = Math.Min(h - 1, (int)y), at = iy * w + ix;
             float there = beyond > 0 ? r < 0.92f ? 1 : MathF.Pow(1 - Step(0.92f, 0.92f + beyond, r), 2.2f) * 0.72f + 0.28f * (1 - Step(0.92f, 1.08f, r)) : 1 - Step(0.93f, 1.04f, r);             float calm = 1; foreach (var q in quiet) { float qx = Math.Max(Math.Max(q.At.Position.X - x, x - q.At.End.X), 0), qy = Math.Max(Math.Max(q.At.Position.Y - y, y - q.At.End.Y), 0); calm = Math.Min(calm, Step(0, q.Fade, MathF.Sqrt(qx * qx + qy * qy))); } there *= 0.16f + 0.84f * calm;
-            var (tone, second) = Below(look.Id, u, v, r, cx, cy, dot / radius); var world = World(look.Id, u, v, dot / radius); if (world is { } w0) tone = w0.Tone; tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; tone *= 1 - 0.75f * clouds.Under[cy * across + cx]; var ink = Tone(world?.Ink ?? (second ? against : groundInk), tone, sieve, none); if (tone < 0.12f && calm > 0.8f) ink = Star(cx, cy, ink);
+            var (tone, second) = Below(look.Id, u, v, r, cx, cy, dot / radius); var world = World(look.Id, u, v, dot / radius); if (world is { } w0) tone = w0.Tone; tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; tone *= 1 - 0.75f * clouds.Under[cy * across + cx]; var ink = Tone(world?.Ink ?? (second ? against : groundInk), tone, sieve, none); if (tone < 0.12f && calm > 0.8f && world == null) ink = Star(cx, cy, ink);
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
@@ -166,15 +166,17 @@ public static partial class SpaceChart
         {
             const float X = 1.06f, Y = 0.30f, R = 0.66f; float dx = (u - X) / R, dy = (v - Y) / R, off = MathF.Sqrt(dx * dx + dy * dy); if (off > 1.035f) return null; float day = 0.30f + 0.70f * Math.Clamp(0.62f - 0.55f * dx - 0.42f * dy, 0, 1); if (off > 1 - Math.Max(0.012f, one / R)) return (0.95f * day * (off > 1 ? 0.55f : 1), Air);
             float land = Fbm(u * 2.9f + 3.1f, v * 2.9f + 8.3f, 5) + 0.10f * (Fbm(u * 9, v * 9 + 3, 3) - 0.5f), gx = u - 0.72f, gy = v - 0.16f, glint = MathF.Exp(-(gx * gx + gy * gy) * 60);
-            return land > 0.595f ? (0.60f * day * (0.75f + 0.6f * Fbm(u * 8 + 2, v * 8, 3)), Shore) : land > 0.515f ? (day * (0.40f + 5.5f * (land - 0.515f)) + 0.5f * glint, ShallowSea) : (day * 0.40f + 0.55f * glint, DeepSea);
+            return land > 0.595f ? (0.60f * day * (0.75f + 0.6f * Fbm(u * 8 + 2, v * 8, 3)), Shore) : land > 0.515f ? (Math.Min(0.78f, day * (0.40f + 4.5f * (land - 0.515f)) + 0.4f * glint), ShallowSea) : (day * 0.40f + 0.55f * glint, DeepSea);
         }
         if (place is "belt")
         {
-            const float X = 0.56f, Y = -0.50f, R = 0.36f; float dx = (u - X) / R, dy = (v - Y) / R, off = MathF.Sqrt(dx * dx + dy * dy), edge = 1 + 0.07f * (Fbm(MathF.Atan2(dy, dx) * 1.7f + 9, 3, 3) - 0.5f); if (off > edge) return null;
+            const float X = 0.48f, Y = -0.48f, R = 0.36f; float dx = (u - X) / R, dy = (v - Y) / R, off = MathF.Sqrt(dx * dx + dy * dy), edge = 1 + 0.07f * (Fbm(MathF.Atan2(dy, dx) * 1.7f + 9, 3, 3) - 0.5f); 
+            float sx = dx - 1.02f, sy = dy - 0.20f, slabX = sx * 0.42f + sy * 0.91f, slabY = sy * 0.42f - sx * 0.91f, rough = 0.9f * (Fbm(u * 8 + 5, v * 8, 3) - 0.5f); if (slabX * slabX / 0.150f + slabY * slabY / 0.034f + rough < 1) return (Math.Clamp(0.42f - 1.1f * slabY - 0.35f * slabX, 0.10f, 0.72f) * (0.65f + 0.7f * Fbm(u * 11, v * 11 + 2, 4)), Husk); // a piece of the shell that leans outward where it broke
+            if (off > edge || dx > 0.60f + 0.9f * MathF.Abs(dy - 0.10f) + 0.35f * rough) return null; // broken open towards the sun's far side
             float hx = dx - 0.16f, hy = dy - 0.06f, hole = MathF.Sqrt(hx * hx * 1.05f + hy * hy) / 0.66f + 0.22f * (Fbm(u * 6 + 1, v * 6, 3) - 0.5f), away = (hx * 0.75f + hy * 0.66f) / 0.66f; // the sun comes from the upper left: it reaches the far wall of the hollow
             if (hole < 0.90f) { float sharp = Some((int)MathF.Floor((u * 0.8f + v * 0.6f) / 0.024f), (int)MathF.Floor((v * 0.8f - u * 0.6f) / 0.036f)); return (Math.Clamp(0.34f + 0.46f * away, 0.15f, 0.80f) * (0.45f + 0.90f * sharp), Crystal); }
-            if (hole < 1.05f) return (away < 0 ? 0.16f : 0.60f + 0.35f * Fbm(u * 14, v * 14, 3), Husk);
-            return (Math.Clamp(0.46f - 0.40f * dx - 0.34f * dy, 0.08f, 0.9f) * (0.62f + 0.75f * Fbm(u * 11, v * 11 + 2, 4)), Husk);
+            if (hole < 1.05f) return (away < 0 ? 0.14f : 0.40f + 0.35f * Fbm(u * 14, v * 14, 3), Husk);
+            return (Math.Clamp(0.34f - 0.32f * dx - 0.28f * dy, 0.08f, 0.62f) * (0.62f + 0.75f * Fbm(u * 11, v * 11 + 2, 4)), Husk); // darker than the rocks of the field before it
         }
         return null;
     }
