@@ -96,18 +96,20 @@ public class SpaceBrokenTests
     }
 
     // m7-space-battle T783: two of its ships are left against two, with shells that do next to nothing, and it still hurts one of them now and then: both go home, four minutes after it came to that and not before, when they are not clearly
-    // the stronger ones, also when they have a little more left; with twice as much they fight on, and so do two that were never more
-    [Theory, InlineData(80, true, true), InlineData(45, true, true), InlineData(25, true, false), InlineData(45, false, false)] // it has 68, 120, 216 and 120 of 100 of what the others have
-    public void TwoAgainstTwoThatNobodyWinsBreakOff(int theirs, bool more, bool goes)
+    // the stronger ones, also when they have a little more left; with twice as much they fight on, and so do two that were never more, two that win (the others lose a sixth in those four minutes) and two that a field holds
+    [Theory, InlineData(80, true, true), InlineData(45, true, true), InlineData(25, true, false), InlineData(45, false, false), InlineData(55, true, false, 6), InlineData(45, true, false, 0, true)] // it has 68, 120, 216, 120, 98 and 120 of 100 of what the others have
+    public void TwoAgainstTwoThatNobodyWinsBreakOff(int theirs, bool more, bool goes, int share = 0, bool field = false)
     {
-        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, new[] { At("Warrant", -1000, -2500, 0), At("Writ", 1000, -2500, 0), At("Grudge", -1000, 2500, 180), At("Hauler", 1000, 2500, 180) }.Concat(more ? new[] { At("Writ", 0, -4500, 0) } : Array.Empty<SpaceStart>()).ToArray());
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, new[] { At("Warrant", -1000, -2500, 0), At("Writ", 1000, -2500, 0), At("Grudge", -1000, 2500, 180), At(field ? "Snare" : "Hauler", 1000, 2500, 180) }.Concat(more ? new[] { At("Writ", 0, -4500, 0) } : Array.Empty<SpaceStart>()).ToArray());
         for (int i = 2; i < 4; i++) b.Ships[i].Hull = b.Ships[i].Hull * theirs / 100;
+        if (field) b.Submit(SpaceOrder.Field(3, FieldSwitch.On));
+        long hit = share == 0 ? 1000 : (b.Ships[2].Hull + b.Ships[3].Hull) / share / 8;
         ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(1); int few = more ? -1 : 0; var home = new SortedDictionary<int, int>();
         while (b.Result == null && b.Tick < 4500 && home.Count < 2)
         {
             b.Step();
             if (b.Tick == 600 && more) { Kill(b, 4); few = b.Tick; }
-            if (b.Tick % 300 == 0) b.Ships[2].Hull -= 1000; // it still strikes now and then, or it would leave because it hurts nobody
+            if (b.Tick % 300 == 0) b.Ships[2].Hull -= hit; // it still strikes now and then, or it would leave because it hurts nobody
             foreach (var o in head.Think(b.View(0))) { if (o.Kind == SpaceOrderKind.Retreat) home.TryAdd(o.Ship, b.Tick); b.Submit(o); }
             foreach (var o in foe.Think(b.View(1))) b.Submit(o);
         }

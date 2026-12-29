@@ -62,7 +62,7 @@ public partial class SpaceCommand
         _wishes.RemoveAll(q => !_faces || Over || _real - q.At > (q.Grave ? GraveWaits : FaceWaits)); if (free && !Opening && _window == null)
         {
             if (_began) foreach (var q in _wishes.Where(q => (q.First || _real - _spokeAt >= FaceEvery) && (q.Grave || q.Moment == null || q.Side != _spoke)).OrderByDescending(q => q.Grave).ThenByDescending(q => q.Moment).ThenBy(q => q.Side != Side).ToArray())
-                { if (PlaceOf(q.Side, q.Line) is not { } at) continue; _window = new(q.Side, q.Line, _real + FaceStays, at, Grave: q.Grave); _wishes.RemoveAll(o => o.Side == q.Side); _spokeAt = _real; if (q.Moment != null) _spoke = q.Side; break; }
+                { if (PlaceOf(q.Side, q.Line) is not { } at) continue; _window = new(q.Side, q.Line, _real + FaceStays, at, Grave: q.Grave); _wishes.RemoveAll(o => o.Side == q.Side); if (!q.First || Watching) _spokeAt = _real; /* the Mandate he waited for, ten seconds before the first enemy: the face of that one's Admiral is not lost for it */ if (q.Moment != null) _spoke = q.Side; break; }
             if (_window == null && _pointsAt > FaceRests && Flag(1 - Side) is { } theirs && PlaceOf(1 - Side, Aboard(theirs)) is { } there) _window = new(1 - Side, Aboard(theirs), float.MaxValue, there, Points: true);
         }
         if (_window is { Beside: >= 0 } b) _window = BesideOf(b) is var (at, round) ? b with { At = at, Round = round } : b.At.HasArea() ? null : b; // the camera may move under it
