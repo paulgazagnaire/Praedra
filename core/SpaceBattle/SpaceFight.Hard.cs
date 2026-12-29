@@ -36,7 +36,7 @@ public sealed partial record SpaceFight
         }
     }
 
-    /// <summary>Eight letters that change when the place, a fleet, who comes later, the player's side, who attacks and whether the other one has his lamps on, the task, the plans of the enemy, who comes on Hard or what an Admiral can do changes. rule: m7-space-battle §31.11</summary>
+    /// <summary>Eight letters that change when it is fought at another place, when a fleet, who comes later, the player's side, who attacks and whether the other one has his lamps on, the task, the plans of the enemy, who comes on Hard or what an Admiral can do changes. Not when somebody moves the rocks, the gas or the starts of the same place: whoever does that has its fights counted again by hand. rule: m7-space-battle §31.11</summary>
     public string Print
     {
         get

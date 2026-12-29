@@ -32,6 +32,18 @@ public class SpaceLampsTests
         }
     }
 
+    // m7-space-battle T766: the fight that has them, as it stands in the file, four starts: who waits behind the ash of The Black Morning is on the player's map in the first second, all of him, and without the lamps nobody is
+    [Fact]
+    public void BehindTheAshOfTheBlackMorning()
+    {
+        var fight = SpaceFight.Load(Design, "black-morning"); Assert.True(fight.LampsOn); Assert.Equal(fight.Side, fight.Attacker); int foe = 1 - fight.Side;
+        for (ulong n = 1; n <= 4; n++)
+        {
+            int Known(SpaceFight f) { var b = SB.Create(f.Scene(Design, Real, n), Real, n, false, false); for (int k = 0; k < 10; k++) b.Step(); return b.View(f.Side).Marks.Length; }
+            Assert.Equal(fight.Fleets[foe].Ships.Length, Known(fight)); Assert.Equal(0, Known(fight with { LampsOn = false }));
+        }
+    }
+
     // m7-space-battle T766: the cell in the file: a side that comes, and nothing or `/lamps` behind it; nobody waits where nobody comes
     [Theory, InlineData("hand", 0, false), InlineData("hand/lamps", 0, true), InlineData("collective/lamps", 1, true), InlineData("", -1, false), InlineData("/lamps", 9, false), InlineData("hand/lamp", 9, false)]
     public void TheCellInTheFile(string cell, int attacker, bool lamps)
