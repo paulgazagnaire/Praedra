@@ -9,7 +9,7 @@ namespace PraedraViewer.Battle.Space;
 // Three small ones from the five battles that were played as a stranger (records/five-battles-as-a-stranger). --space-trial small part=empty|wall|pointer|gone|once|first|held|corner [seed=1]
 public partial class SpaceFilm
 {
-    IEnumerable<int> Smalls() => Opt("part", "empty") switch { "wall" => Wall(), "pointer" => OnlyLooks(), "gone" => GoneShip(), "once" => OnceIsNoHand(), "first" => FirstSecond(), "held" => HeldStill(), "corner" => InCorner(), _ => EmptyBays() };
+    IEnumerable<int> Smalls() => Opt("part", "empty") switch { "wall" => Wall(), "pointer" => OnlyLooks(), "gone" => GoneShip(), "once" => OnceIsNoHand(), "first" => FirstSecond(), "held" => HeldStill(), "corner" => InCorner(), "home" => TurnsHome(), _ => EmptyBays() };
     IEnumerable<int> Stage(string own, Rules.SpaceFleet foes, params string[] based) => Stage(new Nobody(), own, foes, based);
     IEnumerable<int> Stage(Rules.ISpaceCommander foe, string own, Rules.SpaceFleet foes, params string[] based)
     {
@@ -24,6 +24,14 @@ public partial class SpaceFilm
         while (View.Result == null && _c.Clock < 300 && Up().Any(f => f.Torpedoes > 0)) { if (_c.Paused) Hit(Key.Space); yield return 0; } Check("they drop them", Up().Length > 0 && Up().All(f => f.Torpedoes == 0), $"{_c.Clock:0} s, {Up().Length} left"); foreach (int i in Wait(1)) yield return i;
         string at = _c.FlockLine(true); GD.Print($"     {_c.Clock:0} s: {at}"); Check("the list says that nothing is left", at.EndsWith(Up().Length == 1 ? "1 has no torpedoes left" : $"{Up().Length} have no torpedoes left"), at);
         foreach (var f in Up()) _c.Host.Give(Rules.SpaceOrder.Stop(f.Id)); foreach (int i in Wait(6)) yield return i; at = _c.FlockLine(true); GD.Print($"     {_c.Clock:0} s, nobody sends them: {at}, {string.Join(", ", Up().Select(f => $"order {f.Order?.Kind}, guards {f.Guards}"))}"); Check("and so it does when nobody sends them", at.Contains("no torpedoes left"), at); Draws(true); yield return 0; yield return 0; foreach (int i in Keep("empty")) yield return i;
+    }
+
+    /// <summary>The end card stands over the last wreck; when that has burnt out, the view turns to a ship that is left, and that one lies in what the card leaves free.</summary>
+    IEnumerable<int> TurnsHome()
+    {
+        foreach (int i in Stage(new Rules.SimpleEnemy(1), "Mandate*2+Decree+Writ", Rules.SpaceFleet.Parse("Rake"))) yield return i; if (_c.Paused) Hit(Key.Space); while (!_c.Ended && _c.Clock < 420) { if (_c.Paused) Hit(Key.Space); yield return 0; } Check("the battle ends with a card", _c.Ended, $"{_c.Clock:0} s"); if (!_c.Ended) yield break; float card = _c.Clock; Check("over the wreck", _c.LastShip >= 0 && _c.TurnedTo < 0, $"{_c.LastShip}");
+        foreach (int i in Wait(6)) yield return i; Check("it stays there for a while", _c.TurnedTo < 0, ""); foreach (int i in Wait(24)) yield return i; int ship = _c.TurnedTo; var p = ship < 0 ? default : _c.Scene.Cam.UnprojectPosition(_c.Scene.Ships[ship].Flight.Pose(_c.Clock).Origin); GD.Print($"     {_c.Clock - card:0} s after the card: over {(ship < 0 ? "nobody" : _c.Log.Ships[ship].Class)} at {p}, the card begins at {_c.CardTop:0}");
+        Check("then a ship that is left", ship >= 0 && View.Ship(ship) is { Flagship: true } s && s.Side == View.Side, $"{ship}"); Check("and it stands over the card", Math.Abs(p.X / Size.X - 0.5f) < 0.1f && p.Y > 0.05f * Size.Y && p.Y < _c.CardTop, $"{p}"); Draws(true); yield return 0; yield return 0; foreach (int i in Keep("home")) yield return i;
     }
 
     /// <summary>Enemies who fall one after the other: only the last line says who goes on to whom, the older ones say what has happened.</summary>

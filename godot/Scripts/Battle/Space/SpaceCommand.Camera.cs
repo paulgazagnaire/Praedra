@@ -183,4 +183,15 @@ public partial class SpaceCommand
         float at = _view.Result.Tick * SpaceLog.Tenth; _chosen.Clear(); if (_from == null) Lay(); _ours = false; int shown = _wreck; _wreck = -1; _last1 = _log.Deaths.Where(d => at - d.At < _screen.KillLastsMs / 1000f && !(Chased && _log.Lefts.Any(l => l.At > d.At + 1)) /* in a chase the one that got away last is looked after, not the wreck of before */).OrderByDescending(d => _log.Ships[d.Ship].Length).ThenByDescending(d => d.At).Select(d => d.Ship).FirstOrDefault(shown); if (Stuck(_view.Result) is { Length: > 0 } stuck) { _last1 = stuck[^1]; _cardAt = at + EndWaits + Glides; if (_last1 != shown) ToWreck(_last1); return; } /* it hangs there and burns, and that is what he came for */
         _cardAt = at + EndWaits; foreach (float jumps in _log.Jumps.Values) if (jumps > at - 2 && jumps < at + 10) _cardAt = Math.Max(_cardAt, jumps + JumpShows); /* the last one out is seen to go */ if (Called1(_view.Result)) { _last1 = -1; _cardAt = Math.Max(_cardAt, at + RollEnds); if (_from == null) _s.NoNames(); /* nothing but the wreck, its lamps and the last name */ ToRoll(); return; } if (_last1 < 0) return; _cardAt = Math.Max(_cardAt, _log.Deaths.First(d => d.Ship == _last1).At + SpaceWar.Burns(_s.Ships[_last1].Long) + EndWaits); if (_last1 != shown) ToWreck(_last1);
     }
+
+    const float HomeAfter = 7, HomeQuick = 0.25f; // seconds the card has stood over the wreck; pictures a second
+    int _turned1 = -1; /// <summary>For the check: the ship the view has turned to under the end card, -1 before.</summary>
+    public int TurnedTo => _turned1;
+    /// <summary>The wreck burns out and sinks from under the card, and half a minute later the card lay over nothing but clouds (The Convoy and Two Lamps, played by the Maps lead on 29 December). So the view turns slowly to whoever is left: his flagship, else the biggest of his, else the biggest of theirs that he sees. Not when a hand has the camera, not after The Roll Call, whose last picture is the wreck itself, and not from a ship that lies there and still burns.</summary>
+    void TurnsHome()
+    {
+        if (_turned1 >= 0 || _last1 < 0 || !_eye.Follows || _clock < _cardAt + HomeAfter || _view.Result is not { } r || Stuck(r) is { Length: > 0 } || _view.Ship(_last1) != null) return;
+        var left = _view.Ships.Where(s => Here(_s.Ships[s.Id])).OrderByDescending(s => Yours(s.Id)).ThenByDescending(s => s.Flagship).ThenByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).FirstOrDefault(); if (left == null) return;
+        _turned1 = left.Id; ToWreck(_turned1, Math.Clamp(_s.Ships[_turned1].Flight.Pose(_clock).Origin.DistanceTo(_eye.Look) / _eye.Across / HomeQuick, 4, 12));
+    }
 }

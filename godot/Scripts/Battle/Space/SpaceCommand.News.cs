@@ -174,7 +174,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- the end
 
     /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
-    void End() { SayKeys(_step); if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ TellOutlook(); if (_from != null) CloseFilm(); else if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } }
+    void End() { SayKeys(_step); if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ TellOutlook(); if (_from != null) CloseFilm(); else if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } if (_card is { Visible: true }) TurnsHome(); }
 
     /// <summary>Nobody is told to keep a small ship at a stern who had none: a troop transport is no escort (Specials lead, 27 December, 19:55).</summary>
     string AtStern => _log.Ships.Any(s => Yours(s.Id) && _view.Data[s.Class] is { Small: true, Troops: 0 }) ? " Keep a small ship at its stern." : "";
