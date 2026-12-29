@@ -65,7 +65,9 @@ public sealed partial class ComputerAdmiral
     {
         if (_touchAt < 0 && InTouch()) _touchAt = _p.Tick;
         bool late = _touchAt >= 0 && _p.Tick - _touchAt >= _d.LooksS * 10, looks = prey.Count < _p.View.TaskLeft && (late || _d.LooksAtOnce || !Beginner && _wereMost > 1) && _canBe.Any(t => t <= _p.Tick);
-        while (_parties.Count < Math.Min(2, (looks ? _p.View.TaskLeft - prey.Count : 0) + (Beginner ? 0 : prey.Count(Alone)))) _parties.Add(new Party());
+        int asked = Math.Min(2, (looks ? _p.View.TaskLeft - prey.Count : 0) + (Beginner ? 0 : prey.Count(Alone)));
+        while (_parties.Count < asked) _parties.Add(new Party());
+        if (_touchAt < 0 && _parties.Count > asked) _parties.RemoveRange(asked, _parties.Count - asked); // a bait: there is a big ship beside it after all, and the fight has not begun
         foreach (var party in _parties)
             if (looks && (late || party.Scout >= 0 || _p.Small.Count > 1 + _parties.Count(q => q.Scout >= 0))) Ahead(party);
             else party.Scout = -1;
@@ -75,8 +77,10 @@ public sealed partial class ComputerAdmiral
             else (party.Gun, party.At) = (-1, -1);
     }
 
-    /// <summary>It is known, and none of their big ships is near it: a gun goes there at once, whoever has come for it does not wait for the line. rule: m7-space-battle §30.9</summary>
-    private bool Alone(Known f) => !_p.Foes.Exists(b => !b.Class.Small && b.Id != f.Id && Picture.Far(b.M, f.M) < AloneMm);
+    /// <summary>
+    /// It is known, and none of their big ships is near it: a gun goes there at once, whoever has come for it does not wait for the line. While he knows where none of them is he cannot tell. rule: m7-space-battle §30.9
+    /// </summary>
+    private bool Alone(Known f) => _p.Foes.Exists(b => !b.Class.Small && b.Id != f.Id) && !_p.Foes.Exists(b => !b.Class.Small && b.Id != f.Id && Picture.Far(b.M, f.M) < AloneMm);
 
     /// <summary>The small one of them: the fastest that is free. When it is shot, the next one goes.</summary>
     private void Ahead(Party party)
@@ -130,8 +134,7 @@ public sealed partial class ComputerAdmiral
         for (int i = 0; i < 3; i++)
         {
             long ticks = Math.Max(0, Turns(s, at) + SpaceMath.Length(at.X - here.X, at.Y - here.Y) - s.Class.GoodRangeMm) * 1000 / s.Class.TopSpeed, far = f.M.Speed * ticks / 1000;
-            at = (f.M.Xmm + SpaceMath.Scale(far, SpaceMath.Sin(f.M.H)), f.M.Ymm + SpaceMath.Scale(far, SpaceMath.Cos(f.M.H)));
-            if (SpaceMath.Length(at.X, at.Y) is var out_ && out_ > rim) at = (at.X * rim / out_, at.Y * rim / out_); // at the edge it turns and flies along it
+            at = Runs(f.M, far, rim);
         }
         long dx = at.X - here.X, dy = at.Y - here.Y, d = Math.Max(1, SpaceMath.Length(dx, dy)); (long X, long Y)[] best = [at]; long least = Turns(s, at) + Leg(here, at);
         foreach (long aside in new[] { -2, -1, 1, 2 })
@@ -142,6 +145,17 @@ public sealed partial class ComputerAdmiral
             if (costs < least) (least, best) = (costs, [by, at]);
         }
         return best;
+    }
+
+    /// <summary>Where a ship will be that flies on so far as it does now: straight on, and from the edge along it, the way round that its bow is nearer to.</summary>
+    private static (long X, long Y) Runs(Motion m, long far, long rim)
+    {
+        (long X, long Y) On(long d) => (m.Xmm + SpaceMath.Scale(d, SpaceMath.Sin(m.H)), m.Ymm + SpaceMath.Scale(d, SpaceMath.Cos(m.H)));
+        if (On(far) is var end && SpaceMath.Length(end.X, end.Y) <= rim) return end;
+        long there = 0, beyond = far; // so far it is to the edge
+        while (beyond - there > RimMm / 10) if (On((there + beyond) / 2) is var half && SpaceMath.Length(half.X, half.Y) <= rim) there = (there + beyond) / 2; else beyond = (there + beyond) / 2;
+        var turns = On(there); int at = SpaceMath.Direction(turns.X, turns.Y); long round = (far - there) * SpaceMath.Turn / (Math.Max(rim, SpaceMath.Length(turns.X, turns.Y)) * 710 / 113); // 2 pi
+        int h = SpaceMath.Wrap(at + (SpaceMath.Delta(at, m.H) >= 0 ? round : -round)); return (SpaceMath.Scale(rim, SpaceMath.Sin(h)), SpaceMath.Scale(rim, SpaceMath.Cos(h)));
     }
 
     /// <summary>This way, and nobody gives it another order. One that has the same end is on its way.</summary>
