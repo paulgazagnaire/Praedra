@@ -14,7 +14,7 @@ public sealed class Rings : SpaceMap
     public override string Words => "Two fords through a river of stones. Hold one.";
     /// <summary>The ring bends round its stones and its shadow runs over them: neither may turn without them.</summary>
     public override bool Stands => true;
-    public override SunLook Sun => new() { From = 325, Up = 19, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.080f, 0.082f, 0.105f), Below = new(0.115f, 0.092f, 0.078f), Back = new(0.80f, 0.75f, 0.68f) };
+    public override SunLook Sun => new() { From = 17, Up = 37, Colour = new(1.0f, 0.955f, 0.88f), Strength = 1.35f, Above = new(0.135f, 0.132f, 0.150f), Below = new(0.160f, 0.130f, 0.100f), Back = new(0.80f, 0.75f, 0.68f) };
     public override GasLook Gas => null;
 
     // the river: the way it runs, and how far from its middle it lies, in kilometres (the stones stand on that bow; the rules know their places). River, dust, ring and shadow all go round this ONE middle: with a middle for each the stones were a patch
@@ -23,14 +23,14 @@ public sealed class Rings : SpaceMap
     static readonly Vector3 Along = new(Mathf.Cos(Side), 0, Mathf.Sin(Side));
     static readonly Vector3 Moon = River(5780, 435) + Vector3.Down * 60; const float MoonSize = 1250;
 
-    /// <summary>The giant and its ring, in kilometres: small enough that one sees it bend, and no larger than a picture shows (Paul, 21:13: "reduce the overall size of the rings around the planet, so we display less").</summary>
-    static readonly RingGround Ground = new() { Side = -9, Far = Far, Large = 11.3f, Shade = 26, Soft = 0.3f, Lane = new(1.12f, 5.5f, 1.3f) };
+    /// <summary>The giant and its ring, in kilometres: small enough that one sees it bend, and no larger than a picture shows (Paul, 21:13: "reduce the overall size of the rings around the planet, so we display less"). Night lies over the west and leans the other way than in The Dust Ring, the moon stands in the sun: with the same edge aslant strangers took one place for the other.</summary>
+    static readonly RingGround Ground = new() { Side = -9, Far = Far, Large = 10.4f, Shade = -26, Soft = 0.7f, Lane = new(1.12f, 5.5f, 2.3f), Thins = 1, Bends = 0.45f };
     const float RingFrom = 8.7f, RingTill = 46;
-    // pale: single bright streams; the bluish ones lie beside the river, so that the stones and the ships stand before cold ground. Towards the giant it thins out into gauze, and outward too: no edge is cut
+    // pale: single bright streams; the whole ring is cold, only the river is golden: that, and the moon in the sun, is what one knows this place by. Towards the giant it thins out into gauze, and outward too: no edge is cut
     static ImageTexture GroundBands(float from, float till) => RingGround.Bands(from, till, 57, 0.025f, 0.6f,
-new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), new(14.9f, 20.7f, 0.95f, 0.48f, 0.74f), new(17.1f, 17.9f, 0.95f, 0.66f, 0.55f), new(20.7f, 21.0f, 0.95f, 0.84f, 0.5f), new(21.72f, 21.80f, 0.7f, 0.6f, 0.4f),
+new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), new(14.9f, 20.7f, 0.95f, 0.50f, 0.24f), new(17.1f, 17.9f, 0.95f, 0.68f, 0.40f), new(20.7f, 21.0f, 0.95f, 0.84f, 0.5f), new(21.72f, 21.80f, 0.7f, 0.6f, 0.4f),
         new(22.4f, 24.6f, 0.95f, 0.50f, 0.14f), new(24.5f, 27.4f, 0.95f, 0.46f, 0.60f), new(27.3f, 27.9f, 0.95f, 0.50f, 0.80f), new(28.05f, 31.3f, 0.95f, 0.52f, 0.16f), new(31.72f, 31.79f, 0.7f, 0.6f, 0.4f), new(32.2f, 32.5f, 0.95f, 0.80f, 0.5f),
-        new(32.5f, 37.4f, 0.95f, 0.36f, 0.66f), new(37.4f, 38.0f, 0.95f, 0.72f, 0.5f), new(38.0f, 43.0f, 0.90f, 0.46f, 0.20f), new(43.4f, 45.6f, 0.30f, 0.44f, 0.3f));
+        new(32.5f, 37.4f, 0.95f, 0.38f, 0.26f), new(37.4f, 38.0f, 0.95f, 0.72f, 0.5f), new(38.0f, 43.0f, 0.90f, 0.46f, 0.20f), new(43.4f, 45.6f, 0.30f, 0.44f, 0.3f));
 
     /// <summary>The same in the field that is worked out now: an Edict's is wider.</summary>
     static RingGround Here => Ground.In(SpaceLook.Span > 20000);
@@ -74,8 +74,12 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
         static float Light(Vector3 c) => c.Dot(new Vector3(0.2126f, 0.7152f, 0.0722f)); Vector3 pale = Ink.Of(l.R.On ? l.R.C1 : l.Pal[1]), dim = Ink.Of(l.R.On ? l.R.C2 : l.Pal[2]), own = Ink.Of(l.Pal[l.Kind is "gas" or "ocean" ? 0 : 2]);
         // hardly more than a tinge: a blue ground is the player's colour, an orange one the enemy's
         Vector3 light = SpaceHome.Tone(pale, 0.42f + 0.25f * Math.Min(1, Light(pale) / 0.55f), 0.28f), dark = SpaceHome.Tone(dim, 0.085f + 0.025f * Math.Min(1, Light(dim) / 0.16f), 0.16f);
-        m.Put("pale", light); m.Put("dim", dark); m.Put("rg_pale", light); m.Put("rg_dim", dark); m.Put("rg_cold", new Vector3(0.82f, 0.94f, 1.09f)); m.Put("shine", Cold.Lerp(SpaceHome.Tone(own, 0.0060f, 0.5f), 0.25f));
+        m.Put("pale", light); m.Put("dim", dark); m.Put("rg_pale", light); m.Put("rg_dim", dark); m.Put("rg_cold", new Vector3(0.82f, 0.94f, 1.09f)); m.Put("rg_warm", Golden(light)); m.Put("shine", Cold.Lerp(SpaceHome.Tone(own, 0.0060f, 0.5f), 0.25f));
     }
+    /// <summary>What the river's stuff does to the ring's own light. This place is known by its one golden river: where a world's ring is blue or grey the river is at least so warm, far from orange.</summary>
+    static Vector3 Golden(Vector3 light) { const float Least = 1.42f; var warm = new Vector3(1.07f, 1, 0.89f); float has = light.X * warm.X / Math.Max(light.Z * warm.Z, 1e-4f), lacks = MathF.Max(Least / has, 1); return warm * new Vector3(MathF.Pow(lacks, 0.45f), 1, MathF.Pow(lacks, -0.55f)); }
+    /// <summary>The moon's brim is made of the river it has swept up: the ring's colour at this very system, as warm as the river lies in it (rg_warm), a little lighter than the river.</summary>
+    internal override Vector3? Silted(PlanetLook own) => own is null ? null : SpaceHome.Tone(Ink.Of(own.R.On ? own.R.C1 : own.Pal[1]), 0.057f, 0.28f) is var ring ? ring * Golden(ring) : null;
     public override void More(Node3D root, SpaceSeen seen)
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/rings_view") };
@@ -88,7 +92,7 @@ new(8.8f, 13.7f, 0.80f, 0.44f, 0.22f), new(13.7f, 13.95f, 0.95f, 0.76f, 0.5f), n
 
     // ---------------------------------------------------------------- the river
 
-    static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.052f, 0.045f, 0.045f), Pale = new(0.140f, 0.115f, 0.095f), Dust = new(0.175f, 0.150f, 0.128f), Dusty = 0.4f, Bump = 0.9f, Tile = 330 }, Hard = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.034f, 0.030f, 0.032f), Pale = new(0.112f, 0.092f, 0.083f), Dust = new(0.160f, 0.138f, 0.118f), Dusty = 0.35f }, Old = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.028f, 0.024f, 0.027f), Pale = new(0.088f, 0.071f, 0.063f), Dust = new(0.122f, 0.100f, 0.084f), Dusty = 0.65f, Bump = 1.25f, Tile = 760 };
+    static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.052f, 0.045f, 0.045f), Pale = new(0.140f, 0.115f, 0.095f), Dust = new(0.175f, 0.150f, 0.128f), Dusty = 0.4f, Bump = 0.9f, Tile = 330 }, Hard = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.034f, 0.030f, 0.032f), Pale = new(0.112f, 0.092f, 0.083f), Dust = new(0.160f, 0.138f, 0.118f), Dusty = 0.35f }, Old = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.028f, 0.024f, 0.027f), Pale = new(0.088f, 0.071f, 0.063f), Dust = new(0.122f, 0.100f, 0.084f), Dusty = 0.65f, Bump = 1.25f, Tile = 760, Silt = new(0.066f, 0.056f, 0.040f) };
     /// <summary>A place in the river, so many metres along it and so many outward from its middle, and the way back from a place to the two.</summary>
     static Vector3 River(float s, float off) { const float R = Far * 1000; float a = s / R; return Along * ((R + off) * MathF.Sin(a)) + new Vector3(Along.Z, 0, -Along.X) * (R - (R + off) * MathF.Cos(a)); }
     static (float S, float Off) Lies(Vector3 at) { const float R = Far * 1000; float x = at.Dot(Along), y = R - at.Dot(new Vector3(Along.Z, 0, -Along.X)); return (MathF.Atan2(x, y) * R, MathF.Sqrt(x * x + y * y) - R); }
