@@ -27,7 +27,7 @@ public class SpaceRollCallTests
         }
     }
 
-    // m7-space-battle T840: his whole fleet and one ordinary click on the wreck, in the middle of the ring and near its rim on four sides: every big ship of his comes to rest inside. Nobody leads the other side.
+    // m7-space-battle T860: his whole fleet and one ordinary click on the wreck, in the middle of the ring and near its rim on four sides: every big ship of his comes to rest inside. Nobody leads the other side.
     // With each keeping its place to the others (25.7) one to three of the five lay outside after every one of 52 clicks
     [Theory, InlineData(0, 0), InlineData(0, 90), InlineData(90, 90), InlineData(180, 90), InlineData(270, 90)]
     public void OneClickPutsEveryBigShipInside(int degrees, int percent)
@@ -42,7 +42,7 @@ public class SpaceRollCallTests
         Assert.All(big, s => Assert.True(There(s), $"{s.Class.Name} {SpaceMath.Length(s.Motion.Xmm - place.X, s.Motion.Ymm - place.Y) / 1000000.0:0.0} km from the middle, tick {b.Tick}, {b.Result}"));
     }
 
-    // m7-space-battle T842: one count at a time, in this fight only: the first that comes is counted; when the flagship comes it takes the count over as it stands; when that one leaves the strongest of the others begins
+    // m7-space-battle T862: one count at a time, in this fight only: the first that comes is counted; when the flagship comes it takes the count over as it stands; when that one leaves the strongest of the others begins
     // at nothing, and when it is back they go on with it. In a fight without these words each has its own (T371)
     [Fact]
     public void TheNamesAreReadToOneShip()
@@ -59,7 +59,7 @@ public class SpaceRollCallTests
         b.Submit(SpaceOrder.Move(flag, (place.X, place.Y))); Until(() => { if (There(b.Ships[flag])) return true; had = Held().Ticks; return false; }, 900); Assert.Equal((flag, had + 1), Held());
     }
 
-    // m7-space-battle T841: beside the ring, for the side that guards it and in a fight about no place nothing has changed: each keeps its place to the others, to the millimetre
+    // m7-space-battle T861: beside the ring, for the side that guards it and in a fight about no place nothing has changed: each keeps its place to the others, to the millimetre
     [Fact]
     public void ElsewhereEachKeepsItsPlace()
     {
