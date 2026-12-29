@@ -274,6 +274,29 @@ public class SpaceAdmiralTests(ITestOutputHelper output)
 
     // m7-space-battle T318: a badly hurt Rake near the edge leaves while the others stay and the nearest of them turns to the Mandate that is after it; when it would not live to jump it stays and fires.
     // The player who asks about his own ship is told the same.
+    // m7-space-battle T318, the player's question while the count at the edge runs: what counts is what is left of it. The Rake with 2 of 100 of its hull and a second to go gets away, and nobody is told that it is too late;
+    // the one with less hull is lost in the middle of its count, and is told so in every second of it (the Screen lead's critic, 2026-12-29: the warning went when the count began)
+    [Theory]
+    [InlineData(18, true)]
+    [InlineData(12, false)]
+    public void WhoseCountRunsNeedsOnlyWhatIsLeftOfIt(int hullPercent, bool lives)
+    {
+        var (scene, hurt, _, _) = OneHurt(hullPercent, 2_800_000);
+        var b = SB.Create(scene, Real, 1, false, true); var hand = new SimpleEnemy(0); var late = new List<bool>(); long least = long.MaxValue;
+        while (b.Result == null && b.Tick < 900 && !b.Ships[hurt].Gone)
+        {
+            b.Step();
+            if (b.Tick == 5) b.Submit(SpaceOrder.Retreat(hurt));
+            foreach (var o in hand.Think(b.View(0))) b.Submit(o);
+            if (b.Tick % 10 == 0 && b.View(1).Ship(hurt) is { JumpLeft: >= 0 } s) { late.Add(WayOut.TooLate(b.View(1), hurt)); least = s.Hull * 100 / s.Class.HullMilli; }
+        }
+        output.WriteLine($"{hullPercent} of 100: {b.Ships[hurt].Fate} at {b.Tick}, {least} left at the last look; asked {late.Count} times, too late {late.Count(l => l)}");
+        Assert.Equal(lives ? ShipFate.Left : ShipFate.Destroyed, b.Ships[hurt].Fate);
+        Assert.InRange(least, 0, 3);
+        Assert.NotEmpty(late);
+        Assert.All(late, l => Assert.Equal(!lives, l));
+    }
+
     [Theory]
     [InlineData(25, 2_800_000, true)]
     [InlineData(6, 2_400_000, false)]
