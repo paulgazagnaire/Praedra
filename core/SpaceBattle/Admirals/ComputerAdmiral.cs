@@ -148,25 +148,30 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     /// <summary>
     /// The last ship of its side has fought alone for longer than anybody dances, against one enemy or against several, and it has less left than they have: it goes home. Two worn ships pass each other again and again and strike a
-    /// few times each round; one such duel went on for ten minutes, until the time was over, and a Hauler without a shield flew round a Warrant and a Writ for six (T306). rule: m7-space-battle §30.6 (orders 217, 219)
+    /// few times each round; one such duel went on for ten minutes, until the time was over, and a Hauler without a shield flew round a Warrant and a Writ for six (T306). So does its last big ship, small ones beside it or not: those hurt
+    /// no big one (§12.13), and a Hauler with two Wasps flew round a Warrant with a Writ until the time was over. A fleet that never had more than one big ship is no rest of one. rule: m7-space-battle §30.6 (orders 217, 219, T788)
     /// </summary>
     private bool LosesAlone()
     {
-        if (_p.Own.Count != 1 || _p.Foes.Count == 0 || _stage != Stage.Fight || Cause != null) { _aloneAt = -1; return false; }
+        _mostBig = Math.Max(_mostBig, _p.Big.Count);
+        if (_p.Own.Count != 1 && !LastBig || _p.Foes.Count == 0 || _stage != Stage.Fight || Cause != null) { _aloneAt = -1; return false; }
         if (_aloneAt < 0) _aloneAt = _p.Tick;
-        return _p.Tick - _aloneAt > DanceTicks && Left(_p.Own[0].Class, _p.Own[0].Hull) * 100 < _p.Foes.Sum(f => Left(f.Class, f.Hull)) * WeakPercent;
+        return _p.Tick - _aloneAt > DanceTicks && _p.Own.Sum(s => Left(s.Class, s.Hull)) * 100 < _p.Foes.Sum(f => Left(f.Class, f.Hull)) * WeakPercent;
     }
-    private int _aloneAt = -1;                    // since when it is the last one of its side
+    /// <summary>One big ship is left of several, whatever small ones it still has.</summary>
+    private bool LastBig => _mostBig > 1 && _p.Big.Count == 1;
+    private int _aloneAt = -1, _mostBig;          // since when it is the last one of its side, or the last big one; and the most big ones it ever had
 
     /// <summary>
     /// Two of its ships are left against two at the most, for longer than anybody dances, it is not clearly the stronger side and does not win in time either: it breaks off and goes home. A Warrant and a Writ flew round a Grudge and a
     /// Hauler for eleven minutes, until the time was over (T306); one Warrant takes a tenth of such a hull in two minutes. Whoever stays looks again after as long. A fight that began so small is no rest of one, and the last one alone has
-    /// its own rule above. rule: m7-space-battle §30.6 (order 219, T783)
+    /// its own rule above. One big ship of several against two at the most, small ones beside them or not, is such a rest as well: a Warrant without engines and a Writ against a Grudge without engines, a Hauler and a Wasp, until the time was over.
+    /// rule: m7-space-battle §30.6 (order 219, T783, T788)
     /// </summary>
     private bool Drawn()
     {
         _most = Math.Max(_most, _p.Own.Count);
-        if (_most <= FewShips || _p.Own.Count != FewShips || _p.Foes.Count is 0 or > FewShips || _stage != Stage.Fight || Cause != null) { _fewAt = -1; return false; }
+        if (_most <= FewShips || !(_p.Own.Count == FewShips && _p.Foes.Count <= FewShips || LastBig && _p.Foes.Count(f => !f.Class.Small) <= FewShips) || _p.Foes.Count == 0 || _stage != Stage.Fight || Cause != null) { _fewAt = -1; return false; }
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (_fewAt < 0) (_fewAt, _fewOwn, _fewFoes) = (_p.Tick, own, foes);
         if (_p.Tick - _fewAt <= DanceTicks) return false;
