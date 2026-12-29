@@ -379,12 +379,12 @@ public partial class SpaceCommand
             float aside = Covers(e.Mid, e.When, true).Size.X / 2 + 18 * k, below = Math.Max(e.Low + 24 * k, e.Mid.Y + 36 * k), above = e.High - 12 * k; var spots = new Vector2[] { new(e.Mid.X, below), new(e.Mid.X, above), new(e.Mid.X + aside, e.Mid.Y), new(e.Mid.X - aside, e.Mid.Y), new(e.Mid.X + aside, above), new(e.Mid.X - aside, above), new(e.Mid.X + aside, below), new(e.Mid.X - aside, below), new(e.Mid.X, below + line), new(e.Mid.X, above - line), new(e.Mid.X, below + 2 * line), new(e.Mid.X, above - 2 * line) };
             return spots.Select((at, i) => (At: at, Box: Covers(at, e.When, true), Spot: i)).Where(p => Under(p.At + new Vector2(0, -6 * k)) < 0 && !walls.Any(o => o.Intersects(p.Box)) && !rings.Any(r => r.Ship != e.Ship && (p.Box.Grow(-2).HasPoint(r.At) || Off(p.Box, r.At) < r.Far)) && !_ends.Any(o => o.Ship != e.Ship && Off(p.Box, o.Mid) < Off(p.Box, e.Mid) + 6 * k)).Select(p => (p.At, p.Box, p.Spot, Price: p.Spot + (_nameBoxes.Any(o => o.Intersects(p.Box)) ? 4 : 0) - (_whenSpot.TryGetValue(e.Ship, out int was) && was == p.Spot ? 3 : 0))).OrderBy(p => p.Price).ToArray();
         }).ToArray();
-        var now = new int[_ends.Count]; var best = Enumerable.Repeat(-1, _ends.Count).ToArray(); int cheapest = int.MaxValue, looks = 0; Try(0, 0);
+        var now = new int[_ends.Count]; var best = Enumerable.Repeat(-1, _ends.Count).ToArray(); int cheapest = 1_000_000, looks = 0; Try(0, 0);
         for (int i = 0; i < best.Length; i++) { var e = _ends[i]; if (best[i] < 0) { _whenSpot.Remove(e.Ship); continue; } var p = rooms[i][best[i]]; Say(p.At, e.When, HardlyHome(e.Ship) ? Red : Blue); _whens[e.Ship] = p.Box; _whenSpot[e.Ship] = p.Spot; }
         static float Off(Rect2 box, Vector2 p) => p.DistanceTo(p.Clamp(box.Position, box.End));
         void Try(int i, int price)
         {
-            if (price >= cheapest + 3 * (now.Length - i) || looks++ > 3000 && cheapest < int.MaxValue) return; if (i == now.Length) { if (price < cheapest) { cheapest = price; now.CopyTo(best, 0); } return; }
+            if (price >= cheapest + 3 * (now.Length - i) || looks++ > 3000 && cheapest < 1_000_000) return; if (i == now.Length) { if (price < cheapest) { cheapest = price; now.CopyTo(best, 0); } return; }
             for (int n = 0; n < rooms[i].Length; n++) { bool free = true; for (int o = 0; o < i && free; o++) free = now[o] < 0 || !rooms[o][now[o]].Box.Intersects(rooms[i][n].Box); if (!free) continue; now[i] = n; Try(i + 1, price + rooms[i][n].Price); }
             now[i] = -1; Try(i + 1, price + 60); // none for this one
         }
