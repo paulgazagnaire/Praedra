@@ -20,7 +20,7 @@ public partial class SpaceFilm : Control
     static string Opt(string k, string d) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith(k + "="))?[(k.Length + 1)..] ?? d;
     static float F(string k, float d) => float.Parse(Opt(k, d.ToString(CultureInfo.InvariantCulture)), CultureInfo.InvariantCulture);
     static Praedra.Core.SpaceBattle.SpaceFleet Several(string k) => Opt(k, "") is { Length: > 0 } ships ? Praedra.Core.SpaceBattle.SpaceFleet.Parse(ships.Replace('_', ' ')) : null; // wait-hand=Writ*2+Bond_II
-    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "yours" or "live" or "real" or "steady" or "shells" or "laid" or "load" or "quick" || Opt("real", "0") == "1"; // the battle runs on its own thread and by the clock, as in the game
+    static readonly float Dt = 1 / F("fps", 30); bool Real => Trial is "yours" or "live" or "real" or "steady" or "shells" or "laid" or "load" or "waits" or "quick" || Opt("real", "0") == "1"; // the battle runs on its own thread and by the clock, as in the game
 
     public override void _Ready()
     {
@@ -37,7 +37,7 @@ public partial class SpaceFilm : Control
 
     public override void _Process(double delta)
     {
-        if (_live && GetChildren().OfType<SpaceCommand>().LastOrDefault() is { } now) _c = now; /* "Watch it again" puts another one in its place */ if (Trial == "load") { Loads(); return; } if (!_c.Raised) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "again" => AgainWhole(), "game" => Game(), "wing" => Wing(), "dogfight" => Dogfight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
+        if (_live && GetChildren().OfType<SpaceCommand>().LastOrDefault() is { } now) _c = now; /* "Watch it again" puts another one in its place */ if (Trial == "load") { Loads(); return; } if (Trial == "waits") { WaitsTold(); return; } if (!_c.Raised) return; if (_wait++ < 6) return; if (Trial != null) { Try(); return; } _play ??= (Opt("play", "rough") switch { "rough" => Rough(), "fight" => Fight(), "pad" => Pad(), "watch" => Watch(), "help" => Asks(), "view" => Looks(), "arrow" => Arrow(), "lines" => Lines(), "duel" => Duel(), "follow" => Follows(), "open" => Open(), "again" => AgainWhole(), "game" => Game(), "wing" => Wing(), "dogfight" => Dogfight(), _ => throw new ArgumentException("no such play") }).GetEnumerator();
         if (_picture >= 0 && _picture != _taken) { _taken = _picture; var im = Kept(_picture) ? GetViewport().GetTexture().GetImage() : null; if (im != null && _live && _shoot) { _shoot = false; Shoot(im); } if (_stills.Contains(_picture)) { im.SavePng(Path.Replace(".png", "").Replace(".fifo", "") + $"-{_picture}.png"); GD.Print("saved picture ", _picture, ": ", _c.Asked); } if (_out != null && im != null) { im.Convert(Image.Format.Rgb8); _out.Write(im.GetData()); } }
         bool more = _play.MoveNext(); if (_c.Still = more && _play.Current == Waits) { GetViewport().Disable3D = true; System.Threading.Thread.Sleep(40); return; } // nobody has said what to do next
         if (!more || _picture + 1 >= (_out == null ? _live ? int.MaxValue : _stills.Max() + 1 : _cut.To)) { _out?.Dispose(); GD.Print($"{_picture + 1} pictures. {_c.Costs}"); GetTree().Quit(); SetProcess(false); return; }

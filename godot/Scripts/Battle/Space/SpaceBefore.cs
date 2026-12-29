@@ -27,7 +27,7 @@ public partial class SpaceBefore : Control
         string data = System.IO.Path.Combine(ProjectSettings.GlobalizePath("user://gamedata"), "data"); _design = System.IO.Path.Combine(data, "design"); _data = Rules.SpaceData.Load(data); _page = SpacePage.Load(_design); _fights = Rules.SpaceFight.All(_design); _leaders = Rules.SpaceLeaders.Load(data);
         foreach (var g in Rules.SpaceGround.All(_design)) if (SpaceMap.All.Any(m => m.Id == g.Id)) _grounds[g.Id] = g;
         _places = Order.Where(_grounds.ContainsKey).Concat(_grounds.Keys.Except(Order).Order(StringComparer.Ordinal)).Select(id => (id, SpaceMap.Of(id).Title)).ToArray();
-        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Kept = 0, Admirals = _own.Known(_leaders) }; Kept1();
+        (_now, _own, _last) = SpaceChoice.Read(_data, _grounds.Keys.ToHashSet(), _fights.Select(f => f.Id).ToHashSet()); if (_now == null) { _now = _own; _now = Of(_fights[0]); } /* the first time: the small fight one learns with */ else if (_now.Fight != SpaceChoice.Own) _now = Of(_fights.First(f => f.Id == _now.Fight)) with { Grade = _now.Grade, Over = _now.Over, Admirals = _now.Known(_leaders) }; _own = _own with { Kept = 0, Admirals = _own.Known(_leaders) }; bool kept = _now.Kept != 0; Kept1(); if (!kept && _now.Fight == SpaceChoice.Own) _own = _now = _now with { Admirals = _now.Known(_leaders) }; /* one and the same again: else a look at another fight and back would lose it */ _turned = CameFrom(_own);
         Systems(); AddChild(_planets); Backdrop(); AddChild(_ball); Resized += () => { Charts(); QueueRedraw(); }; Charts(); GrabFocus();
     }
     /// <summary>The order in which the places are offered: from the simplest to the strangest (73-twelve-maps).</summary>
@@ -86,7 +86,7 @@ public partial class SpaceBefore : Control
     void Next(int step) { var all = Homes; int n = all.Length + 1, i = Array.IndexOf(all, _now.Over) + 1; Home((i + step + n) % n is > 0 and var k ? all[k - 1] : ""); }
     void Home(string system) { if (_now.Kept != 0) { Change(_now with { Over = system }); return; } _now = _now with { Over = system }; if (_now.Fight == SpaceChoice.Own) _own = _now; Keep(); }
     (SpaceChoice Was, SpaceChoice Now) _turned; /// <summary>He took the other side of a fight that has more to it than the ships that start: a task, some who come later, one who comes on Hard only. All that is the first side's, so this is a battle without it, and the page says so. A click back brings the fight itself back, whichever it was.</summary>
-    internal bool Plain => Turned && !_now.Watch && _fights.First(f => f.Id == _turned.Was.Fight) is var f && (f.Task != "" || f.Later.Any(l => !l.IsEmpty) || _now.Grade == Rules.AdmiralGrade.Hard && !f.HardAlso.IsEmpty); bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over, Said = _now.Said } == _now; public const string PlainSays = "From this side it is a plain battle.";
+    internal bool Plain => Turned && !_now.Watch && _fights.First(f => f.Id == _turned.Was.Fight) is var f && (f.Task != "" || f.Later.Any(l => !l.IsEmpty) || _now.Grade == Rules.AdmiralGrade.Hard && !f.HardAlso.IsEmpty); bool Turned => _turned.Now is { } to && to with { Watch = _now.Watch, Grade = _now.Grade, Over = _now.Over, Said = _now.Said, Admirals = _now.Admirals /* a fight stays that fight with another Admiral */ } == _now; public const string PlainSays = "From this side it is a plain battle.";
     /// <summary>A fight of the file with the ships of its grade: whoever comes on Hard only stands there as soon as Hard is chosen, and is gone again with it. A battle of his own keeps the ships that stand there. rule: m7-space-battle §31.1</summary>
     /// <param name="like">With the ships of this grade instead: who takes the other side of a fight does not get the ship that was to make it harder for him.</param>
     SpaceChoice Graded(SpaceChoice c, Rules.AdmiralGrade? like = null) => Listed(c with { Grade = like ?? c.Grade }) is { Fleets.IsEmpty: false } f ? c with { Fleets = f.Fleets } : c;
@@ -94,7 +94,18 @@ public partial class SpaceBefore : Control
     Rules.SpaceFight Listed(SpaceChoice c) => _fights.FirstOrDefault(f => f.Id == c.Fight)?.On(c.Grade);
     /// <summary>Those of this side that are not there at the start: they wait in the Deep and come for the ones that are lost. rule: m7-space-battle §32</summary>
     internal ImmutableArray<Rules.FleetShip> Later(int side) => Listed(_now)?.Later[side] ?? [];
-    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now.From(side)); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal).From(side)); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    /// <summary>The page is opened anew, after a battle or another day, on the other side of a fight: which fight that was, by its place, its fleets and who attacks, so that a click back still brings it back with its task. A row he has set himself makes it his own battle, here as on the same page.</summary>
+    (SpaceChoice Was, SpaceChoice Now) CameFrom(SpaceChoice own)
+    {
+        if (own is not { Fight: SpaceChoice.Own, Kept: 0, Given: { } given } || own.Side == given.Side) return default;
+        foreach (var f in _fights.Where(f => f.Side == given.Side))
+        {
+            var was = Of(f) with { Over = own.Over }; var other = Graded(was, Rules.AdmiralGrade.Normal).From(own.Side); if (was.Given != given || other.Place != own.Place || other.Comes != own.Comes || Enumerable.Range(0, 2).Any(s => other.Fleets[s].Line != own.Fleets[s].Line)) continue;
+            return (was, own);
+        }
+        return default;
+    }
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now.From(side)); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over, Admirals = _now.Admirals == _leaders.Pair(first.Fight) ? null : _now.Admirals })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal).From(side)); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role, Said = true }); }
     void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = Graded(_now with { Grade = grade }); _own = _own with { Grade = grade }; Keep(); }
 
@@ -117,7 +128,7 @@ public partial class SpaceBefore : Control
 
     void Start()
     {
-        if (!_now.Ready) return; _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast, Lies), out var chart)) SpaceLoading.Painted = (_page.Of(_now.Place).Over(_now.Over), Lies, ChartSize, InItsColours(chart)); Fight?.Invoke(_now);
+        if (!_now.Ready) return; if (Goes == _early) SpaceCommand.AlsoFor(_now); _last = _last.Where(p => p != _now.Place).Prepend(_now.Place).Take(SpaceChoice.Remembered).ToArray(); SpaceChoice.Write(_now, _own, _last); if (_charts.TryGetValue((_now.Place, true, Vast, Lies), out var chart)) SpaceLoading.Painted = (_page.Of(_now.Place).Over(_now.Over), Lies, ChartSize, InItsColours(chart)); Fight?.Invoke(_now);
     }
 
     // ---------------------------------------------------------------- the charts
@@ -154,10 +165,20 @@ public partial class SpaceBefore : Control
     /// <summary>The places the arrows lead to next.</summary>
     IEnumerable<string> Near() { int i = Array.FindIndex(_places, p => p.Id == _now.Place); return new[] { 1, _places.Length - 1 }.Select(k => _places[(i + k) % _places.Length].Id); }
 
+    /// <summary>What says which stones have to stand there, and nothing else; Own: the fight that brings a scene of its own (Five Wasps), whose stones stand elsewhere than those of the place it goes by.</summary>
+    (string Place, string Over, int Lies, bool Vast, string Own) Goes => (_now.Place, _now.Over, Lies, Vast, Raid ? _now.Fight : "");
+    (string Place, string Over, int Lies, bool Vast, string Own) _early, _goes; SpaceChoice _rests; float _rested; const float Settled = 0.6f;
+    /// <summary>He has gone to no other place for a moment and the chart hangs: the place of this battle begins to build itself while he still reads, so that he hardly waits for it once he has pressed "Fight".</summary>
+    void Early(float dt)
+    {
+        if (_rests != _now) { _rests = _now; if (Goes != _goes) { _goes = Goes; _rested = 0; } } if (_early == _goes || (_rested += dt) < Settled || !_now.Ready || !_charts.ContainsKey((_goes.Place, true, _goes.Vast, _goes.Lies))) return;
+        _early = _goes; SpaceCommand.Ahead(this, _now, _data);
+    }
+
     float _asked; public override void _Process(double delta)
     {
         while (_drawn.TryDequeue(out var one)) if (one.For == _chartsFor) { _charts[(one.Id, one.Big, one.Wide, one.Turn)] = one.Sheet.Texture(); QueueRedraw(); }
-        Fades(); if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
+        Early((float)delta); Fades(); if ((_asked += (float)delta) > 0.1f) { _asked = 0; Charts(); } if (_full.At > 0 && Time.GetTicksMsec() - _full.At > 1600) { _full = default; QueueRedraw(); }
     }
 
     // ---------------------------------------------------------------- mouse and keys

@@ -138,27 +138,23 @@ public partial class SpaceBodies : Node3D
             int n = Px >> l, w = n * 2; float[] c0 = cover[l - 1], m0 = mean[l - 1], c = cover[l] = new float[n * n], m = mean[l] = new float[n * n];
             Parallel.For(0, n, y => { for (int x = 0; x < n; x++) { int i = y * 2 * w + x * 2; float a = c0[i], b = c0[i + 1], d = c0[i + w], e = c0[i + w + 1], sum = a + b + d + e; c[y * n + x] = sum / 4; m[y * n + x] = sum <= 0 ? 0 : (a * m0[i] + b * m0[i + 1] + d * m0[i + w] + e * m0[i + w + 1]) / sum; } });
         }
-        (float Cover, float High) Look(float x, float y, int l)
-        {
-            int n = Px >> l; float k = 1f / (1 << l); x = x * k - 0.5f; y = y * k - 0.5f; int xi = (int)MathF.Floor(x), yi = (int)MathF.Floor(y); if (xi < 0 || yi < 0 || xi >= n - 1 || yi >= n - 1) return (0, 0); float u = x - xi, v = y - yi; int i = yi * n + xi; float[] c = cover[l], m = mean[l];
-            float a = c[i] * (1 - u) * (1 - v), b = c[i + 1] * u * (1 - v), d = c[i + n] * (1 - u) * v, e = c[i + n + 1] * u * v, sum = a + b + d + e; return sum <= 0 ? (0, 0) : (sum, (a * m[i] + b * m[i + 1] + d * m[i + n] + e * m[i + n + 1]) / sum);
-        }
-        var light = new byte[Px * Px]; var along = new Vector2(s.X, s.Z).Normalized() / s.Y; var across = new Vector2(-s.Z, s.X).Normalized(); const int Tile = 32, Many = Px / Tile; float rim = SoftMost / s.Y / cell;
+        var light = new byte[Px * Px]; var along = new Vector2(s.X, s.Z).Normalized() / s.Y; var across = new Vector2(-s.Z, s.X).Normalized(); const int Tile = 32, Many = Px / Tile; float wide = SoftMost * 0.8f / cell; int far = (int)MathF.Ceiling(wide / s.Y / Tile) + 1;
+        var taps = Taps.Select(t => across * t.X + along * t.Y).ToArray(); var nine = Nine.Select(t => (across * t.X + along * t.Y) * wide).ToArray(); float[] c5 = cover[5], m5 = mean[5], c2 = cover[2], m2 = mean[2];
         Parallel.For(0, Many * Many, tile =>
         {
-            int tx = tile % Many * Tile, ty = tile / Many * Tile; bool any = false; int far = (int)MathF.Ceiling(rim / 64) + 1; int cx = tx / 64, cy = ty / 64, n6 = Px >> 6;
-            for (int y = Math.Max(0, cy - far); y <= Math.Min(n6 - 1, cy + far) && !any; y++) for (int x = Math.Max(0, cx - far); x <= Math.Min(n6 - 1, cx + far) && !any; x++) any = cover[6][y * n6 + x] > 0;
+            SpaceWork.GoesOn(); int cx = tile % Many, cy = tile / Many, tx = cx * Tile, ty = cy * Tile; bool any = false; // a tile is one spot of the fifth copy: where none stands so far round it, nothing takes any sun
+            for (int y = Math.Max(0, cy - far); y <= Math.Min(Many - 1, cy + far) && !any; y++) for (int x = Math.Max(0, cx - far); x <= Math.Min(Many - 1, cx + far) && !any; x++) any = c5[y * Many + x] > 0;
             for (int y = ty; y < ty + Tile; y++) for (int x = tx; x < tx + Tile; x++)
             {
                 float l = 1;
                 if (any)
                 {
-                    float sum = 0, high = 0; foreach (var t in Nine) { var o = (across * t.X + along * t.Y) * (SoftMost * 0.8f / cell); var (c, h) = Look(x + 0.5f + o.X, y + 0.5f + o.Y, 5); sum += c; high += c * h; }
-                    var (mc, mh) = Look(x + 0.5f, y + 0.5f, 2); sum += mc * 3; high += mc * mh * 3;
+                    float sum = 0, high = 0, c, h; foreach (var o in nine) { Look(c5, m5, 5, x + 0.5f + o.X, y + 0.5f + o.Y, out c, out h); sum += c; high += c * h; }
+                    Look(c2, m2, 2, x + 0.5f, y + 0.5f, out c, out h); sum += c * 3; high += c * h * 3;
                     if (sum > 0.004f)
                     {
-                        float r = Math.Clamp(Soft * (high / sum) / s.Y, Least, SoftMost), dark = 0; int level = Math.Clamp((int)MathF.Round(MathF.Log2(Math.Max(1, r * 0.42f / cell))), 0, 5);
-                        foreach (var t in Taps) { var o = (across * t.X + along * t.Y) * (r / cell); dark += Look(x + 0.5f + o.X, y + 0.5f + o.Y, level).Cover; } l = 1 - Math.Min(1, dark / Taps.Length);
+                        float r = Math.Clamp(Soft * (high / sum) / s.Y, Least, SoftMost), dark = 0, reach = r / cell; int level = Math.Clamp((int)MathF.Round(MathF.Log2(Math.Max(1, r * 0.42f / cell))), 0, 5); float[] cl = cover[level], ml = mean[level];
+                        foreach (var t in taps) { Look(cl, ml, level, x + 0.5f + t.X * reach, y + 0.5f + t.Y * reach, out c, out _); dark += c; } l = 1 - Math.Min(1, dark / taps.Length);
                     }
                 }
                 light[y * Px + x] = (byte)(l * 255 + 0.5f);
@@ -166,6 +162,13 @@ public partial class SpaceBodies : Node3D
         });
         var high16 = new byte[Px * Px * 2]; Parallel.For(0, Px, y => { var row = System.Runtime.InteropServices.MemoryMarshal.Cast<byte, Half>(high16.AsSpan(y * Px * 2, Px * 2)); for (int x = 0; x < Px; x++) row[x] = (Half)(top[y * Px + x] / SpaceBake.TopHigh); });
         var li = Image.CreateFromData(Px, Px, false, Image.Format.R8, light); li.GenerateMipmaps(); return new SpaceBake.Shade(ImageTexture.CreateFromImage(li), ImageTexture.CreateFromImage(Image.CreateFromData(Px, Px, false, Image.Format.Rh, high16)));
+    }
+    /// <summary>How much of a spot of the picture is covered, and how high the cover stands there, in the copy number l.</summary>
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
+    static void Look(float[] cover, float[] mean, int l, float x, float y, out float covered, out float high)
+    {
+        covered = high = 0; int n = Px >> l; float k = 1f / (1 << l); x = x * k - 0.5f; y = y * k - 0.5f; int xi = (int)MathF.Floor(x), yi = (int)MathF.Floor(y); if (xi < 0 || yi < 0 || xi >= n - 1 || yi >= n - 1) return; float u = x - xi, v = y - yi; int i = yi * n + xi;
+        float a = cover[i] * (1 - u) * (1 - v), b = cover[i + 1] * u * (1 - v), d = cover[i + n] * (1 - u) * v, e = cover[i + n + 1] * u * v, sum = a + b + d + e; if (sum <= 0) return; covered = sum; high = (a * mean[i] + b * mean[i + 1] + d * mean[i + n] + e * mean[i + n + 1]) / sum;
     }
     static readonly Vector2[] Taps = Disc(20), Nine = Disc(9);
     static Vector2[] Disc(int n) => Enumerable.Range(0, n).Select(i => { float a = i * 2.39996f, r = MathF.Sqrt((i + 0.5f) / n); return new Vector2(r * MathF.Cos(a), r * MathF.Sin(a)); }).ToArray();

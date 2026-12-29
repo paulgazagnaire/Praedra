@@ -132,7 +132,7 @@ public partial class SpaceCommand
         float k = Tall, h = Head * k; int letters = Mathf.RoundToInt(Letters * k); foreach (var (ship, at, way, box) in _edge)
         {
             bool you = Yours(ship), over = ship == _edgeOver; var ink = you ? Ui.You : Orange; Arrow(at, way, box, ink, over);
-            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : you ? Blue : ink);
+            if (IsBeaten(ship)) BeatAt(on, at, way, h, ink); bool left = Math.Abs(box.Position.X - at.X + h) < 1; float from = left ? at.X + 1.5f * h : box.Position.X + 0.5f * h; if (IsAbout(ship)) { Stamp(on, About, new Vector2(from, at.Y - 4).Round(), ink, false); from += AboutWide; } on.DrawString(Ui.WinFace, new Vector2(from, at.Y + 8 * k).Round(), MarkWords(ship), HorizontalAlignment.Left, -1, letters, over ? Colors.White : HardlyHome(ship) ? Red : you ? Blue : ink);
         }
         if (_placeMark.Box.HasArea())
         {
@@ -160,8 +160,8 @@ public partial class SpaceCommand
         _sighted.Add(_sightLine = InSight(_justSeen.Select(i => _log.Ships[i].Class))); Put(ship, _sightLine, false); bool breaks = _view.Ship(ship)?.Class.Small == false; if (_meets >= 0) { _meetsAt = _clock + Appears; if (breaks && !_breaker) _meets = ship; } // one more just before it stops: he is to stand there as well
         else if (!_contact) Contact(ship); else if (breaks && !_breaker || !before && Quarry(ship)) { Contact(ship); _again = true; } else if (dearer) { Contact(ship); _again = _dearer = _forWorth = true; } _breaker |= breaks;
     }
-    /// <summary>The first of the ships he came to stop: the battle stops for it even if bigger guns were met before. In Out of the Dust the Mandate slipped past behind its Decree and only a line of news said so (the critic of 27 December, 15:24).</summary>
-    bool Quarry(int ship) => Duty != null && !Watching && !OnGuard && DutyIs == Rules.SpaceTaskKind.Escort && Duty.Ships.Contains(ship) && Duty.Ships.All(i => i == ship || !_lastSeen.ContainsKey(i));
+    /// <summary>The first of the ships he came for, to stop them or to burn them: the battle stops for it even if bigger guns were met before. In Night Shift the Tender came into sight with "Enemy Writ in sight" (the Admiral, 28 December, 22:22), and in Out of the Dust the Mandate slipped past behind its Decree and only a line of news said so (the critic of 27 December, 15:24).</summary>
+    bool Quarry(int ship) => Duty != null && !Watching && !OnGuard && DutyIs is Rules.SpaceTaskKind.Escort or Rules.SpaceTaskKind.Raid && Duty.Ships.Contains(ship) && Duty.Ships.All(i => i == ship || !_lastSeen.ContainsKey(i));
     bool _dearer, _forWorth; readonly Dictionary<int, int> _worths = new(); // it has stopped for one that is worth much more than those before; it is about to; what every enemy is worth who was seen
     /// <summary>Once in a battle: worth at least half as much again as the dearest one seen before. The Barricade came into sight eight seconds after the stop for a Wasp, and only a line of news said so (the critic of 27 December; the Admiral, 04:49). rule: data SightDearerPercent</summary>
     bool Dearer(int ship) { if (_view.Ship(ship) is not { } s) return false; int before = _worths.Where(w => w.Key != ship).Select(w => w.Value).DefaultIfEmpty(0).Max(); _worths[ship] = s.Class.Worth; return !_dearer && _screen.SightDearerPercent > 0 && before > 0 && s.Class.Worth * 100 >= before * _screen.SightDearerPercent; }

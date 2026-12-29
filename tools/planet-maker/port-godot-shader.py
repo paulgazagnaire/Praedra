@@ -19,6 +19,10 @@ What it changes (each change is checked: if the tool's shader no longer has the 
   one, and keep a dot where both agree or where it is not sky. Everything main() does to the sky colour is either add to it or mix it
   with something by a single number, so the white picture is the black one plus how much sky still shows through (tr). main() keeps tr
   as it goes and seeThrough() makes the same decision in one pass.
+- Getting ready sooner (sooner(), the numbers stay the same). A graphics driver writes every call out as a copy of the function and every
+  loop with a fixed end turn by turn; the game stood still while it did that, once for every new variant (13 to 40 s on a machine without
+  a graphics chip, 4.6 s for a like picture on an M1). So the game's shader holds one copy of the relief and of the clouds, asked in a
+  loop, its longest loops end at "n * uOne", and gas giants (PM_GAS) and worlds built whole (PM_MEGA) leave out what they never draw.
 """
 import os
 import re
@@ -53,6 +57,60 @@ def split_args(s):
             cur += ch
     out.append(cur.strip())
     return out
+
+
+def sooner(s):
+    """The same picture from a shader that a graphics driver gets ready in a third of the time (see the top of this file)."""
+    s = once(s, 'uniform vec3 uPal[5];\n', 'uniform int uOne = 1;         // always 1: "n * uOne" keeps a graphics driver from writing a loop out turn by turn, which made the first picture of a planet take seconds\nuniform vec3 uPal[5];\n')
+    for loop, stop in (('  for (int i = 0; i < 8; i++) {\n', '    if (i >= oct) break;'), ('    for (int i = 0; i < 6; i++) {\n', '      if (i >= oct - 1) break;'), ('  for (int s = 0; s < 3; s++) {\n', '    if (s == 2 && uQ < 0.5) break;')):
+        s = once(s, loop + stop, re.sub(r'< (\d);', r'< \1 * uOne;', loop) + stop)
+
+    # the relief: four calls become one in a loop
+    s = once(s, '    float h0 = heightAt(q, OCT(6));\n    if (uCraters > 0.0) h0 += craters(q, 0.5) * uCraters * 0.10;\n', '')
+    s = once(s, '''    float hx = heightAt(qa, OCT(4)), hy = heightAt(qb, OCT(4));
+    float hg = heightAt(q, OCT(4));   // the slope must compare samples of the same detail; against the finer h0 the extra octaves read as huge slopes and smear the relief
+    if (uCraters > 0.0) { float cg = craters(q, 0.5) * uCraters * 0.10; hg += cg; hx += craters(qa, 0.5) * uCraters * 0.10; hy += craters(qb, 0.5) * uCraters * 0.10; }
+''', '''    // the ground here (h0), then three samples for the slope; those must be of the same detail: against the finer h0 the extra octaves read as huge slopes and smear the relief
+    vec3 at[4] = vec3[4](q, q, qa, qb); float high[4], bowls = 0.0;
+    for (int i = 0; i < 4 * uOne; i++) {
+      if (i != 1 && uCraters > 0.0) bowls = craters(at[i], 0.5) * uCraters * 0.10;   // the first two are the same spot
+      high[i] = heightAt(at[i], OCT(i == 0 ? 6 : 4)) + bowls;
+    }
+    float h0 = high[0], hg = high[1], hx = high[2], hy = high[3];
+''')
+
+    # the clouds: the deck and its one tap toward the sun
+    s = once(s, '      cloudD = cloudAt(q, extra, OCT(6)) * uLowCl;\n#ifdef PM_HIQ\n', '#ifndef PM_HIQ\n      cloudD = cloudAt(q, extra, OCT(6)) * uLowCl;\n#else\n')
+    s = once(s, '        float cloudG = cloudAt(normalize(q + lq * (0.04 + 0.11 * (1.0 - clamp(ndl, 0.0, 1.0)))), extra, 4) * uLowCl;\n',
+             '''        vec3 at[2] = vec3[2](q, normalize(q + lq * (0.04 + 0.11 * (1.0 - clamp(ndl, 0.0, 1.0))))); float deck[2];
+        for (int i = 0; i < 2 * uOne; i++) deck[i] = cloudAt(at[i], extra, i == 0 ? OCT(6) : 4) * uLowCl;
+        cloudD = deck[0]; float cloudG = deck[1];
+''')
+
+    # a gas giant has no ground, a world with ground no belts
+    s = once(s, '  if (uType == 1) {\n    albedo = gasAlbedo(q)', '#ifdef PM_GAS\n  {\n    albedo = gasAlbedo(q)')
+    s = once(s, ' * (st == 4 ? 0.4 : 0.16)) * night;\n    }\n  } else {\n    float t = mix(0.28, 0.62, uSea);\n', ' * (st == 4 ? 0.4 : 0.16)) * night;\n    }\n  }\n#else\n  {\n    float t = mix(0.28, 0.62, uSea);\n')   # with the end of the gas block: a third kind of world between the two must stop this script
+    s = once(s, '#endif\n  }\n\n  float diffS = max(dot(n, gL), 0.0);\n', '#endif\n  }\n#endif\n\n  float diffS = max(dot(n, gL), 0.0);\n')
+
+    # PM_MEGA is only ever set for a ring world or a shell (type 3), and that picture ends there
+    s = once(s, '''#ifdef PM_MEGA
+  if (uType == 3) {
+    // the star at the centre of a ring or a shell, then the structure in front of it
+    col += megaCentre(uv, px);
+    vec4 mg = shadeMega(uv, px);
+    { col = mix(col, mg.rgb, mg.a); tr *= 1.0 - (mg.a); }
+    return seeThrough(col, tr, fc);
+  }
+#endif
+''', '''#ifdef PM_MEGA
+  // the star at the centre of a ring or a shell, then the structure in front of it
+  col += megaCentre(uv, px);
+  vec4 mg = shadeMega(uv, px);
+  { col = mix(col, mg.rgb, mg.a); tr *= 1.0 - (mg.a); }
+  return seeThrough(col, tr, fc);
+#else
+''')
+    return once(s, '  return seeThrough(col, tr, fc);\n}\n\nvoid fragment() {', '  return seeThrough(col, tr, fc);\n#endif\n}\n\nvoid fragment() {')
 
 
 def main():
@@ -174,6 +232,7 @@ vec4 seeThrough(vec3 col, float tr, vec2 fragc) {
 }
 '''
     s = once(s, '\n#ifdef PM_HARV\n// A harvested world:', see + '\n#ifdef PM_HARV\n// A harvested world:')
+    s = sooner(s)
 
     header = '''// GENERATED by tools/planet-maker/port-godot-shader.py from the Planet Maker's fragment shader (tools/planet-maker/planet-maker.src.html).
 // Do not edit: change the tool's shader and run the script again.
