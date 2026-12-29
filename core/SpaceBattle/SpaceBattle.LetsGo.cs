@@ -25,9 +25,11 @@ public sealed partial class SpaceBattle
         if (s.OutOf != at) (s.OutOf, s.OutSince, s.OutBy) = (at, Tick, by);
         int looked = Tick - s.OutSince;
         if (looked < Data.Params.LetsGoTicks || Tick < s.LetGoTill) return null; // once in ten seconds at most, so that nobody dithers
-        if (by * looked <= (s.OutBy - by) * SoonTicks) { (s.OutSince, s.OutBy) = (Tick, by); return null; } // it gains on it, and has it in reach within twenty seconds
+        var foe = HitsAFriend(s, _ships[at]) || FiresAtAFriend(s) is not { } f || f.Id == s.LetGoOf ? null : f; // never back to the one it let go of last while that one is out of its reach: it would swing between two that it does not reach
+        bool gains = by * looked <= (s.OutBy - by) * SoonTicks; // it has it in reach within twenty seconds like this
+        if (gains && foe == null) { (s.OutSince, s.OutBy) = (Tick, by); return null; }
         bool Other(SpaceShip x) => x.Id != at && InReach(s, x, 0) && (s.Class.Small || !x.Class.Small || _ships[at].Class.Small); // a big ship does not leave a big enemy for a small one: it would turn back to the first big one in reach (order 147)
-        return (OneForAll(s) is { } one && Other(one) ? one : s.Class.Small ? Nearest(s, Other) : Worst(s, 0, Other)) ?? (FiresAtAFriend(s) is { } foe && foe.Id != at ? foe : null);
+        return (gains ? null : OneForAll(s) is { } one && Other(one) ? one : s.Class.Small ? Nearest(s, Other) : Worst(s, 0, Other)) ?? foe;
     }
 
     private void LetGoOf(SpaceShip s, SpaceShip other)
@@ -51,6 +53,7 @@ public sealed partial class SpaceBattle
         => Data.Params.LetsGoTicks == 0 || goes < 0 || goes == now || InReach(s, _ships[goes], 0) ? goes : now >= 0 && SmallShips.Stays(_ships[now].Class, _ships[now].Shield) ? now : FiresAtAFriend(s)?.Id ?? goes;
 
     /// <summary>The nearest of the enemies that have just hit a friend near by and that it can hurt and could have in reach in twenty seconds; null when none does.</summary>
-    private SpaceShip? FiresAtAFriend(SpaceShip s) => Data.Params.LetsGoTicks == 0 ? null
-        : Nearest(s, x => InReach(s, x, SoonTicks) && !Shuns(s, x) && _ships.Any(f => f != s && f.Side == s.Side && !f.Gone && f.HurtBy == x.Id && Tick - f.LastHit <= JustHitTicks && Apart(s.M, f.M) <= NearByMm));
+    private SpaceShip? FiresAtAFriend(SpaceShip s) => Data.Params.LetsGoTicks == 0 ? null : Nearest(s, x => InReach(s, x, SoonTicks) && !Shuns(s, x) && HitsAFriend(s, x));
+
+    private bool HitsAFriend(SpaceShip s, SpaceShip x) => _ships.Any(f => f != s && f.Side == s.Side && !f.Gone && f.HurtBy == x.Id && Tick - f.LastHit <= JustHitTicks && Apart(s.M, f.M) <= NearByMm);
 }

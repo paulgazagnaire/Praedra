@@ -22,9 +22,10 @@ public class SpaceLetsGoTests
     private sealed class Stage
     {
         public readonly SB B; public readonly SpaceShip S; public readonly int[] Out; public int Friend = -1, By = -1; public readonly HashSet<int> Shields = new();
-        public Stage(Func<SpaceParams, SpaceParams> change, string name, params string[] others)
+        public Stage(Func<SpaceParams, SpaceParams> change, string name, params string[] others) : this(change, Open, name, others) { }
+        public Stage(Func<SpaceParams, SpaceParams> change, SpaceScene scene, string name, params string[] others)
         {
-            B = Fight(With(p => change(p with { DamagePercent = 0, Fog = false })), 1, Open, others.Select((o, i) => At(o, -4000 + 2600 * i, 5000, 90)).Prepend(At(name, 0, 0, 0)).ToArray());
+            B = Fight(With(p => change(p with { DamagePercent = 0, Fog = false })), 1, scene, others.Select((o, i) => At(o, -4000 + 2000 * i, 5000, 90)).Prepend(At(name, 0, 0, 0)).ToArray());
             S = B.Ships[0]; Out = Enumerable.Repeat(Far, others.Length + 1).ToArray();
         }
         /// <summary>The orders that it took meanwhile.</summary>
@@ -128,5 +129,60 @@ public class SpaceLetsGoTests
         g.Out[2] = -200; g.Out[3] = 800; g.Shields.Remove(2); g.Go(20); Assert.Equal(2, g.At);
         g.Shields.Remove(3); Assert.Empty(g.Go(80)); Assert.Equal(2, g.At);
         g.Out[3] = -200; g.Go(20); Assert.Equal(3, g.At);
+    }
+
+    // m7-space-battle T845: two enemies out of its reach fire at its friend in turn: it goes from the one to the other once and not back again, also after the ten seconds, while that one is still out of its reach
+    [Theory, InlineData("Writ"), InlineData("Decree")]
+    public void ItDoesNotSwingBetweenTwoThatItCannotReach(string name)
+    {
+        var g = new Stage(p => p, name, "Hauler", "Ark", "Ark", "Decree II"); g.Out[2] = -200; g.Out[4] = -500; g.Takes(2);
+        g.Out[2] = g.Out[3] = 900; g.Friend = 4; var all = g.Go(450, () => g.By = g.At == 2 ? 3 : 2);
+        Assert.Equal((3, 2), (Assert.Single(all).Order.Target, all[0].Leaves));
+    }
+
+    // m7-space-battle T846: the one it turned to runs too, and a third one stands within its reach: it lets go of that one as well, but not before ten seconds are over since the first time
+    [Fact]
+    public void ItLetsGoOnceInTenSeconds()
+    {
+        var g = new Stage(p => p, "Mandate", "Hauler", "Hauler", "Hauler", "Hauler"); g.Out[2] = -200; g.Takes(2);
+        g.Out[2] = 900; g.Out[3] = -200; int first = Assert.Single(g.Go(50)).Tick; Assert.Equal(3, g.At);
+        g.Out[3] = 900; g.Out[4] = -200; var second = Assert.Single(g.Go(120)); Assert.Equal(4, g.At);
+        Assert.InRange(second.Tick - first, 100, 130);
+    }
+
+    // m7-space-battle T847: its enemy is dead and nobody is within its reach: a Writ goes at the one that fires at its friend, and at the nearest when nobody fires
+    [Theory, InlineData(true, 3), InlineData(false, 2)]
+    public void ASmallShipGoesAtTheOneThatFiresAtItsFriend(bool fires, int next)
+    {
+        var g = new Stage(p => p, "Writ", "Hauler", "Ark", "Ark", "Decree II"); g.Out[2] = 500; g.Out[3] = 900; g.Out[4] = -500; if (fires) (g.Friend, g.By) = (4, 3);
+        g.Takes(next);
+    }
+
+    // m7-space-battle T848: it is gaining on its enemy, and near by another one fires at its friend: it leaves the one it gains on for that one, but not when the one it is after fires at the friend itself
+    [Theory, InlineData(3, 3), InlineData(2, 2), InlineData(-1, 2)]
+    public void AFriendUnderFireComesFirst(int by, int at)
+    {
+        var g = new Stage(p => p, "Decree", "Hauler", "Ark", "Ark", "Decree II"); g.Out[2] = -200; g.Out[4] = -500; g.Takes(2);
+        g.Out[2] = 900; g.Out[3] = 900; g.Friend = 4; g.By = by; g.Go(60, () => g.Out[2] -= 6);
+        Assert.Equal(at, g.At);
+    }
+
+    // m7-space-battle T849: whom it does not let go of, although he runs and another one is within its reach: what the player came for in this battle, and the one it goes back to because the player had named him
+    [Theory, InlineData(false, false, 3), InlineData(true, false, 2), InlineData(false, true, 2)]
+    public void ItStaysWithWhatThePlayerWants(bool task, bool meant, int at)
+    {
+        var g = new Stage(p => p, Open with { Person = 0, Task = task ? new SpaceTask(SpaceTaskKind.Raid, 1, [2], 0, 0) : null }, "Mandate", "Hauler", "Hauler", "Hauler"); g.Out[2] = -200; g.Takes(2); if (meant) g.S.Meant = 2;
+        g.Out[2] = 900; g.Out[3] = -200; g.Go(80);
+        Assert.Equal(at, g.At);
+    }
+
+    // m7-space-battle T850: two ships that had one order. The common enemy runs, and two others are within its reach: it takes the one that the other ship can have too, not the one that hurts most. Sent one after the other it takes that one
+    [Theory, InlineData(true, 4), InlineData(false, 3)]
+    public void ItTurnsToTheOneTheyTakeTogether(bool together, int next)
+    {
+        var g = new Stage(p => p, Open with { Person = 0 }, "Mandate", "Hauler", "Hauler", "Homeward", "Hauler", "Statute"); g.Out[2] = -200; g.Out[5] = -300;
+        g.Go(5); g.Out[1] = -300; g.B.Submit(SpaceOrder.Attack(5, 1)); if (!together) g.Go(30); g.B.Submit(SpaceOrder.Attack(0, 1)); g.Go(20); Kill(g.B.Ships[1]); g.Go(20); Assert.Equal(2, g.At);
+        g.Out[2] = 900; g.Out[3] = g.Out[4] = -200; g.Go(60);
+        Assert.Equal(next, g.At);
     }
 }

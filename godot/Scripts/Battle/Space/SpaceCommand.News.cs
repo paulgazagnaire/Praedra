@@ -98,7 +98,7 @@ public partial class SpaceCommand
     void TurnsTo(int ship, int from, int to, bool runs = false)
     {
         if (_clock - _kill.At < 3 && _goOn.Exists(g => g.Ship == ship)) { GoesOn(ship, to, ""); return; }
-        string Line() => $"{Listed(_turned.Select(t => t.Ship))} {(runs ? $"cannot catch the {_log.Ships[from].Class}: on to" : (_turned.Count == 1 ? "has " : "have ") + (_view.Ship(from) == null ? $"lost sight of the {_log.Ships[from].Class}: on to" : $"left the {_log.Ships[from].Class} for"))} the {_log.Ships[to].Class}.";
+        string Line() => $"{Listed(_turned.Select(t => t.Ship))} {(runs ? $"cannot reach the {_log.Ships[from].Class}: on to" : (_turned.Count == 1 ? "has " : "have ") + (_view.Ship(from) == null ? $"lost sight of the {_log.Ships[from].Class}: on to" : $"left the {_log.Ships[from].Class} for"))} the {(_log.Ships[to].Class == _log.Ships[from].Class ? "next " : "")}{_log.Ships[to].Class}.";
         _turned.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turned.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
         _turned.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
     }
