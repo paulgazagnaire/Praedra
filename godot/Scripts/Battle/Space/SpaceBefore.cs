@@ -100,12 +100,12 @@ public partial class SpaceBefore : Control
         if (own is not { Fight: SpaceChoice.Own, Kept: 0, Given: { } given } || own.Side == given.Side) return default;
         foreach (var f in _fights.Where(f => f.Side == given.Side))
         {
-            var was = Of(f) with { Over = own.Over }; var other = Graded(was, Rules.AdmiralGrade.Normal).From(own.Side); if (was.Given != given || other.Place != own.Place || other.Comes != own.Comes || Enumerable.Range(0, 2).Any(s => other.Fleets[s].Line != own.Fleets[s].Line)) continue;
+            var was = Of(f) with { Over = own.Over }; var other = Graded(was, Rules.AdmiralGrade.Easy).From(own.Side); if (was.Given != given || other.Place != own.Place || other.Comes != own.Comes || Enumerable.Range(0, 2).Any(s => other.Fleets[s].Line != own.Fleets[s].Line)) continue;
             return (was, own);
         }
         return default;
     }
-    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now.From(side)); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over, Admirals = _now.Admirals == _leaders.Pair(first.Fight) ? null : _now.Admirals })); return; } Change(Graded(_now, Rules.AdmiralGrade.Normal).From(side)); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
+    void Lead(int side) { if (_now.Kept != 0) { Change(side > 1 ? _now with { Watch = true } : _now.From(side)); return; } if (side > 1) { _now = _now with { Watch = true }; Keep(); } else if (side != _now.Side) { var was = _now; if (_turned.Was is { } first && Turned && side == first.Side) { Show(Graded(first with { Watch = false, Grade = _now.Grade, Over = _now.Over, Admirals = _now.Admirals == _leaders.Pair(first.Fight) ? null : _now.Admirals })); return; } Change(Graded(_now, Rules.AdmiralGrade.Easy).From(side)); _turned = was.Fight != SpaceChoice.Own ? (was, _now) : default; } else if (_now.Watch) { _now = _now with { Watch = false }; Keep(); } }
     void Comes(SpaceChoice.Role role) { if (role != _now.Comes) Change(_now with { Comes = role, Said = true }); }
     void Grade(Rules.AdmiralGrade grade) { if (_now.Kept != 0) { Change(_now with { Grade = grade }); return; } _now = Graded(_now with { Grade = grade }); _own = _own with { Grade = grade }; Keep(); }
 

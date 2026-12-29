@@ -25,7 +25,7 @@ public static class SpaceGroundFile
     /// <summary>A fight of space-fights.csv by its id; "map:rings" is that place with the first battle's ships at its two starts, "map:rings@180" the same turned half round; "map:rings+Ark:0:100:200:100,..." the same with old wrecks there, as they lie in the place's own file (order 108); any other name is a set-up of space-scenes.csv.</summary>
     public static Rules.SpaceScene Scene(string design, string setup, Rules.SpaceData rules = null)
     {
-        if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.Scene(design, rules);
+        if (rules != null && Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == setup) is { } fight) return fight.On(Rules.AdmiralGrade.Normal).Scene(design, rules); // the enemy without a page is Normal: with the ship that comes from there on
         if (!setup.StartsWith("map:", StringComparison.Ordinal)) return Rules.SpaceScene.Load(design, setup);
         if (setup.Split('+', 2) is [_, var wrecks]) return Rules.SpaceScene.Of(Rules.SpaceGround.Load(design, Named(setup).Id).Turned(Named(setup).Lies, false) with { Wrecks = [.. wrecks.Split(',').Select(Rules.OldWreck.Parse)] }, Rules.SpaceFleet.Of("Mandate", "Writ"), Rules.SpaceFleet.Of("Rake", "Wasp"), -1, 0, rules);
         var first = Rules.SpaceScene.Load(design, "first"); var (id, lies) = Named(setup); var ground = Rules.SpaceGround.Load(design, id).Turned(lies, false); if (ground.Id == SpaceMap.First && lies == 0) return first with { Name = ground.Id };

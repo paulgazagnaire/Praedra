@@ -47,7 +47,7 @@ public class SpaceHardAlsoTests
     }
 
     // m7-space-battle T702: the file itself: one ship, and only in a fight that has fleets
-    [Theory, InlineData("river-of-stone", "Wasp", true), InlineData("river-of-stone", "", true), InlineData("river-of-stone", "Normal:Wasp", true), InlineData("river-of-stone", "Normal:", false), InlineData("river-of-stone", "Wasp*2", false), InlineData("river-of-stone", "Wasp+Dodger", false), InlineData("five-wasps", "Wasp", false)]
+    [Theory, InlineData("river-of-stone", "Wasp", true), InlineData("river-of-stone", "", true), InlineData("river-of-stone", "Normal:Wasp", true), InlineData("river-of-stone", "Normal:", false), InlineData("river-of-stone", "normal:Wasp", false), InlineData("river-of-stone", "Hard:Wasp", false), InlineData("river-of-stone", "Wasp*2", false), InlineData("river-of-stone", "Wasp+Dodger", false), InlineData("five-wasps", "Wasp", false)]
     public void TheCellInTheFile(string id, string also, bool good)
     {
         string dir = Directory.CreateTempSubdirectory().FullName;
