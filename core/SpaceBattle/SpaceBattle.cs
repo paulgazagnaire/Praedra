@@ -613,10 +613,10 @@ public sealed partial class SpaceBattle
     /// <summary>The nearest big ship of its side, for an escort whose friend is gone.</summary>
     private SpaceShip? NextFriend(SpaceShip s) => _ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Gone && !f.Class.Small).MinBy(f => Apart(s.M, f.M));
 
-    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false)
+    private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false, bool outOfReach = false)
     {
         if (!ownWill) { s.Meant = s.Hunted = -1; NoteLetGo(s, order); }
-        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause }, Own(s));
+        Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause, OutOfReach = outOfReach }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {
             s.Behaviour = order.Behaviour;

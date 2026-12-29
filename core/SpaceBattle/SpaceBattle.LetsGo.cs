@@ -34,7 +34,7 @@ public sealed partial class SpaceBattle
     {
         int left = s.Order!.Target;
         (s.LetGoOf, s.LetGoTill, s.OutOf) = (left, Tick + Data.Params.ShunsTicks, -1);
-        Take(s, AsBefore(s, other.Id), true, leaves: left);
+        Take(s, AsBefore(s, other.Id), true, leaves: left, outOfReach: true);
     }
 
     /// <summary>It let go of that one a moment ago and still cannot reach it: it chooses another one, if there is one.</summary>

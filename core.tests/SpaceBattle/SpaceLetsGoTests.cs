@@ -67,7 +67,7 @@ public class SpaceLetsGoTests
         var all = g.Go(80, () => g.Out[2] += 2);
         if (!turns) { Assert.Empty(all); Assert.Equal(2, g.At); return; }
         var one = Assert.Single(all);
-        Assert.Equal((true, 3, 2), (one.OwnWill, one.Order.Target, one.Leaves));
+        Assert.Equal((true, 3, 2, true), (one.OwnWill, one.Order.Target, one.Leaves, one.OutOfReach));
         Assert.InRange(one.Tick - from, 30, 50);
     }
 
