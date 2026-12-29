@@ -157,7 +157,7 @@ public sealed partial class SpaceBackdrop : Node3D
         foreach (var s in p.Shines) { var m = Piece(_shines, whole, "space_shine", -92); m.Put("way", s.Way.Normalized()); m.Put("size", Mathf.Tan(Mathf.DegToRad(s.Size / 2))); m.Put("colour", s.Colour); m.Put("glow_wide", s.Reach); m.Put("glow", s.Glow); m.Put("beams", s.Beams); }
         int nth = 0; foreach (var g in p.Globes.OrderByDescending(g => g.Planet.At.Length())) // the far ones first
         {
-            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Look != null) with.Add("HOME"); else if (l.Kind == PlanetKind.Lava) with.Add("LAVA"); else if (l.Relief) with.Add("BARE"); if (l.IsMoon && l.Relief && l.Radius < 0.08f * l.At.Length()) with.Add("ROUND");
+            var l = g.Planet; const float U = SpaceLook.Unit; var with = new List<string>(); if (g.Cover != null) with.Add("CLOUDS"); if (l.Ring != null) with.Add("RING"); if (l.Air.LengthSquared() > 1e-8f) with.Add("AIR"); if (l.Look != null) { with.Add("HOME"); if (l.Shoals > 0) with.Add("SEA"); } else if (l.Kind == PlanetKind.Lava) with.Add("LAVA"); else if (l.Relief) with.Add("BARE"); if (l.IsMoon && l.Relief && l.Radius < 0.08f * l.At.Length()) with.Add("ROUND");
             if (l.Look is { } at && SpaceHome.Whole(at))
             {
                 var flat = Piece(_globes, whole, "space_whole", -90 + Math.Min(nth++, 8)); flat.Put("ball", new Vector4(l.At.X / U, l.At.Y / U, l.At.Z / U, l.Radius / U)); flat.Put("map_x", g.Seen.X); flat.Put("map_y", g.Seen.Y); AddChild(new SpaceHome(flat, l, g.Seen, l.Day ?? p.Sun, Span)); continue;
