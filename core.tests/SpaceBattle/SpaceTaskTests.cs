@@ -229,6 +229,41 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(6, there);
     }
 
+    // m7-space-battle T782: the Homeward lies 7.5 km behind its guard, and a Decree II of the Hand has come round and lies between the two. The Homeward does not fly to its place behind the guard past that ship, it flies away from it:
+    // in 40 s it comes no nearer to it than its turn takes, a tenth, and is farther off at the end. Before, it flew through its guns, 1.1 km after 40 s and on its way past it
+    [Fact]
+    public void ItDoesNotFleeThroughTheGuns()
+    {
+        var b = SB.Create(Open with
+        {
+            Ships = ImmutableArray.Create(At("Homeward", 0, -3000, 0), At("Ark", 0, 4500, 0), At("Mandate", 0, 6800, 180), At("Decree II", 300, -200, 180)),
+            Task = new SpaceTask(SpaceTaskKind.Escort, 1, ImmutableArray.Create(0), 1200),
+        }, Harmless, 1, false, true);
+        var head = new ComputerAdmiral(1, AdmiralGrade.Normal, 1); long Far() => SpaceMath.Length(b.Ships[0].M.Xmm - b.Ships[3].M.Xmm, b.Ships[0].M.Ymm - b.Ships[3].M.Ymm);
+        foreach (int i in new[] { 2, 3 }) b.Submit(SpaceOrder.Behave(i, SpaceBehaviour.Passive));
+        long start = Far(), least = start;
+        while (b.Tick < 400) { b.Step(); foreach (var o in head.Think(b.View(1))) b.Submit(o); least = Math.Min(least, Far()); }
+        output.WriteLine($"{start / 1000} m at the start, never under {least / 1000}, at the end {Far() / 1000}; its order {b.Ships[0].CurrentOrder}");
+        Assert.True(least >= start * 9 / 10 && Far() > start + 200_000, $"{start / 1000} {least / 1000} {Far() / 1000}");
+    }
+
+    // m7-space-battle T782: the same when its guard is nearer to that ship than it is itself, on the far side of it: the place behind the guard still lies past the guns; and it lies out to the side of the line
+    [Theory, InlineData(0, 2300, 0), InlineData(900, 2300, 0), InlineData(-900, 2300, 0), InlineData(0, 2300, 900)]
+    public void NorPastAGuardThatIsNearerToThem(int gunX, int guardY, int keptX)
+    {
+        var b = SB.Create(Open with
+        {
+            Ships = ImmutableArray.Create(At("Homeward", keptX, -3000, 0), At("Ark", 0, guardY, 0), At("Mandate", 0, 6800, 180), At("Decree II", gunX, 0, 180)),
+            Task = new SpaceTask(SpaceTaskKind.Escort, 1, ImmutableArray.Create(0), 1200),
+        }, Harmless, 1, false, true);
+        var head = new ComputerAdmiral(1, AdmiralGrade.Normal, 1); long Far() => SpaceMath.Length(b.Ships[0].M.Xmm - b.Ships[3].M.Xmm, b.Ships[0].M.Ymm - b.Ships[3].M.Ymm);
+        foreach (int i in new[] { 2, 3 }) b.Submit(SpaceOrder.Behave(i, SpaceBehaviour.Passive));
+        long start = Far(), least = start; int orders = 0;
+        while (b.Tick < 600) { b.Step(); foreach (var o in head.Think(b.View(1))) { b.Submit(o); if (o.Ship == 0 && o.Kind == SpaceOrderKind.Move) orders++; } least = Math.Min(least, Far()); }
+        output.WriteLine($"{start / 1000} m at the start, never under {least / 1000}, at the end {Far() / 1000}; {orders} orders");
+        Assert.True(least >= start * 85 / 100, $"{start / 1000} {least / 1000} {Far() / 1000}");
+    }
+
     // m7-space-battle T604: whatever plan it draws, whoever has to stop them never draws the one that lets the enemy come, and all its big ships are sent to where the enemy is, more than 8 km on; without the
     // task it does stand off in some of these 48 starts of No Way Out
     [Fact]
