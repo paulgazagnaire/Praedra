@@ -74,6 +74,7 @@ public sealed partial class SpaceBattle
     private readonly SortedDictionary<int, List<int>> _aimedAt = new();         // the same, only what a big ship meant to hit
     private readonly SortedDictionary<int, int> _prey = new(), _shieldBy = new(); // by unit: at whom it fired last; by ship: who broke its shield last
     private readonly SortedDictionary<int, int> _freeAt = new();                // by ship: when it was done with its last order
+    private readonly SortedDictionary<int, bool> _placed = new();               // by ship: the last thing its player told it was a place, not an enemy
 
     private void NoteShot(SpaceShip by, SpaceShip t, GunKind gun)
     {
@@ -91,12 +92,19 @@ public sealed partial class SpaceBattle
 
     /// <summary>
     /// A big ship means to hit this one: the target of its attack, or without an attack whoever its main guns fire at. What the other guns and the CIWS take on the way is no choice of anybody's,
-    /// nor what a ship without a shield fires at while it is told to get away, nor whom it shoots at by itself in the moment after its order is done, before it is told who is next; and small ships break
+    /// nor whom it shoots at by itself in the moment after its order is done, before it is told who is next; and small ships break
     /// no shield. Nor whom a ship takes by itself when its enemy is gone: six ships sent at one Writ went on to two Decrees of their own will, and the card told the player off for shooting at two (order 223).
-    /// rule: m7-space-battle §15.7 (Swarmed)
+    /// Nor whom a ship fires at that was told to be at a place, to stop, to stay beside a friend or to go home: it shoots at whoever comes before its guns (the Admiral, 29 December, 04:00). One that was
+    /// never told anything still counts: to leave it so is his doing. rule: m7-space-battle §15.7 (Swarmed)
     /// </summary>
     private bool Aims(SpaceShip by, SpaceShip t, GunKind gun) =>
-        by.Squadron == null && !by.Class.Small && !by.OwnWill && !Unasked(by) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
+        by.Squadron == null && !by.Class.Small && !by.OwnWill && !Unasked(by) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !_placed.GetValueOrDefault(by.Id));
+
+    /// <summary>What its player told it last, for the card. How it shall behave, or its field and its craft, says nothing about it. rule: m7-space-battle §15.7 (Swarmed)</summary>
+    private void NoteTold(SpaceShip s, SpaceOrder order)
+    {
+        if (order.Kind is SpaceOrderKind.Attack or SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Stop or SpaceOrderKind.Escort or SpaceOrderKind.Retreat) _placed[s.Id] = order.Kind != SpaceOrderKind.Attack;
+    }
 
     /// <summary>It has no order, for it is done with its last one or has just come out of the Deep, and nobody can have told it yet who is next: what it does in these seconds, and what it leaves undone, is no choice of its player's.
     /// rule: m7-space-battle §15.7 (order 179)</summary>

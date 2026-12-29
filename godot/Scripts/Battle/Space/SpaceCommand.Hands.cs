@@ -28,7 +28,7 @@ public partial class SpaceCommand
     /// <summary>For the checks: it stands there to be read; what it says is known before.</summary>
     public bool CardStands => _card is { Visible: true };
     public int Pointed => _under; public Vector3 FieldAt(Vector2 p) => Ground(p); public Vector2 ShipAt(int ship) => Screen(_s.Ships[ship].Flight.Place(_clock)); public Vector2 EndAt(int ship) => Screen(End(ship).Value.At); public Vector2 ChevronAt(int ship) => Screen(Chevron(ship, End(ship).Value)); public Vector2[] PointsAt(int ship) => Left(ship).Select(p => Screen(SpaceLog.Place(p.X, p.Y))).ToArray(); public Rules.Plan WayOf(int ship) => PlanOf(ship); public int Ghosts => _ghosts.Count; public float GhostNose => _ghosts.Count > 0 ? _ghosts[0].Nose : 0; public bool WayShown => _shown != null && _shown.Ways.Any(w => w.Plan != null); public Vector2[] OutlineOf(int ship) { var e = End(ship).Value; return SpaceOutline.Of(_s.Ships[ship].Kind, Pose(e.At, e.Nose), Towards(e.At)).Select(Screen).ToArray(); } public float Metres => Pixel(); public string Refused => _no.Text != null && _real < _no.Until ? _no.Text : null; public int Nearest(Vector2 p) => Under(p);
-    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; var those = ids.ToArray(); if (!add) { _chosen.Clear(); _loose.Clear(); } foreach (int i in those) if (i >= _log.Ships.Length) { if (!_loose.Contains(i) && StrayOf(i) != null) _loose.Add(i); } else if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; _no = default; _barUntil = -99; /* what was said was said to the ship chosen before */ }
+    void Choose(IEnumerable<int> ids, bool add = false) { if (Over) return; _choices++; var those = ids.ToArray(); if (!add) { _chosen.Clear(); _loose.Clear(); } foreach (int i in those) if (i >= _log.Ships.Length) { if (!_loose.Contains(i) && StrayOf(i) != null) _loose.Add(i); } else if (!_chosen.Contains(i) && Choosable(i)) _chosen.Add(i); _backing = _turns = _holds = _strikes = false; _no = default; _barUntil = -99; /* what was said was said to the ship chosen before */ }
     /// <summary>Of the side the player leads, also when it is gone.</summary>
     bool Yours(int ship) => _log.Ships[ship].Hand;
     bool Mine(int ship) => Yours(ship) && _view.Ship(ship) != null;
@@ -111,7 +111,7 @@ public partial class SpaceCommand
     public Vector2 Pointer { get; private set; } = new(-1, -1);
     InputEventMouseButton _up; // a button came up: the field hears of it before the next picture, or, when something else has taken it (a panel that has come under the pointer), it is told here. Without that a box stayed at the pointer for the rest of the battle
     public override void _Input(InputEvent e) { if (FilmRuns) return; if (e is InputEventMouseButton { Pressed: false, ButtonIndex: MouseButton.Left or MouseButton.Right }) _up = MakeInputLocal(e) as InputEventMouseButton; if (e is not InputEventMouseMotion { Relative: var by } || by.LengthSquared() > 1) _handAt = _real; if (e is InputEventMouse && MakeInputLocal(e) is InputEventMouse m) { if (m.Position != Pointer) _movedAt = _real; Pointer = m.Position; } }
-    void Slide(Vector2 metres) => _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)));
+    void Slide(Vector2 metres) { _withShip = false; _eye.Slide(metres.X, -metres.Y / Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant))); }
 
     void Button(InputEventMouseButton b)
     {
@@ -178,7 +178,7 @@ public partial class SpaceCommand
     {
         if (Opening || FilmRuns) return;
         if (Input.IsKeyPressed(Key.Ctrl) || Input.IsKeyPressed(Key.Meta)) return; var go = Vector2.Zero; bool P(Key k) => Input.IsPhysicalKeyPressed(k); if (P(Key.W) || P(Key.Up)) go.Y += 1; if (P(Key.S) || P(Key.Down)) go.Y -= 1; if (P(Key.D) || P(Key.Right)) go.X += 1; if (P(Key.A) || P(Key.Left)) go.X -= 1;
-        if (go != Vector2.Zero && Touches()) { go = go.Normalized() * (_eye.Across * 0.75f * dt); _eye.Slide(go.X, go.Y); }
+        if (go != Vector2.Zero && Touches()) { go = go.Normalized() * (_eye.Across * 0.75f * dt); _withShip = false; _eye.Slide(go.X, go.Y); }
     }
 
     public override void _UnhandledKeyInput(InputEvent e)

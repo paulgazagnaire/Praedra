@@ -76,18 +76,20 @@ public partial class SpaceCommand
         return Line(w => w, true) is { Length: > 0 } whole ? whole : Line(Short, false);
     }
     /// <summary>The same in a word or two, for a line that must name several groups: "5 wait, 4 land, 2 at the Ark" tells more than "5 wait for the Ark's shield, 6 others".</summary>
-    static string Short(string does) => does switch { "coming home" or "land and wait" => "land", "circle there" => "circle", "fight squadrons" => "fight", _ when does.StartsWith("wait for ", StringComparison.Ordinal) => "wait", _ => does };
+    static string Short(string does) => does switch { "coming home" or "land and wait" => "land", "circle there" => "circle", "fight squadrons" => "fight", NoTorpedoes => "have no torpedoes", _ when does.StartsWith("wait for ", StringComparison.Ordinal) => "wait", _ => does };
     readonly Dictionary<int, (long X, long Y)> _there = new(); // the place that a squadron was sent to and has reached
     string DoesOne(Rules.FighterView f)
     {
         string The(int unit) => unit < _log.Ships.Length ? $"the {_log.Ships[unit].Class}" : "squadrons"; if (_looseSays.TryGetValue(f.Id, out var said) && said.Tick >= _view.Tick) return said.Words; if (f.Prey >= 0) return "fight squadrons"; if (HomeBound(f)) return ToldTo(f)?.Kind == Rules.SpaceOrderKind.Recall ? "coming home" : "land and wait"; /* a bomber, told to strike a ship whose shield still holds, waits for that aboard */ switch (ToldTo(f))
         {
-            case { Kind: Rules.SpaceOrderKind.Attack } o: return f.Waits ? $"wait for {The(o.Target)}'s shield" : $"at {The(o.Target)}";
+            case { Kind: Rules.SpaceOrderKind.Attack } o: if (Dry(f) && o.Target < _log.Ships.Length) return NoTorpedoes; return f.Waits ? $"wait for {The(o.Target)}'s shield" : $"at {The(o.Target)}";
             case { Kind: Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back or Rules.SpaceOrderKind.Stop, Points: { IsDefaultOrEmpty: false } to }: if (f.Motion is not { } m || Rules.SpaceMath.Length(m.Xmm - to[^1].X, m.Ymm - to[^1].Y) <= 2_000L * _view.Data.Params.FighterRingM) _there[f.Id] = to[^1]; return _there.TryGetValue(f.Id, out var at) && at == to[^1] ? "circle there" : "on their way"; // who was there once is there: they circle on wide curves
             case { Kind: Rules.SpaceOrderKind.Escort } o: return $"guard {The(o.Target)}";
         }
-        return f.Guards >= 0 ? $"guard {The(f.Guards)}" : "circle";
+        return Dry(f) ? NoTorpedoes : f.Guards >= 0 ? $"guard {The(f.Guards)}" : "circle";
     }
+    /// <summary>A bomber that has dropped all it had, and no deck of his has room for it: "1 guards the Subpoena" stood there while an enemy with 4 of 100 of its hull lay beside it, and he asked why it did not strike (five battles as a stranger, 29 December).</summary>
+    static bool Dry(Rules.FighterView f) => f.Class.Fighter.Bomber && f.Torpedoes == 0; const string NoTorpedoes = "have no torpedoes left";
     /// <summary>": 7 of its squadrons fly on", for the line of news about a lost carrier.</summary>
     string FlyOn(int carrier) => _view.Fighters.Count(f => f.Side == Side && f.Carrier == carrier) is > 0 and int n ? $". {(n == 1 ? "One of its squadrons flies" : $"{n} of its squadrons fly")} on" : "";
 
