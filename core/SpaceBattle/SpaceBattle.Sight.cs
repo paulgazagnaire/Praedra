@@ -75,8 +75,8 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++)
         {
             // everybody has seen where the others came out of the Deep; only the defender of a place was there before: its attackers have to find it. In a chase everybody knows it. rule: m7-space-battle §13.6
-            // Who comes for a ship in its dock knows the dock. rule: m7-space-battle §31.8
-            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null || x.InDeep || (fog && Scene.Attacker == side && Scene.HotSide < 0 && !(Scene.Task is { Kind: SpaceTaskKind.Raid } raid && raid.Ships.Contains(x.Id))) ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
+            // Who comes for a ship in its dock knows the dock. rule: m7-space-battle §31.8. And where the defender has his lamps on, he is seen from the Deep like everybody. rule: m7-space-battle §13.6, §31.1
+            if (_marks[side].Length == 0) _marks[side] = _units.Select(x => x.Side == side || x.Squadron != null || x.InDeep || (fog && Scene.Attacker == side && !Scene.LampsOn && Scene.HotSide < 0 && !(Scene.Task is { Kind: SpaceTaskKind.Raid } raid && raid.Ships.Contains(x.Id))) ? default : new LastSeen { M = x.M, Tick = Tick, Shown = true }).ToArray();
             foreach (var x in _units)
             {
                 if (x.Gone) continue;
