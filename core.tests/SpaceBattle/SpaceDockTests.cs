@@ -81,6 +81,20 @@ public class SpaceDockTests
         Assert.True(b.Result == null && !b.Ships[1].Gone); Assert.Equal((1, Alone, false), (b.View(0).DockAlone!.Ship, b.View(0).DockAlone!.In, b.View(0).DockAlone!.Runs));
     }
 
+    // m7-space-battle T871: its place is known, so guns that reach it count, in sight or not. A rock lies between the Snare and the Tender and neither sees the other: it gives up after 60 s all the same, and the guard is told that it does, but not to whom
+    [Fact]
+    public void ItGivesUpBehindARockToo()
+    {
+        var b = SB.Create(Dock().Scene with { Rocks = [new SpaceShape(1, "small", [new Circle(0, 4_000_000, 300_000)])] }, With(), 1, true, true); var told = new[] { new List<SpaceEvent>(), new List<SpaceEvent>() }; var all = new List<SpaceEvent>();
+        while (b.Result == null && b.Tick < 2 * Alone)
+        {
+            b.Step(); all.AddRange(b.DrainEvents()); for (int side = 0; side < 2; side++) told[side].AddRange(b.DrainEvents(side));
+            if (b.Result == null) Assert.True(b.Ships[0].SeenBy == 1 && b.Ships[1].SeenBy == 2, "they see each other");
+        }
+        Assert.Equal((1, SpaceEndReason.Destroyed), (b.Result?.Winner, b.Result?.Reason)); Assert.True(b.Ships[0].GaveUp && !b.Ships[1].GaveUp); Assert.Equal(b.Ships[0].Class.HullMilli, b.Ships[0].Hull);
+        Assert.Equal([-1, -1], told[0].OfType<DockGivesUp>().Select(e => e.By)); Assert.Equal([1, 1], told[1].OfType<DockGivesUp>().Select(e => e.By)); Assert.Equal([1, 1], all.OfType<DockGivesUp>().Select(e => e.By));
+    }
+
     // m7-space-battle T870: a squadron that can hurt nobody helps nobody. Six Gleaners fly round a Snare whose shield is up, and their Tender gives up all the same
     [Fact]
     public void SquadronsThatHurtNobodyDoNotHelpIt()

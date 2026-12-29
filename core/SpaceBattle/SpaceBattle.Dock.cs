@@ -22,11 +22,18 @@ public sealed partial class SpaceBattle
             var s = _ships[id]; s.Pressed = false;
             if (s.Gone || Presses(s) is not { } by) continue;
             s.Pressed = true;
-            if (s.AloneTicks++ == 0) Tell(new DockGivesUp(Tick, id, by.Id, false), AllSides);
+            if (s.AloneTicks++ == 0) TellOfDock(id, by, false);
             if (s.AloneTicks < Data.Params.DockGivesUpTicks) continue;
             s.LastBy = by.Id; s.GaveUp = true; Die(s);
-            Tell(new DockGivesUp(Tick, id, by.Id, true), AllSides); // after its end: the news of a destroyed ship takes away every line about it
+            TellOfDock(id, by, true); // after its end: the news of a destroyed ship takes away every line about it
         }
+    }
+
+    /// <summary>Both sides are told, but whom it gives up to only the side that sees that ship. rule: m7-space-battle §31.8, §12.2</summary>
+    private void TellOfDock(int ship, SpaceShip by, bool done)
+    {
+        for (int side = 0; side < 2; side++) Tell(new DockGivesUp(Tick, ship, by.Side == side || Seen(side, by) ? by.Id : -1, done), Bit(side));
+        Tell(new DockGivesUp(Tick, ship, by.Id, done), TruthOnly);
     }
 
     /// <summary>The nearest enemy ship that has it in reach of guns that can hurt it, in sight or not: its place is known; null = none. rule: m7-space-battle §31.8, §15.3</summary>
