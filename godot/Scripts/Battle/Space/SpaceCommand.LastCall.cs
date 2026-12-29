@@ -68,5 +68,5 @@ public partial class SpaceCommand
     /// <summary>And at the ship itself, for whoever watches the fight and not the corner (its critic); null: it is not about this ship.</summary>
     string ShipCall(int ship) => _givenUp.ContainsKey(ship) && !Unsaid(ship) ? $"{Which(ship)} will not last" : null; // its name, because in a fight two lie side by side
     /// <summary>The same in its row of the list; null: it is not about this ship.</summary>
-    string RowCall(int ship) => _givenUp.ContainsKey(ship) && (!Unsaid(ship) || _flagAsked && !AsksRest) ? "Will not last" : null;
+    string RowCall(int ship) => ship == LostFlag /* the question is about it: "Shield down" in the quiet colour stood in its row, over a Decree's red "May not get out" (the critic of 29 December) */ || _givenUp.ContainsKey(ship) && (!Unsaid(ship) || _flagAsked && !AsksRest) ? "Will not last" : null;
 }
