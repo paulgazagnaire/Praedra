@@ -22,6 +22,7 @@ internal sealed partial class SandTable
         public int Id, Kind, Side, Luck, Since, BeamHits, JumpHits, AtEdge, GoneAt, RoundX, RoundY, RoundSide, X, Y, VX, VY, H, W, Hull, Shield, Quiet, Bite, EngineHits, WeaponHits, GeneratorHits, Threat, Worth;
         public bool Gone, Leaves, Away, Round, Waits, Deep;             // Waits: an enemy that lies still is taken to stay where it is and to fire. Deep: it has not come out of the Deep yet, and is Gone till then
         public Job Job;
+        public int Cold;                           // seconds until its shield is warm; 0: it is; -1: it is cold until it fights. rule: m7-space-battle §12.12
     }
 
     /// <summary>A class as the table needs it.</summary>
@@ -69,6 +70,7 @@ internal sealed partial class SandTable
     {
         _data = data; _real = data.Params.RealShells; _weakens = data.Params.HullWeakensFirePercent; _least = data.Params.LeastFirePercent;
         _passDm = data.Params.PassM is >= 0 and var m ? Math.Min(m * 10, ClearDm) : ClearDm;
+        (_coldS, _coldGain) = (Math.Max(1, data.Params.ColdShieldTicks / Second), 100 - data.Params.ColdShieldPercent);
         _radius = (int)(scene.RadiusMm / 100);
         _rocks = scene.RockCircles.Where(c => c.R >= 100_000).Select(c => ((int)(c.X / 100), (int)(c.Y / 100), (int)(c.R / 100))).ToArray();
         _cell = 2 * _radius / Cells + 1;
@@ -199,15 +201,16 @@ internal sealed partial class SandTable
     }
 
     /// <summary>Puts the pieces down as they are now.</summary>
-    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Known> foes, Func<Known, bool> waits)
+    public void Set(IReadOnlyList<ShipView> own, IReadOnlyList<Known> foes, Func<Known, bool> waits, int tick = 0)
     {
+        _tick = tick;
         foreach (var s in own) KindOf(s.Class);
         foreach (var f in foes) KindOf(f.Class);
         _n = own.Count + foes.Count;
         if (_start.Length < _n) { _start = new Piece[_n]; _now = new Piece[_n]; _loss = new int[_n]; _clear = new bool[_n * _n]; }
         int i = 0;
-        foreach (var s in own) _start[i++] = Of(s.Id, 0, s.Class, s.Motion, s.Hull, s.Shield, s.Systems[(int)SpaceSystem.Engines], s.Systems[(int)SpaceSystem.Weapons], s.Systems[(int)SpaceSystem.ShieldGen]);
-        foreach (var f in foes) _start[i++] = Of(f.Id, 1, f.Class, f.M, f.Hull, f.Shield, f.EngineHits, f.WeaponHits, 0);
+        foreach (var s in own) _start[i++] = Of(s.Id, 0, s.Class, s.Motion, s.Hull, s.Shield, s.Systems[(int)SpaceSystem.Engines], s.Systems[(int)SpaceSystem.Weapons], s.Systems[(int)SpaceSystem.ShieldGen], s.WarmAt);
+        foreach (var f in foes) _start[i++] = Of(f.Id, 1, f.Class, f.M, f.Hull, f.Shield, f.EngineHits, f.WeaponHits, 0, f.WarmAt);
         for (int f = 0; f < foes.Count; f++) // whom an enemy goes for it goes on with
             if (waits(foes[f])) _start[own.Count + f].Waits = true;
             else for (int j = 0; j < own.Count; j++) if (own[j].Id == foes[f].After) _start[own.Count + f].Job = new(Errand.Attack, j);
@@ -233,13 +236,17 @@ internal sealed partial class SandTable
     /// <summary>A ship counts what it does in a fight (`Worth`), not its price: a troop ship is dear and hurts nobody, a Rake is cheap for what it does. rule: m7-space-battle §30.2, §31.3</summary>
     private int WorthOf(int id, SpaceClass c) => About is { } a && a.Ships.Contains(id) ? Math.Max(a.Worth, c.Worth) : c.Worth;
 
-    private Piece Of(int id, int side, SpaceClass c, in Motion m, long hull, long shield, int engines, int weapons, int generator)
+    private const int Second = 10;                // ticks: one step of the table
+    private int _tick;
+    private readonly int _coldS, _coldGain;       // so long a cold shield needs once its ship fights, and so much of 100 it has to gain. rule: m7-space-battle §12.12
+
+    private Piece Of(int id, int side, SpaceClass c, in Motion m, long hull, long shield, int engines, int weapons, int generator, int warmAt = 0)
     {
         int k = KindOf(c);
         return new Piece
         {
             Id = id, Kind = k, Side = side, X = (int)(m.Xmm / 100), Y = (int)(m.Ymm / 100), VX = (int)(m.VX / 10_000), VY = (int)(m.VY / 10_000), H = Part(m.H), W = (int)((long)m.W * 10 * Parts / SpaceMath.Turn),
-            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Worth = WorthOf(id, c), Job = new(Errand.Hold), Luck = 100, GoneAt = -1,
+            Hull = (int)hull, Shield = (int)shield, Quiet = shield > 0 ? 9 : 0, EngineHits = Math.Min(4, engines), WeaponHits = Math.Min(4, weapons), GeneratorHits = Math.Min(4, generator), Cold = warmAt <= 0 ? warmAt : Math.Max(0, (warmAt - _tick + Second - 1) / Second), Worth = WorthOf(id, c), Job = new(Errand.Hold), Luck = 100, GoneAt = -1,
         };
     }
 
@@ -599,6 +606,7 @@ internal sealed partial class SandTable
             // turrets serve more than one side: the best side has all of its own, the others what is left of them
             int most = 0;
             for (int arc = 1; arc < 4; arc++) if (dps[arc] > dps[most]) most = arc;
+            if (p.Cold < 0 && !k.Small && (most > 0 || dps[0] > 0)) p.Cold = _coldS; // it fires: from now on it gets warm
             long able = Math.Max((long)p.Hull * _weakens + (long)k.Hull * (100 - _weakens), (long)k.Hull * _least), whole = k.Hull * 100L; // rule: m7-space-battle §12.3
             for (int arc = 0; arc < 4; arc++)
                 if (best[arc] >= 0) { int done = (int)(dps[arc] * able / whole * (4 - p.WeaponHits) / (arc == most ? 4 : 8) * p.Luck / 100); _loss[best[arc]] += done; p.Done += done; }
@@ -615,8 +623,15 @@ internal sealed partial class SandTable
                 if (p.Shield > 0) { int a = Math.Min(p.Shield, loss); p.Shield -= a; loss = (int)((long)(loss - a) * 3 / 4); }
                 p.Hull -= loss;
                 if (p.Hull <= 0) p.Gone = true;
+                if (p.Cold < 0) p.Cold = _coldS;
             }
-            else if (++p.Quiet > 5 && k.Shield > 0)
+            if (p.Cold != 0)
+            {
+                if (p.Cold < 0) continue;
+                // it rises by itself, whatever hits it. rule: m7-space-battle §12.12
+                p.Shield = Math.Min((int)((long)k.Shield * p.Hull / k.Hull), p.Shield + (int)((long)k.Shield * _coldGain / 100 / _coldS)); p.Cold--;
+            }
+            else if (loss <= 0 && ++p.Quiet > 5 && k.Shield > 0)
             {
                 int cap = (int)((long)k.Shield * p.Hull / k.Hull);
                 p.Shield = Math.Max(p.Shield, Math.Min(cap, p.Shield + (int)((long)k.Regen * p.Hull / k.Hull * (4 - p.GeneratorHits) / 4)));

@@ -256,15 +256,21 @@ public partial class SpaceCommand
         {
             if (!Hurt(ship) || _edge.Any(e => e.Ship == ship)) continue; var s = _view.Ship(ship); var mid = Screen(Mid(spots)); var ring = Screen(_s.Ships[ship].Flight.Place(_clock)); float to = half / Pixel() * Mathf.Sin(Mathf.DegToRad(SpaceLook.Slant)) + 6 * k; bool below = mid.Y > ring.Y; float lowest = spots.Max(p => Screen(new Vector3(p.X, 0, p.Y)).Y), highest = spots.Min(p => Screen(new Vector3(p.X, 0, p.Y)).Y); var at = new Vector2(mid.X - wide / 2, below ? lowest + to : highest - to - 10 * k).Round();
             if (_panes.Any(q => q.Holds && q.On && q.Box.Intersects(new Rect2(at, new Vector2(wide, 10 * k)))) || ClockWords.Grow(4 * k).Intersects(new Rect2(at, new Vector2(wide, 10 * k)))) { BarsUnder.Add(ship); continue; } // under a part of the screen nothing of it can be read, and across the words under the clock it strikes them out (the critic of 27 December)
-            _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); Bars(on, at, wide, s.Hull / (float)s.Class.HullMilli, s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli, lit, false); // they come and go with the name
+            _hurt[ship] = new Rect2(at, new Vector2(wide, 10 * k)); Bars(on, at, wide, s.Hull / (float)s.Class.HullMilli, s.Class.ShieldMilli == 0 ? 0 : s.Shield / (float)s.Class.ShieldMilli, lit, false, s.WarmAt != 0); // they come and go with the name
         }
         static Vector3 Mid(Vector2[] spots) { var p = spots[spots.Length / 2]; return new Vector3(p.X, 0, p.Y); }
     }
     /// <summary>The two bars: hull or health, and below it, thinner, the shield in the colour of the side.</summary>
-    void Bars(Overlay on, Vector2 at, float wide, float hull, float shield, float lit, bool you)
+    readonly Dictionary<int, (float Cold, float At)> _coldRings = new(); const float Warms = 0.6f; // seconds: when a shield is warm its ring grows to its full width
+    /// <summary>1: the shield is cold or getting warm (order 136): its ring is thin and dull. rule: m7-space-battle §12.12</summary>
+    float ColdShield(int ship)
+    {
+        float to = _view?.Ship(ship) is { WarmAt: not 0, Class.ShieldMilli: > 0 } ? 1 : 0; if (!_coldRings.TryGetValue(ship, out var was)) { _coldRings[ship] = (to, _clock); return to; } float now = to > was.Cold ? to : Mathf.MoveToward(was.Cold, to, Math.Max(0, _clock - was.At) / Warms); _coldRings[ship] = (now, _clock); return now;
+    }
+    void Bars(Overlay on, Vector2 at, float wide, float hull, float shield, float lit, bool you, bool cold = false)
     {
         float k = Tall, point = GetWindow().Size.X / GetViewportRect().Size.X; float Half(float h) => MathF.Max(1, MathF.Round(h * k / 2 * point)) / point; float first = Half(5), gap = Half(4), second = Half(3); at.Y = MathF.Round((at.Y + (10 * k - first - gap - second) / 2) * point) / point; // half as thick, on whole pixels of the screen (Paul, 26 December, 21:15)
         on.DrawRect(new Rect2(at - Vector2.One * 2, new Vector2(wide + 4, first + gap + second + 4)), new Color(0, 0.01f, 0.02f, 0.75f * lit)); on.DrawRect(new Rect2(at, new Vector2(wide, first)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(at, new Vector2(wide * hull, first)), new Color(hull < Weak1 ? Red : Look.Text, lit));
-        var below = at + new Vector2(0, first + gap); on.DrawRect(new Rect2(below, new Vector2(wide, second)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(below, new Vector2(wide * shield, second)), new Color(you ? Ui.You : Ui.Enemy, lit));
+        var below = at + new Vector2(0, first + gap); on.DrawRect(new Rect2(below, new Vector2(wide, second)), new Color(Look.Line, lit)); on.DrawRect(new Rect2(below, new Vector2(wide * shield, second)), new Color((you ? Ui.You : Ui.Enemy).Lerp(Look.Dim, cold ? 0.55f : 0), lit)); // a cold one is dull here too (order 136)
     }
 }

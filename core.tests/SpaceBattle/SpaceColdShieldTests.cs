@@ -15,11 +15,12 @@ public class SpaceColdShieldTests
         Fight(data ?? Harmless, 1, Open with { Attacker = attacker, HotSide = hot }, At("Mandate", 0, -5000, 0), At(other, 0, apart - 5000, 180));
 
     // m7-space-battle T474: the ships of the attacker begin with nothing and stay so for as long as they do not fight: who waits gains nothing. Whoever was there is full from the start.
-    // In a chase both come out of the Deep; where both fleets arrive nobody has an edge
+    // In a chase nobody has an edge, whoever hunts, and none where both fleets arrive
     [Theory]
     [InlineData(1, -1, false, true)]
     [InlineData(0, -1, true, false)]
-    [InlineData(-1, 1, true, true)]
+    [InlineData(-1, 1, false, false)]
+    [InlineData(1, 0, false, false)]
     [InlineData(-1, -1, false, false)]
     public void WhoWaitsStaysCold(int attacker, int hot, bool handCold, bool foeCold)
     {

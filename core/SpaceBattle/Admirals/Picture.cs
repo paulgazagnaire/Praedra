@@ -10,6 +10,8 @@ internal sealed class Known
     public Motion M;
     public long Hull, Shield;
     public int WeaponHits, EngineHits;
+    /// <summary>The tick in which its shield is warm, as far as this side knows; 0: it is; -1: it is cold until it fights. rule: m7-space-battle §12.12</summary>
+    public int WarmAt;
     /// <summary>The tick in which it was in sight last; 0: only the place where it came out of the Deep is known.</summary>
     public int SeenAt;
     public bool Seen, Leaving;
@@ -73,7 +75,7 @@ internal sealed class Picture
         {
             if (e.Side == _side) continue;
             if (!_known.TryGetValue(e.Id, out var k)) _known[e.Id] = k = new Known { Id = e.Id, Class = e.Class };
-            k.M = e.Motion; k.Hull = e.Hull; k.Shield = e.Shield; k.WeaponHits = e.Systems[(int)SpaceSystem.Weapons]; k.EngineHits = e.Systems[(int)SpaceSystem.Engines];
+            k.M = e.Motion; k.Hull = e.Hull; k.Shield = e.Shield; k.WarmAt = e.WarmAt; k.WeaponHits = e.Systems[(int)SpaceSystem.Weapons]; k.EngineHits = e.Systems[(int)SpaceSystem.Engines];
             k.SeenAt = v.Tick; k.Seen = true; k.Leaving = e.Leaving;
             k.StillFrom = e.Motion.Speed * 100 > e.Class.TopSpeed * StillPercent ? -1 : k.StillFrom < 0 ? v.Tick : k.StillFrom;
         }
@@ -89,6 +91,7 @@ internal sealed class Picture
         {
             if (_known.ContainsKey(m.Id)) continue;
             var k = _known[m.Id] = new Known { Id = m.Id, Class = m.Class, Hull = m.Class.HullMilli, Shield = m.Class.ShieldMilli };
+            if (v.Scene.ComesCold(1 - _side, v.Data.Params)) { k.WarmAt = -1; k.Shield = k.Shield * v.Data.Params.ColdShieldPercent / 100; } // out of the Deep, and it has not fought yet. rule: m7-space-battle §12.12
             Remember(k, m, v.Tick);
         }
         _met.UnionWith(_known.Keys);
@@ -105,7 +108,7 @@ internal sealed class Picture
         int away = m.Tick > 0 ? Math.Min(tick - m.Tick, DriftTicks) : 0;
         k.M.X += m.Motion.VX * away; k.M.Y += m.Motion.VY * away;
         // its shield comes back while nobody looks
-        if (tick - m.Tick > DriftTicks) k.Shield = Math.Max(k.Shield, SpaceDamage.ShieldCap(k.Class, k.Hull));
+        if (tick - m.Tick > DriftTicks && k.WarmAt >= 0 && tick >= k.WarmAt) k.Shield = Math.Max(k.Shield, SpaceDamage.ShieldCap(k.Class, k.Hull));
     }
 
     /// <summary>Whom it goes for: a bow-on ship has its nose on its target, a side-on one too while it is far off, and its flank when it is near. rule: m7-space-battle §30.1</summary>

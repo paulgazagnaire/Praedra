@@ -289,16 +289,16 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>Nothing this side has can do anything to any enemy as they are now; bare engines alone never win a battle. rule: m7-space-battle §15.3, m7-campaign-battles §Alone among enemies</summary>
-    /// <param name="rested">Asked before the battle: with cold shields as they will be once they are warm. rule: m7-space-battle §12.12</param>
-    public bool IsHelpless(int side, bool rested = false) => !Strikes(side, rested) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && (rested && Cold(t) ? HurtsFrom(s, t, false, Shielded(t, true)) > 0 : CanHurt(s, t, false))));
+    public bool IsHelpless(int side) => !Strikes(side) && !_ships.Any(s => !s.Gone && s.Side == side && _ships.Any(t => !t.Gone && t.Side != side && HurtsFrom(s, t, false, Shielded(t)) > 0));
 
-    private static bool Shielded(SpaceShip t, bool rested) => rested && Cold(t) ? t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0 : t.Shield > 0;
+    /// <summary>It has a shield, or will have one as soon as it fights: whoever could only hurt it because it is still cold has lost all the same, two Mules do not win against two Mandates. rule: m7-space-battle §12.12, §15.3</summary>
+    private static bool Shielded(SpaceShip t) => t.Shield > 0 || t.WarmAt < 0 && t.Hits(SpaceSystem.ShieldGen) < SpaceDamage.Broken && SpaceDamage.ShieldCap(t.Class, t.Hull) > 0;
 
     /// <summary>
     /// It has a bomber with torpedoes, or one that can take on new ones, and there is a ship without a shield for them: no squadron ever takes a shield down. Or a squadron whose guns hurt a ship that nobody
     /// covers. rule: m7-space-battle §14.11, §14.16
     /// </summary>
-    private bool Strikes(int side, bool rested = false) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && !Shielded(s, rested))
+    private bool Strikes(int side) => _fighters.Any(f => !f.Gone && f.Side == side && f.Class.Fighter!.Bomber && (f.Squadron!.Torpedoes > 0 || Data.Params.DockRearms && Haven(f) != null)) && _ships.Any(s => !s.Gone && s.Side != side && !Shielded(s))
         || _fighters.Length > 0 && _ships.Any(s => !s.Gone && s.Side != side && Uncovered(s, null) && _fighters.Any(f => !f.Gone && f.Side == side && HurtsFrom(f, s, false, false) > 0));
 
     private void Finish(int winner, SpaceEndReason reason, bool letGo = false)
