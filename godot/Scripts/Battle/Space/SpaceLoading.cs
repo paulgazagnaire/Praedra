@@ -54,6 +54,12 @@ public sealed partial class SpaceLoading : Control
         }
     }
 
+    /// <summary>What belongs to a fight of the list: its own tip, what it is about, and, where its own fleets are on the page, the player's ships that wait in the Deep. rule: m7-space-battle §31.1, §32.2</summary>
+    public void Tells(string design, string fight, bool ownFleets)
+    {
+        var listed = Rules.SpaceFight.All(design).FirstOrDefault(f => f.Id == fight); Own = SpaceHelp.TipOf(design, fight); About = listed?.Task ?? ""; if (ownFleets && listed is { Later.IsEmpty: false }) ToCome = listed.Later[_side];
+    }
+
     public override void _Ready()
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect); MouseFilter = MouseFilterEnum.Ignore; TextureFilter = TextureFilterEnum.Nearest; _shade = new ShaderMaterial { Shader = GD.Load<Shader>("res://Scripts/Battle/Space/space_before.gdshader") };
@@ -86,7 +92,8 @@ public sealed partial class SpaceLoading : Control
         int nth = 0; var fleet = you || Known == null ? _fleets[side] : Known; if (fleet.Ships.IsEmpty) { Put("Not seen yet.", Size.X - Edge - Wide("Not seen yet."), y, Look.Muted); return; }
         foreach (var ship in you ? fleet.Ships.AddRange(ToCome) : fleet.Ships)
         {
-            bool waits = nth++ >= Rules.SpaceFleet.MostShips; if (waits && !you) break; // that more of them wait in the Deep nobody tells him; his own are there, in a quieter ink. rule: m7-space-battle §32.2
+            bool waits = nth++ >= Rules.SpaceFleet.MostShips; if (waits && !you) break; // that more of them wait in the Deep nobody tells him; his own are there, in a quieter ink under a line of their own. rule: m7-space-battle §32.2
+            if (waits && nth == Rules.SpaceFleet.MostShips + 1) { Put("Waiting in the Deep:", Edge + 42, y + 6, Look.Muted); y += 30; }
             var icon = SpaceIcons.Class(ship.Class, you ? "you" : "enemy"); float x = you ? Edge : Size.X - Edge - icon.GetWidth(); DrawTextureRect(icon, new Rect2(x, y + 4, you ? icon.GetWidth() : -icon.GetWidth(), icon.GetHeight()), false); Put(ship.Class, you ? Edge + 42 : Size.X - Edge - 42 - Wide(ship.Class), y, waits ? Look.Muted : Look.Text);
             if (ship.Squadrons.Length > 0) { string aboard = ship.Squadrons.Length == 1 ? "1 squadron" : $"{ship.Squadrons.Length} squadrons"; Put(aboard, you ? Edge + 150 : Size.X - Edge - 150 - Wide(aboard), y, Look.Muted); } y += 24;
         }
