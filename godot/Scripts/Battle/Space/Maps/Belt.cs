@@ -15,6 +15,9 @@ public sealed class Belt : SpaceMap
     public override SunLook Sun => new() { From = 304, Up = 17, Colour = new(1.0f, 0.80f, 0.50f), Strength = 3.0f, Above = new(0.060f, 0.064f, 0.080f), Below = new(0.075f, 0.055f, 0.032f) };
     public override GasLook Gas => new() { Deep = new(0.0046f, 0.0036f, 0.0086f), Middle = new(0.0170f, 0.0115f, 0.0290f), Bright = new(0.105f, 0.078f, 0.125f), Open = 0.86f, Banks = 0.8f, Shore = 0.18f, Low = 420, Amount = 0.30f, Seed = 8, Shape = [(-6000, 5500, 7000, -0.25f), (8500, -7500, 6500, -0.25f)], Veils = 0.14f, VeilColour = new(0.018f, 0.013f, 0.034f), Fade = 0.0050f };
 
+    /// <summary>The broken world is the picture of the first two seconds; then it steps back behind the ships.</summary>
+    public override float Quieter => 0.60f;
+
     /// <summary>How far beside the middle the stream of dust runs, seen from the field, and how far the stones in it (1: at 45 degrees). With these the middle of the picture is dark from all four sides.</summary>
     const float Stream = 0.04f, Stones = 0.22f;
 
@@ -29,8 +32,8 @@ public sealed class Belt : SpaceMap
             return new Vector3(0.0013f, 0.0010f, 0.0024f) + new Vector3(0.0075f, 0.0048f, 0.0150f) * MathF.Pow(SpaceNoise.Cloud(q * 0.9f + Vector3.One * 11, 5), 2) * 2 + lit * band * MathF.Pow(cloud, 3.0f) * 1.6f * (1 - 0.8f * dark);
         };
         sky.Stars = new StarsLook { Bright = 1.1f };
-        if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, At = new Vector3(43000, -86000, -48000), Radius = 11500, HomeBright = 0.55f, NightLost = 0.6f }); // small and far, where the lone moon hangs otherwise
-        sky.Add(sky.Over != null ? new SpaceMoon { At = new Vector3(20500, -64000, -14000), Radius = 1900, Seed = 8, Relief = true } : new SpaceMoon { At = new Vector3(30000, -60000, -34000), Radius = 5200, Seed = 3, Relief = true, Bright = 0.74f, Colours = [Ink.Of("#30323e"), Ink.Of("#806a55"), Ink.Of("#b8aa94")] });
+        if (sky.Over != null) sky.Add(new SpacePlanet { Home = true, At = new Vector3(48000, -86000, -25000), Radius = 11500, HomeBright = 0.55f, NightLost = 0.6f }); // small and far, where the lone moon hangs otherwise
+        sky.Add(sky.Over != null ? new SpaceMoon { At = new Vector3(20500, -64000, -14000), Radius = 1900, Seed = 8, Relief = true } : new SpaceMoon { At = new Vector3(33500, -60000, -19000), Radius = 4950, Seed = 3, Relief = true, Bright = 0.74f, Colours = [Ink.Of("#30323e"), Ink.Of("#806a55"), Ink.Of("#b8aa94")] });
     }
 
     static readonly BodyLook Stone = BodyLook.Of(BodyStuff.Stone) with { Dark = new(0.034f, 0.033f, 0.035f), Pale = new(0.150f, 0.143f, 0.138f), Dust = new(0.115f, 0.108f, 0.100f) }, Metal = BodyLook.Of(BodyStuff.Metal) with { Dark = new(0.014f, 0.0145f, 0.017f), Pale = new(0.092f, 0.089f, 0.088f), Dust = new(0.050f, 0.047f, 0.044f), Shine = 0.42f, Edge = 1.1f }, Rubble = BodyLook.Of(BodyStuff.Rubble) with { Dark = new(0.068f, 0.064f, 0.062f), Pale = new(0.225f, 0.210f, 0.192f), Dust = new(0.175f, 0.160f, 0.142f) };
@@ -80,7 +83,8 @@ public sealed class Belt : SpaceMap
         BodyLook Dim(BodyLook l, float k) => l with { Dark = l.Dark * k, Pale = l.Pale * k, Dust = l.Dust * k }; SpaceForm a = SpaceForms.Rock(41, 5.5f), b = SpaceForms.Rubble(42, 5.5f), c = SpaceForms.Metal(43, 5.5f), d = SpaceForms.Rock(44, 1.8f);
         // nothing down there may look as if it stood in a ship's way: pebbles close under the ships, and what is larger lies deep, dark and half gone, most of it in the stream of dust
         var on = new Vector2(Sun.Way.X, Sun.Way.Z).Normalized(); var side = new Vector2(-on.Y, on.X);
-        (Vector3, float) Deep(Func<double> r, float big) { float down = 2200 + 6200 * (float)Math.Pow(r(), 1.2), most = big * Mathf.Clamp((down - 400) / 2600, 0.15f, 1), wide = 11000 + down * 0.9f; var p = on * (float)(r() * 2 - 1) * wide + side * (r() < 0.75 ? -(0.20f + 0.75f * (float)r()) : (float)r()) * wide; return (new Vector3(p.X, -down, p.Y), 26 + most * (float)Math.Pow(r(), 2.6)); }
+        Vector3 Clear(Vector3 p) => BeltWorld.Before(p) ? new(-p.X, p.Y, -p.Z) : p; // whatever would hang before the hollow world hangs on the other side, in the dust
+        (Vector3, float) Deep(Func<double> r, float big) { float down = 2200 + 6200 * (float)Math.Pow(r(), 1.2), most = big * Mathf.Clamp((down - 400) / 2600, 0.15f, 1), wide = 11000 + down * 0.9f; var p = on * (float)(r() * 2 - 1) * wide + side * (r() < 0.75 ? -(0.20f + 0.75f * (float)r()) : (float)r()) * wide; return (Clear(new Vector3(p.X, -down, p.Y)), 26 + most * (float)Math.Pow(r(), 2.6)); }
         var ink = new Vector3(0.0040f, 0.0026f, 0.0064f); var haze = (-2200f, 6500f);
         yield return new StrewnLook(a, BodyStuff.Stone, StrewnLook.Strew(52, 61, r => Deep(r, 170))) { InSky = true, Look = Dim(Stone, 0.22f), Haze = haze, HazeInk = ink };
         yield return new StrewnLook(b, BodyStuff.Rubble, StrewnLook.Strew(36, 62, r => Deep(r, 170))) { InSky = true, Look = Dim(Rubble, 0.15f), Haze = haze, HazeInk = ink };
@@ -94,7 +98,7 @@ public sealed class Belt : SpaceMap
                 yield return new StrewnLook((great ? large : far)[part % 3], part % 3 == 2 ? BodyStuff.Metal : BodyStuff.Stone, StrewnLook.Strew(great ? many / 32 : many, 70 + part + (great ? 9 : 0), r =>
                 {
                     float down = great ? 9000 + 26000 * (float)r() : 5000 + 34000 * (float)Math.Pow(r(), 0.8), along = -1.5f + 0.62f * (part + (float)r()), across = (0.24f + 0.05f * part) * (float)(r() + r() + r() - 1.5) * 1.5f - 0.10f * MathF.Sin(along * 1.7f) - Stones; var p = on * along + side * across;
-                    return (new Vector3(p.X * down, -down, p.Y * down), (great ? 90 + 260 * (float)Math.Pow(r(), 3) : 16 + 70 * (float)Math.Pow(r(), 2)) * (0.35f + down / 15000));
+                    return (Clear(new Vector3(p.X * down, -down, p.Y * down)), (great ? 90 + 260 * (float)Math.Pow(r(), 3) : 16 + 70 * (float)Math.Pow(r(), 2)) * (0.35f + down / 15000));
                 }, 0.8f)) { InSky = true, Look = Dim(part % 3 == 2 ? Metal : Stone, 0.24f + 0.10f * t), Haze = great ? (0, 100000) : (0, 66000), HazeInk = dust };
         }
         yield return new StrewnLook(d, BodyStuff.Stone, StrewnLook.Strew(900, 64, r => (new Vector3((float)(r() * 2 - 1) * 12000, -110 - 600 * (float)(r() * r()), (float)(r() * 2 - 1) * 12000), 4 + 24 * (float)Math.Pow(r(), 3)))) { Look = Dim(Stone, 0.42f), Haze = haze, HazeInk = ink };
@@ -102,5 +106,5 @@ public sealed class Belt : SpaceMap
 
     public override void More(Node3D root, SpaceSeen seen) { BeltWorld.Lie(root, seen, World.Value); root.AddChild(new SpaceShafts(seen, new Vector3(0.315f, 0.236f, 0.066f), 0.13f, 160, 1, 1700, bank: (-5400, -900))); }
     /// <summary>What the belt was, once.</summary>
-    static readonly Lazy<SpaceForm> World = new(() => BeltWorld.Form(3, 52));
+    static readonly Lazy<(SpaceForm Stone, Mesh Gems)> World = new(() => BeltWorld.Form(3, 52));
 }
