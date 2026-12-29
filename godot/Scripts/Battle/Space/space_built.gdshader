@@ -31,6 +31,8 @@ uniform vec3 deep_ink = vec3(0.02);
 uniform float deep_least = 0.4;
 uniform float quiet = 1.0;         // DEEP: SpaceMap.Quieter: once the ships have their names it steps back behind them, darker and greyer, for the enemy's orange is to be the warmest thing in the picture
 uniform float dead = 0.0;          // SpaceMap.DeadSteel: a wreck beside ships that fly has no paint and no lamps left, so that nobody takes it for one of them
+uniform float dies = 1.0;          // BuiltLook.Dies: how much of that this one thing takes part in; 0: a dock one hides in, it keeps its paint and its lamps
+#define DEAD (dead * dies)
 uniform float grain = 1.0;         // DEEP: a thing that lies there many times its own size gets plates of its real size
 uniform vec4 hearth = vec4(0.0);   // DEEP: a fire at its feet: its middle and how far it reaches (units); 0: none
 uniform vec3 hearth_along = vec3(1.0, 0.0, 0.0); // from its middle to its end
@@ -110,12 +112,12 @@ void fragment() {
 	float slow = drift * 0.9 + v_world.x * 0.7, fire = mix(1.0, 0.62 + 0.30 * sin(slow) * sin(slow * 2.3 + 1.0) + 0.16 * sin(slow * 5.1), v_lamps.a); float awake = mix(1.0, rests, space_grey); vec3 lamp = v_lamps.rgb * fire * awake;
 	sky += lamp + moon_ink * open * clamp(dot(wn, moon_way) * 1.6, 0.0, 1.0) * (0.35 + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0)); // most of it along the edge
 #ifndef NO_FIRE_LIGHT
-	sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * mix(vec3(1.0), vec3(0.72, 0.46, 0.36), dead) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
+	sky += fire_on_stone(field_light(v_world.xz + wn.xz * 4.0).rgb) * mix(vec3(1.0), vec3(0.72, 0.46, 0.36), DEAD) * (0.34 * open * clamp(0.75 - 0.5 * wn.y, 0.0, 1.0));
 #endif
 #ifdef DEEP
-	skin = mix(skin, dot(skin, vec3(0.3, 0.6, 0.1)) * vec3(0.80, 1.0, 1.18), 0.9 * dead) * (1.0 - 0.45 * dead); // it stops nothing: far darker than what does
+	skin = mix(skin, dot(skin, vec3(0.3, 0.6, 0.1)) * vec3(0.80, 1.0, 1.18), 0.9 * DEAD) * (1.0 - 0.45 * DEAD); // it stops nothing: far darker than what does
 #else
-	skin = mix(skin, dot(skin, vec3(0.3, 0.6, 0.1)) * vec3(0.84, 1.0, 1.14), 0.9 * dead) * (1.0 - 0.10 * dead); // fire beside it still lights it in its own colour
+	skin = mix(skin, dot(skin, vec3(0.3, 0.6, 0.1)) * vec3(0.84, 1.0, 1.14), 0.9 * DEAD) * (1.0 - 0.10 * DEAD); // fire beside it still lights it in its own colour
 #endif
 #ifdef DEEP
 	if (hearth.w > 0.0) { vec3 to = hearth.xyz - v_world; to += hearth_along * clamp(-dot(to, hearth_along) / dot(hearth_along, hearth_along), -1.0, 1.0); float away = length(to); sky += hearth_ink * max(dot(wn, to / away), 0.0) * smoothstep(0.75, 0.15, wn.y) / (1.0 + away * away / (hearth.w * hearth.w)); }
@@ -125,7 +127,7 @@ void fragment() {
 	vec2 way = normalize(sun_dir.xz); vec4 streak = textureLod(gas_map, vec2(dot(v_world.xz, vec2(-way.y, way.x)), dot(v_world.xz, way) * 0.07) * 0.0042 + 0.31, 1.0);
 	float glows = v_part.b * (1.0 - v_lamps.a), gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)), dusty = veil.a * smoothstep(0.52, 0.74, streak.x) * (0.5 + streak.y);
 	vec3 seen = skin * (sun_colour * sun_strength * max(dot(wn, sun_dir), 0.0) * shade + sky) + COLOR.rgb * glows * 9.0;
-	ALBEDO = vec3(0.0); EMISSION = mix(mix(seen, deep_ink, gone), veil.rgb, min(dusty, 1.0)) * mix(1.0, quiet, dead);
+	ALBEDO = vec3(0.0); EMISSION = mix(mix(seen, deep_ink, gone), veil.rgb, min(dusty, 1.0)) * mix(1.0, quiet, DEAD);
 #else
 	float far_off = clamp(0.03 + (length(VERTEX) / UNIT - fog_from) * fog_far, 0.0, 0.42);
 	if (v_world.y < gas_y + 9.0 || far_off > 0.031) {
@@ -143,7 +145,7 @@ void fragment() {
 #ifdef DEEP
 	EMISSION *= pow(quiet, 4.0); // a lamp gives up more than the wall it hangs on: white points beside a hull are gunfire
 #else
-	EMISSION *= 1.0 - 0.92 * dead;
+	EMISSION *= 1.0 - 0.92 * DEAD;
 #endif
 #endif
 }
@@ -156,7 +158,7 @@ void light() {
 #ifdef DEEP
 		c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))), 0.6 - 0.6 * quiet) * quiet;
 #else
-		c *= pow(max(dot(c, vec3(0.3, 0.6, 0.1)) / 0.050, 1.0), -0.38 * dead); // its white glints go, its sunlit edge stays
+		c *= pow(max(dot(c, vec3(0.3, 0.6, 0.1)) / 0.050, 1.0), -0.38 * DEAD); // its white glints go, its sunlit edge stays
 #endif
 		vec3 g = mix(v_gas_dark, v_gas_lit, ATTENUATION);
 #ifndef NO_DOTS
@@ -164,6 +166,6 @@ void light() {
 #endif
 		DIFFUSE_LIGHT += stored(mix(c, g, v_sunk));
 	} else {
-		DIFFUSE_LIGHT += stored_on(v_albedo * LIGHT_COLOR * mix(vec3(1.0), vec3(0.62, 0.42, 0.36), dead) * (0.7 * lamp_falls(ATTENUATION) * (nl * 0.95 + 0.05) / PI), vec3(0.022));
+		DIFFUSE_LIGHT += stored_on(v_albedo * LIGHT_COLOR * mix(vec3(1.0), vec3(0.62, 0.42, 0.36), DEAD) * (0.7 * lamp_falls(ATTENUATION) * (nl * 0.95 + 0.05) / PI), vec3(0.022));
 	}
 }

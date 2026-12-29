@@ -21,13 +21,15 @@ public sealed record BuiltLook
     public Vector3 Moon { get; init; } public Vector3 MoonAt { get; init; } = Vector3.Down;
     /// <summary>How much of its own light it keeps while the battle stands still (0 to 1). Less than all of it for something lit up right beside the player's ships.</summary>
     public float Rests { get; init; } = 1;
+    /// <summary>How much it takes part in <see cref="SpaceMap.DeadSteel"/> (0 to 1). 0: not at all, it keeps its paint and its lamps (a dock one hides in).</summary>
+    public float Dies { get; init; } = 1;
     /// <summary>How fast it fades into the gas below its surface.</summary>
     public float Sink { get; init; } = 0.12f;
 
     public ShaderMaterial Material()
     {
         var m = new ShaderMaterial { Shader = SpaceLook.Shader("space_built") }; m.SetMeta("shader", "space_built"); m.Put("steel", SpaceLook.Noise); m.Put("rust_a", RustA); m.Put("rust_b", RustB); m.Put("rust_mix", Mix); m.Put("dust", new Vector4(Dust.X, Dust.Y, Dust.Z, Dusty));
-        m.Put("sun_strength", Sun); m.Put("fill", Fill); m.Put("sink", Sink); m.Put("rooms", Rooms); m.Put("rests", Rests); m.Put("moon_ink", Moon); m.Put("moon_way", MoonAt.Normalized()); return m;
+        m.Put("sun_strength", Sun); m.Put("fill", Fill); m.Put("sink", Sink); m.Put("rooms", Rooms); m.Put("rests", Rests); m.Put("dies", Dies); m.Put("moon_ink", Moon); m.Put("moon_way", MoonAt.Normalized()); return m;
     }
 }
 

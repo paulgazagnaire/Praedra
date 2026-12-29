@@ -33,21 +33,21 @@ public static class SpaceGlow
     }
     static ArrayMesh Sheet(Vector3[] v, Vector3[] n, Vector2[] uv, int[] ix) { var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); a[(int)Mesh.ArrayType.Vertex] = v; if (n != null) a[(int)Mesh.ArrayType.Normal] = n; if (uv != null) a[(int)Mesh.ArrayType.TexUV] = uv; a[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.Fill(Mesh.PrimitiveType.Triangles, a); return m; }
 
-    /// <summary>The halos of lamps. strong: 1 for a lamp among many.</summary>
-    public static void Lamps(Node3D root, SpaceSeen seen, IEnumerable<SpaceLit> lamps, float strong = 1)
+    /// <summary>The halos of lamps. strong: 1 for a lamp among many. keeps: how much of <see cref="SpaceMap.Quieter"/> they do not take part in (1: they hang on what one hides behind, and burn on).</summary>
+    public static void Lamps(Node3D root, SpaceSeen seen, IEnumerable<SpaceLit> lamps, float strong = 1, float keeps = 0)
     {
         var all = lamps.Select(l => (new Transform3D(Basis.FromScale(Vector3.One * l.Size), l.At), new Color(l.Colour.X * strong, l.Colour.Y * strong, l.Colour.Z * strong, l.Beat))).ToArray(); if (all.Length == 0) return;
-        Many(root, seen, Halo(), "space_glow", 3, all);
+        ((ShaderMaterial)Many(root, seen, Halo(), "space_glow", 3, all).MaterialOverride).Put("keeps", keeps);
     }
     /// <summary>One halo, for whoever lights and puts out lamps while the battle runs (<see cref="SpaceRoll"/>).</summary>
     internal static ArrayMesh Halo() => Sheet([new(-1, -1, 0), new(1, -1, 0), new(1, 1, 0), new(-1, 1, 0)], null, null, [0, 1, 2, 0, 2, 3]);
 
-    /// <summary>Cones of floodlight.</summary>
-    public static void Cones(Node3D root, SpaceSeen seen, IEnumerable<SpaceCone> cones)
+    /// <summary>Cones of floodlight. keeps: as for the lamps.</summary>
+    public static void Cones(Node3D root, SpaceSeen seen, IEnumerable<SpaceCone> cones, float keeps = 0)
     {
         const int Sides = 28; var v = new Vector3[(Sides + 1) * 2]; var n = new Vector3[v.Length]; var uv = new Vector2[v.Length]; var ix = new int[Sides * 6];
         for (int i = 0; i <= Sides; i++) { float w = i * Mathf.Tau / Sides; var d = new Vector3(MathF.Cos(w), MathF.Sin(w), 0); v[i * 2] = d * 0.03f; v[i * 2 + 1] = d + Vector3.Back; n[i * 2] = n[i * 2 + 1] = d; uv[i * 2] = new(i / (float)Sides, 0); uv[i * 2 + 1] = new(i / (float)Sides, 1); if (i == Sides) break; int q = i * 6, a = i * 2; (ix[q], ix[q + 1], ix[q + 2], ix[q + 3], ix[q + 4], ix[q + 5]) = (a, a + 1, a + 2, a + 2, a + 1, a + 3); }
         var all = cones.Select(c => { var z = c.To.Normalized(); var x = (MathF.Abs(z.Y) < 0.95f ? Vector3.Up : Vector3.Right).Cross(z).Normalized(); return (new Transform3D(new Basis(x * c.Wide, z.Cross(x) * c.Wide, z * c.Long), c.At), new Color(c.Colour.X, c.Colour.Y, c.Colour.Z)); }).ToArray(); if (all.Length == 0) return;
-        Many(root, seen, Sheet(v, n, uv, ix), "space_cone", 2, all).MaterialOverride.Set("shader_parameter/dust_map", SpaceLook.Noise);
+        var m = (ShaderMaterial)Many(root, seen, Sheet(v, n, uv, ix), "space_cone", 2, all).MaterialOverride; m.Put("dust_map", SpaceLook.Noise); m.Put("keeps", keeps);
     }
 }

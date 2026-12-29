@@ -13,6 +13,7 @@ public sealed class Yard : SpaceMap
     public override string Title => "The Yard";
     public override string Words => "A dock covers you on three sides, and traps you.";
     public override Color ChartGas => new("#5a6f94"); public override Color ChartSolid => new("#cdb67c");
+    public override float Quieter => 0.6f; public override float DeadSteel => 0.7f;
 
     /// <summary>A small white sun, low behind the yard; what one sees by are the lamps.</summary>
     public override SunLook Sun { get; } = new() { From = 318, Up = 17, Colour = new(0.92f, 0.96f, 1.0f), Strength = 1.35f, Above = new(0.040f, 0.056f, 0.088f), Below = new(0.060f, 0.052f, 0.048f) };
@@ -44,7 +45,7 @@ public sealed class Yard : SpaceMap
         });
     }
 
-    static readonly BuiltLook Steel = new() { Mix = 0.95f, Dust = new(0.11f, 0.10f, 0.09f), Dusty = 0.25f, Fill = 0.12f, Sun = 5.2f }; static readonly System.Func<ShaderMaterial> Skin = Steel.Material;
+    static readonly BuiltLook Steel = new() { Mix = 0.95f, Dust = new(0.11f, 0.10f, 0.09f), Dusty = 0.25f, Fill = 0.12f, Sun = 5.2f, Dies = 0 }, Far = Steel with { Dies = 1 }; /* what stops nothing goes dull and dark once the ships have their names; what one hides behind keeps paint and lamps */ static readonly System.Func<ShaderMaterial> Skin = Steel.Material;
 
     static SpaceHulk OnTheSlip(int seed, float length, float wide) => new()
     {
@@ -91,22 +92,23 @@ public sealed class Yard : SpaceMap
     {
         if (seen.Over == null) { var world = SpaceWorld.Under(root, seen, "Maps/yard_world", World, Radius, SpaceWorld.Way(Sun.From, -21)); world.Put("world_map", _world); world.Put("works_map", _works); world.Put("reach", Reach); world.Put("land_map", _land ??= SpaceWorld.Drained(1536, 9, 0.44f, new Vector2(MathF.Sin(Mathf.DegToRad(Sun.From)), -MathF.Cos(Mathf.DegToRad(Sun.From))))); }
         SpaceStreams.Under(root, seen, Wind, From, (High, _high), (Middle, _middle), (Low, _low));
-        SpaceGlow.Lamps(root, seen, AsBuilt.Bodies.SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f); SpaceGlow.Cones(root, seen, Floods(seen));
+        SpaceGlow.Lamps(root, seen, AsBuilt.Bodies.SelectMany(b => SpaceGlow.In(b.Form, SpaceGlow.Place(b, seen))), 1.6f, 1); SpaceGlow.Cones(root, seen, Floods(seen), 0.6f); // the docks keep their lamps; the floodlight in the air before the ships gives up half of its light
         var f = Shapes.Value; var skin = seen.Dress(Steel.Material()); float P = seen.Wide ? WidePlaces : 1; var runs = new List<(Node3D Node, Transform3D At, float From, float To, float Pace)>(); var arms = new List<(Node3D Node, float Pace, float From)>();
-        MeshInstance3D Add(SpaceForm form, Transform3D at, bool shades = true) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = shades ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form)); return n; }
+        MeshInstance3D Add(SpaceForm form, Transform3D at, bool shades = true, float keeps = 1) { var n = new MeshInstance3D { Mesh = form.Mesh, Transform = at, MaterialOverride = skin, CastShadow = shades ? GeometryInstance3D.ShadowCastingSetting.On : GeometryInstance3D.ShadowCastingSetting.Off }; root.AddChild(n); SpaceGlow.Lamps(n, seen, SpaceGlow.In(form), 1, keeps); return n; }
         int i = 0; foreach (var at in Stands(seen))
         {
             for (int g = 0; g < 2; g++) runs.Add((Add(f[8 + g], at), at, g == 0 ? -560 : 120, g == 0 ? 0 : 600, 0.021f + 0.006f * ((i * 3 + g) % 4)));
             foreach (int s in new[] { -1, 1 }) { var foot = at * new Transform3D(Basis.Identity, new Vector3(s * 520, 0, s * 300)); Add(f[11], foot); arms.Add((Add(f[10], foot * new Transform3D(Basis.Identity, new Vector3(0, 214, 0))), 0.035f + 0.012f * i, i * 1.7f + s)); } i++;
         }
         // the lower levels of the yard, and the cable down to the ground
-        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Deeper(root, seen, Distant.Value[w], Steel.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
-        var down = new Transform3D(seen.Sky, Vector3.Zero); SpaceBuilt.Below(root, seen, Rope.Value[0], Steel.Material(), haze, 0.1f, 300, 14000, down); SpaceBuilt.Deeper(root, seen, Rope.Value[1], Steel.Material(), haze, 0.1f, 300, 14000, down); // it goes where the planet is; from two and a half kilometres on it is ground, and the clouds lie before it
-        for (int half = 0; half < 2; half++) { var at = new Transform3D((seen.Sky * new Basis(Vector3.Up, half * Mathf.Pi)).Scaled(Vector3.One * Tiny), Vector3.Zero); SpaceBuilt.Ground(root, seen, Streets.Value[half], Steel.Material(), new Vector3(0.0050f, 0.0085f, 0.0165f), half == 0 ? 0.30f : 0.74f, 8000, 70000, default, Tiny, at); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Streets.Value[half], at), 0.7f); }
+        var haze = new Vector3(0.0050f, 0.0085f, 0.0165f); foreach (var (w, e, n, deep, size, h) in Lower) SpaceBuilt.Deeper(root, seen, Distant.Value[w], Far.Material(), haze, 0.80f, 1500, 9000, SpaceBuilt.Under(e * P, n * P, deep, size, h, 0));
+        var down = new Transform3D(seen.Sky, Vector3.Zero); SpaceBuilt.Below(root, seen, Rope.Value[0], Far.Material(), haze, 0.1f, 300, 14000, down); SpaceBuilt.Deeper(root, seen, Rope.Value[1], Far.Material(), haze, 0.1f, 300, 14000, down); // it goes where the planet is; from two and a half kilometres on it is ground, and the clouds lie before it
+        for (int half = 0; half < 2; half++) { var at = new Transform3D((seen.Sky * new Basis(Vector3.Up, half * Mathf.Pi)).Scaled(Vector3.One * Tiny), Vector3.Zero); SpaceBuilt.Ground(root, seen, Streets.Value[half], Far.Material(), new Vector3(0.0050f, 0.0085f, 0.0165f), half == 0 ? 0.30f : 0.74f, 8000, 70000, default, Tiny, at); SpaceGlow.Lamps(root, seen, SpaceGlow.In(Streets.Value[half], at), 0.7f); }
         SpaceBuilt.Motes(root, seen, 1500, 7, new Vector3(0.34f, 0.28f, 0.18f), new Vector3(5, 3, -3), (-600, 200), (1.5f, 5));
         // tugs on their rounds, under the ships
         var tugs = new List<(Node3D Node, Vector2 A, Vector2 B, float Deep, float Pace, float From)>(); var r = SpaceLook.Rng(88); Vector2 Any() { float a = (float)(r() * 6.2832), far = 900 + 5200 * Mathf.Sqrt((float)r()); return new Vector2(far * Mathf.Cos(a), far * Mathf.Sin(a)) * P; }
-        for (int t = 0; t < 36; t++) tugs.Add((Add(Tug.Value, Transform3D.Identity, false), Any(), Any(), 125 + 420 * (float)r(), 26 + 30 * (float)r(), (float)r()));
+        var small = seen.Dress((Far with { Sun = 2.6f }).Material()); /* as bright as the ships they were taken for small craft */ MeshInstance3D Boat() { var n = Add(Tug.Value, Transform3D.Identity, false, 0); n.MaterialOverride = small; return n; }
+        for (int t = 0; t < 36; t++) tugs.Add((Boat(), Any(), Any(), 125 + 420 * (float)r(), 26 + 30 * (float)r(), (float)r()));
         var still = arms.ConvertAll(a => a.Node.Transform);
         seen.Each += s =>
         {

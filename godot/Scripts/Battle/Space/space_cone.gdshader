@@ -5,9 +5,10 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 uniform sampler2D dust_map : repeat_enable, filter_linear_mipmap;
 uniform float drift = 0.0;
 uniform float quiet = 1.0; // SpaceMap.Quieter
+uniform float keeps = 0.0; // how much of that it does not take part in
 varying vec3 v_ink;
 varying vec3 v_world;
-void vertex() { v_ink = COLOR.rgb * pow(quiet, 4.0); v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0); POSITION = PROJECTION_MATRIX * v;
+void vertex() { v_ink = COLOR.rgb * pow(mix(quiet, 1.0, keeps), 4.0); v_world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz; vec4 v = MODELVIEW_MATRIX * vec4(VERTEX, 1.0); POSITION = PROJECTION_MATRIX * v;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	POSITION.z = max(POSITION.z, POSITION.w * (0.00002 + 0.41 / max(-v.z, 1.0))); // as far away as it may be
 #endif

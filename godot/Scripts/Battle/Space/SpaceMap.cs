@@ -71,7 +71,7 @@ public abstract class SpaceMap
     public virtual float Quieter => 1;
     /// <summary>The same for the ground one fights over and the stones in it, but only while the camera is high: there the ships are small, and white ice beside them was all one saw (The Ice Ring, played on 28 December). Close by it keeps its light. Who gives up how much: steps_back.gdshaderinc.</summary>
     public virtual float StepsBack => 1;
-    /// <summary>How dead whatever was a ship once looks beside those that still fly, once these have their names (0 to 1; The Graveyard): it loses its paint and its lamps. What stands at the height of the ships keeps most of its light, for it is cover; what lies far below loses half of it, for it is none. Close by, where nobody mixes them up, the cover has most of its paint back.</summary>
+    /// <summary>How dead whatever somebody built looks beside the ships that fly, once these have their names (0 to 1; the wrecks of The Graveyard, the lower decks of The Yard): it loses its paint and its lamps, as far as its look takes part (BuiltLook.Dies). What stands at the height of the ships keeps most of its light, for it is cover; what lies far below loses half of it, for it is none. Close by, where nobody mixes them up, the cover has most of its paint back.</summary>
     public virtual float DeadSteel => 0;
     /// <summary>A place that strews nothing gets the pebbles of the first place; false: not even those.</summary>
     public virtual bool Pebbles => true;

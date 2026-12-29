@@ -5,6 +5,7 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 #include "res://Scripts/Battle/Space/space_common.gdshaderinc"
 uniform float drift = 0.0;
 uniform float quiet = 1.0; // SpaceMap.Quieter; as much as the lamps themselves in space_built
+uniform float keeps = 0.0; // how much of that it does not take part in: 1 for the lamps of what one hides behind
 varying vec3 v_ink;
 varying float v_soft;
 varying vec3 v_at; // where on the halo, in cores; and how many cores it reaches
@@ -15,7 +16,7 @@ void vertex() {
 	if (beat < 0.0) { float t = drift * 0.9 + id * 40.0; on = 0.55 + 0.25 * sin(t) * sin(t * 2.3 + 1.0) + 0.14 * sin(t * 5.1); reach = 5.0; v_soft = 1.0; }
 	else if (beat > 1.0) { float f = floor(drift * 13.0 + id * 40.0); on = step(0.42, h1(vec2(floor(drift * 0.42 + id * 9.0), id))) * (0.25 + 1.6 * h1(vec2(f, id)) * h1(vec2(f, id + 3.0))); reach = 16.0; }
 	else if (beat > 0.0) { float t = fract(drift / 2.6 + beat * 7.31); on = 0.12 + smoothstep(0.0, 0.04, t) * smoothstep(0.30, 0.16, t); reach = 9.0; }
-	v_ink = COLOR.rgb * on * pow(quiet, 4.0) * mix(0.55, 1.0, clamp(size * 0.5 / core, 0.0, 1.0));
+	v_ink = COLOR.rgb * on * pow(mix(quiet, 1.0, keeps), 4.0) * mix(0.55, 1.0, clamp(size * 0.5 / core, 0.0, 1.0));
 	v.xyz += normalize(-v.xyz) * size * 2.0; // before the box it hangs in
 	v_at = vec3(VERTEX.xy * reach, reach); v.xy += VERTEX.xy * core * reach; POSITION = PROJECTION_MATRIX * v;
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
