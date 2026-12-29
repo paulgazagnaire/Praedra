@@ -127,7 +127,7 @@ public partial class SpaceCommand
         if (plan != null || s.Motion.Speed > 0 || s.Turning || _newest.ContainsKey(s.Id) || _awaits.Contains(s.Id)) { _short.Remove(s.Id); return false; } return !_short.TryAdd(s.Id, _clock) && _clock - _short[s.Id] >= WaitsLong;
     }
     /// <summary>A ship that stands: one told to be quiet does not shoot back, and says so (QA-198).</summary>
-    string Stays(Rules.ShipView s) => BehaviourOf(s) == Rules.SpaceBehaviour.Passive ? "Quiet, holds its fire" : "Holding its place";
+    string Stays(Rules.ShipView s) => PutAway(s.Id) && !SeenByThem(s) ? "Stays hidden" /* where he has put it, also when everybody is sent. rule: m7-space-battle §19.6 (order 244) */ : BehaviourOf(s) == Rules.SpaceBehaviour.Passive ? "Quiet, holds its fire" : "Holding its place";
     /// <summary>Somebody has shot at a quiet ship within the last seconds, and it lets that happen, because it was told to be quiet once more under fire (any other one shoots back by itself): not the one it attacks itself.</summary>
     bool Suffers(Rules.ShipView s) => s.StaysQuiet && BehaviourOf(s) == Rules.SpaceBehaviour.Passive && OrderOf(s.Id) is var o && _hits.GetValueOrDefault(s.Id)?.Any(h => _view.Tick - h.Tick < 50 && !(o is { Kind: Rules.SpaceOrderKind.Attack } && o.Target == h.By)) == true;
 

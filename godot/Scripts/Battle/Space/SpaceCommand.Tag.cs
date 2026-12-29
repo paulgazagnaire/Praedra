@@ -19,12 +19,12 @@ public partial class SpaceCommand
         if (_chosen.Count > 0 && _loose.Count == 0 && !_strikes && _chosen.All(Docked) && (_under < 0 ? _host.Paused : !_chosen.Contains(_under))) return (CannotFly, "", false); // before the tap, not only after it. rule: m7-space-battle §31.8
         if (_host.Paused && Learns && _ordered && _chosen.Count > 0 && !_right && !_strikes && !_holds && !_backing && !_turns && _movedAt < _gaveAt + 0.3f) return ("Space bar", _clock <= 0 ? "starts the battle" : "lets it go on", false); // he has just sent a ship for the first time, to a place or at an enemy, and nothing moves
         if (_strikes || JustStruck && _under >= 0 && !Mine(_under)) return OnStrike(); if (_holds) return OnHold(); if (_backing) return ("Back up: where to?", Seconds(), false); if (_turns) return ("Look there", Seconds(), false); if (LooseAlone) return OnLoose(); if (Nobody && _under < 0 && StrayAt(_mouse) >= 0) return ("Choose", "", false); if (_under >= 0 && !Mine(_under) && _view.Ship(_under) is { } foe) return OnFoe(foe) is var on && on is ({ } does, _, false) && !does.StartsWith("Attacking") && _host.Paused && Learns && _chosen.Count > 0 ? ("Two-finger tap", $"attack the {foe.Class.Name}", false) : on;
-        if (_under >= 0 && Mine(_under)) return _chosen.Count == 0 ? ("Choose", "", false) : _chosen.Count == 1 && _chosen[0] == _under ? null : ("Escort", $"the {_log.Ships[_under].Class}", false);
+        if (_under >= 0 && Mine(_under)) return _chosen.Count == 0 ? ("Choose", "", false) : _chosen.Count == 1 && _chosen[0] == _under ? null : ("Escort", And($"the {_log.Ships[_under].Class}", _chosen.Contains(_under) && PutAway(_under) ? "" : PutAside()), false);
         if (MarkAt(_right ? _pressed : _mouse) is >= 0 and int lost && !(_right && _drawn) && !Input.IsKeyPressed(Key.Shift)) return OnMark(lost, _want.Length > 0 ? Seconds() : "") is var there1 && there1 is ({ } hunt, { } takes, false) && !hunt.StartsWith("Hunting") && _host.Paused && Learns && _chosen.Count > 0 ? ("Two-finger tap", $"{char.ToLowerInvariant(hunt[0])}{hunt[1..]}, {takes}".TrimEnd(' ', ','), false) : there1; // "Hunt the Rake 105 s" told nobody how (the critic of build 29)
         if (_chosen.Count == 0) return _done.GetValueOrDefault("choose") < Knows ? ("Click one of your ships", "", false) : null; bool far = Ground(_mouse).Length() > Scene.Radius;
         if (!_left && Unknown(_mouse) is { } heard) { string about = And(_want.Length > 0 ? Seconds() : Big(heard.Size), Aside()); return _host.Paused && Learns ? ("Two-finger tap", $"go and look, {about}".TrimEnd(' ', ','), false) : ("Go and look", about, false); }
-        if (_host.Paused && Learns && !_right && _want.Length > 0 && _want[0].Kind == Rules.SpaceOrderKind.Move && !far && UnderGuns() == null && !StaysAfter() && !Input.IsKeyPressed(Key.Shift)) { string there = CoverWords() is { } cover ? char.ToLowerInvariant(cover[0]) + cover[1..] : $"{They} there"; return ("Two-finger tap", _shown == null ? there : $"{there}, {Seconds()}".TrimEnd(' ', ','), false); } // at every stop, when the battle itself asks for orders, until he has done it: "Move, 37 s" tells a stranger nothing (QA-244)
-        if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : UnderGuns() is { } guns ? (StaysAfter() ? "Stay, form up" : "Forms up", $"under the guns of the {guns}", true) : (CoverWords() ?? (StaysAfter() ? "Stay, move here" : Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move"), far ? "as far as the edge" : Seconds(), far);
+        if (_host.Paused && Learns && !_right && _want.Length > 0 && _want[0].Kind == Rules.SpaceOrderKind.Move && !far && UnderGuns() == null && !StaysAfter() && !Input.IsKeyPressed(Key.Shift)) { string there = CoverWords() is { } cover ? char.ToLowerInvariant(cover[0]) + cover[1..] : $"{They} there"; return ("Two-finger tap", And(there, _shown == null ? "" : Seconds(), PutAside()), false); } // at every stop, when the battle itself asks for orders, until he has done it: "Move, 37 s" tells a stranger nothing (QA-244)
+        if (_want.Length > 0 && _want[0].Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Retreat) return _right && _drawn ? ("Move, look there", Seconds(), false) : UnderGuns() is { } guns ? (StaysAfter() ? "Stay, form up" : "Forms up", $"under the guns of the {guns}", true) : (CoverWords() ?? (StaysAfter() ? "Stay, move here" : Input.IsKeyPressed(Key.Shift) ? "Then move" : "Move"), And(far ? "as far as the edge" : Seconds(), PutAside()), far);
         if (_host.Paused) switch (Hold(_mouse).Grip) { case Grip.End: return ("Drag", "where it stops", false); case Grip.Look: return ("Drag", "where it looks", false); case Grip.Point: return ("Drag", "or two fingers: take it away", false); }
         return !_ordered && Learns ? ("Two-finger tap", "it goes there", false) : null; // until he has done it, over all battles; the right button is the same
         string Seconds() { int last = _shown == null ? -1 : _shown.Ways.Where(w => w.Plan != null && w.Ahead == 0).Select(w => Swing1(w.Order, w.Plan) ?? w.Plan.There - _view.Tick).DefaultIfEmpty(-1).Max(); return last < 0 ? "" : $"{Math.Max(0, last / 10)} s{(CoverWords() == null && RoundRock() ? ", round the rock" : "")}"; }
@@ -32,7 +32,7 @@ public partial class SpaceCommand
         bool RoundRock() => _chosen.Count == 1 && _view.Ship(_chosen[0]) is { } s && _shown?.Ways.FirstOrDefault(w => w.Plan != null) is { } way && Place(s.Motion) is var a && Place(way.Plan.Rest) is var b && a.DistanceTo(b) > 500 && _view.Scene.InTheWay(s.Class).Any(r => Between(new(a.X, a.Z), new(b.X, b.Z), new(SpaceLog.Place(r.X, r.Y).X, SpaceLog.Place(r.X, r.Y).Z)) < r.R / 1000f);
     }
 
-    string They => _chosen.Count + _loose.Count > 1 ? "they go" : "it goes";
+    string They => Called(_chosen).Count() + _loose.Count > 1 ? "they go" : "it goes";
     /// <summary>He has not sent a ship three times yet, over all battles since the game was started.</summary>
     static bool Learns => _done.GetValueOrDefault("move") + _done.GetValueOrDefault("attack") < Knows;
     /// <summary>One of those who would go there is leaving the battle: with this order it stays (silent powers of the Collective, 2).</summary>
@@ -61,7 +61,18 @@ public partial class SpaceCommand
     static string And(params string[] words) => string.Join(", ", words.Where(w => w != ""));
     string Aside()
     {
-        var none = _chosen.Except(Armed()).Where(c => _view.Ship(c) != null).ToArray(); if (none.Length == 0 || none.Length == _chosen.Count) return ""; var with = Rules.SpaceBattle.WhoGoes(Told(), _chosen).Behind.ToDictionary(o => o.Ship, o => o.Target); foreach (int c in none) if (OrderOf(c) is { Kind: Rules.SpaceOrderKind.Escort, Until: < 0 } o) with[c] = o.Target;
+        var none = _chosen.Except(Armed()).Where(c => _view.Ship(c) != null).ToArray(); if (none.Length == 0 || none.Length == _chosen.Count) return ""; if (PutAside() is { Length: > 0 } put) { var others = none.Where(c => !PutAway(c)).ToArray(); return And(put, others.Length == 0 ? "" : With(others)); } return With(none);
+    }
+    /// <summary>"the Bond stays hidden": whom he has put out of the way himself no order for several fetches; when they see it, it "stays where it is". Empty: nobody, or he has chosen only such ships. rule: m7-space-battle §19.6 (order 244)</summary>
+    string PutAside()
+    {
+        var put = _chosen.Where(PutAway).ToArray(); if (put.Length == 0 || _chosen.All(c => _view.Ship(c) is null or { ComesHome: true })) return ""; bool seen = put.Any(c => SeenByThem(_view.Ship(c))), one = put.Length == 1;
+        return $"{ByClass(put)} {(one ? "stays" : "stay")} {(!seen ? "hidden" : one ? "where it is" : "where they are")}";
+    }
+    bool SeenByThem(Rules.ShipView s) => (s.SeenBy >> 1 - Side & 1) != 0;
+    string With(int[] none)
+    {
+        var with = Rules.SpaceBattle.WhoGoes(Told(), _chosen).Behind.ToDictionary(o => o.Ship, o => o.Target); foreach (int c in none) if (OrderOf(c) is { Kind: Rules.SpaceOrderKind.Escort, Until: < 0 } o) with[c] = o.Target;
         if (with.Count == 0) return "without " + ByClass(none); bool one = none.Select(c => _log.Ships[c].Class).Distinct().Count() == 1;
         string who = with.Count == none.Length ? ByClass(none) : one ? $"{with.Count} of {none.Length} {_log.Ships[none[0]].Class}s" : ByClass(with.Keys); return $"{who} {(with.Count == 1 ? "stays" : "stay")} with {(with.Values.Distinct().ToArray() is { Length: 1 } friend ? $"the {_log.Ships[friend[0]].Class}" : "the big ships")}";
     }

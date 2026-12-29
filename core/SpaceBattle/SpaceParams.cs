@@ -282,6 +282,8 @@ public sealed record SpaceParams
     public int ChargeTicks { get; init; } = 1200;
     /// <summary>In a fight about ships that must get away their drives shine from the order to leave on, as those of everybody do in a battle of the campaign (<see cref="SpaceScene.Charges"/>): who sends them off at once is seen from everywhere, only a rock hides them. The same for both sides. off = nobody knows of it until the count at the edge. Admiral (board, 2026-12-29). rule: m7-space-battle §31.7</summary>
     public bool GuardedShine { get; init; } = true;
+    /// <summary>A ship that has to come home and that the player has put farther than this from his biggest ship stays there when he orders several ships at once. 0 = every order for all fetches it. Admiral (board, 2026-12-29 14:38, order 244). rule: m7-space-battle §19.6</summary>
+    public int PutApartM { get; init; } = 3500;
     /// <summary>A hunted side that a computer leads runs in two parties: the places where they come to the edge lie so far apart, when the field has such places. 0 = all by the nearest edge. rule: m7-pursuit §C4b</summary>
     public int DoorsApartM { get; init; } = 4000;
     /// <summary>The hunters come out of the Deep behind the hunted, so much of the reach of their longest gun away that can hurt one of them. DEFAULT. rule: m7-pursuit §C3</summary>

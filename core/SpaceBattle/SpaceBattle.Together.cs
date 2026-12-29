@@ -31,7 +31,7 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// Those of these units that a click on an enemy is for, and what the others do meanwhile. A ship that has no gun, or none left, never attacks, and one that has to come home does not when others are sent with it: one tap for everybody sent
     /// the Bond that he had to bring home beside the biggest ship, and when the enemy's shield fell alone at the enemy. It flies along with a big ship, on the side away from the enemy. One that escorts a friend already, is on its way home or cannot fly keeps what it has. With no armed ship among them
-    /// the order goes to all: then the refusal says why. rule: m7-space-battle §19.6 (order 230)
+    /// the order goes to all: then the refusal says why. One that has to come home and that he has put out of the way himself stays there (<see cref="StaysPut(SpaceView, int)"/>). rule: m7-space-battle §19.6 (orders 230 and 244)
     /// </summary>
     public static (ImmutableArray<int> Go, ImmutableArray<SpaceOrder> Behind) WhoGoes(SpaceView view, IEnumerable<int> units)
     {
@@ -40,11 +40,34 @@ public sealed partial class SpaceBattle
         var go = can.RemoveAll(i => view.Ship(i) is { ComesHome: true }); if (go.IsEmpty) go = can; // it alone was sent
         foreach (var s in all.Except(go).Select(view.Ship).OfType<ShipView>().Where(s => s.Systems[(int)SpaceSystem.Engines] < Flight.EnginesOut && s.Order is not ({ Kind: SpaceOrderKind.Retreat } or { Kind: SpaceOrderKind.Escort, Until: < 0 })))
         {
-            int? big = StaysWith(s.Motion, view.Ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Class.Small && f.Armed && f.Order?.Kind != SpaceOrderKind.Retreat).Select(f => (f.Id, f.Class, f.Motion, f.Systems[(int)SpaceSystem.Engines] >= Flight.EnginesOut)),
-                view.Ships.Where(e => e.Side != s.Side).Select(e => e.Motion).ToList());
-            if (big is int friend) behind.Add(SpaceOrder.Escort(s.Id, friend, FreePlace(PlacesAt(friend, behind))));
+            if (FriendOf(view, s) is int friend && !StaysPut(view, s, friend)) behind.Add(SpaceOrder.Escort(s.Id, friend, FreePlace(PlacesAt(friend, behind))));
         }
         return (go, [.. behind]);
+    }
+
+    /// <summary>The big friend that this ship of the view would stay with; null: there is none.</summary>
+    private static int? FriendOf(SpaceView view, ShipView s) => StaysWith(s.Motion,
+        view.Ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Class.Small && f.Armed && f.Order?.Kind != SpaceOrderKind.Retreat).Select(f => (f.Id, f.Class, f.Motion, f.Systems[(int)SpaceSystem.Engines] >= Flight.EnginesOut)),
+        view.Ships.Where(e => e.Side != s.Side).Select(e => e.Motion).ToList());
+
+    /// <summary>
+    /// He has put this ship, which has to come home, out of the way himself: before the start or with an order of its own, more than PutApartM from the big friend that it would fly with. Behind a rock perhaps: no order for several fetches it from
+    /// there, it moves only when it alone is told to, or together with others that have to come home. Counted from where each of the two was told to go, so that it holds from the first second of the way there, and not for two that fly to one place
+    /// and are apart on the way. rule: m7-space-battle §19.6 (order 244)
+    /// </summary>
+    public static bool StaysPut(SpaceView view, int ship) => view.Ship(ship) is { ComesHome: true } s && s.Systems[(int)SpaceSystem.Engines] < Flight.EnginesOut && FriendOf(view, s) is int friend && StaysPut(view, s, friend);
+
+    private static bool StaysPut(SpaceView view, ShipView s, int friend)
+    {
+        if (view.Data.Params.PutApartM <= 0 || !s.ComesHome || s.Order is not (null or { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back or SpaceOrderKind.Stop, Contact: <= 0 }) || view.Ship(friend) is not { } big) return false;
+        var (a, b) = (Goal(s), Goal(big)); return SpaceMath.Length(a.X - b.X, a.Y - b.Y) > view.Data.Params.PutApartM * 1000L;
+        static (long X, long Y) Goal(ShipView x) => x.Order is { Kind: SpaceOrderKind.Move or SpaceOrderKind.Back, Points: { IsDefaultOrEmpty: false } way } ? way[^1] : (x.Motion.Xmm, x.Motion.Ymm);
+    }
+
+    /// <summary>Those of these units that an order for all of them is meant for: without those who stay where he has put them, unless nobody is told but ships that have to come home. rule: m7-space-battle §19.6 (order 244)</summary>
+    public static ImmutableArray<int> Called(SpaceView view, IEnumerable<int> units)
+    {
+        var all = units.ToImmutableArray(); return all.All(i => view.Ship(i) is { ComesHome: true }) ? all : all.RemoveAll(i => StaysPut(view, i));
     }
 
     /// <summary>

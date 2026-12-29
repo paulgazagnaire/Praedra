@@ -54,10 +54,10 @@ public partial class SpaceCommand
     {
         if (_chosen.Count == 0) return []; int mark = _rightMark > -2 ? _rightMark : EdgeAt(p), on = mark >= 0 ? mark : add || _backing || _turns || look != null ? -1 : Under(p) is >= 0 and int hull ? hull : MarkAt(p) is >= 0 and int left ? left : Aims(p); if (_turns) return _chosen.Select(i => Turned(i, Ground(look ?? p))).ToArray(); if (mark >= 0 && (_chosen.Count == 1 && _chosen[0] == mark || _view.Ship(mark) == null && LostAt(mark) == null)) return []; // a mark at the edge is the ship, not the place behind it (59-played-again, point 4)
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
-        bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : Attacks(on, i => ClickManner(i, on)); // whoever holds it goes on holding it: only H lets go
+        bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? Called(_chosen.Where(i => i != on)).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : Attacks(on, i => ClickManner(i, on)); // whoever holds it goes on holding it: only H lets go
         if (lost && !add && !_backing && look == null && HuntOrders(on) is { } hunt) return hunt; // it is after the ship, not the place (order 143)
         if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return Rules.SpaceBattle.WhoGoes(Told(), _chosen) is var (go, behind) ? [.. go.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, ClickManner(i, -1))), .. behind] : [];
-        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
+        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(Called(_chosen))]; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
         if (_form is { } form && who.Length > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, who, form, to.X, to.Y, facing)]; }
         var to1 = Rules.Formation.Around(_view, who, [.. who.Select(i => SpaceLog.Mm(From(i)))], SpaceLog.Mm(goal)); // on the place he has to hold every big ship comes to rest inside. rule: m7-space-battle §25.7
         var moves = who.Select((i, n) =>
@@ -72,6 +72,10 @@ public partial class SpaceCommand
 
     /// <summary>All the chosen ones go at one enemy: the small ones cover the biggest of them until its shield is down. rule: m7-space-battle §19.6 (order 121)</summary>
     Rules.SpaceOrder[] Attacks(int on, Func<int, Rules.AttackManner> how) => [.. Rules.SpaceBattle.AttackTogether(Told(), _chosen, on, how).Select(o => HoldsBy(o.Ship) == on ? Rules.SpaceOrder.Hold(o.Ship, on) : o)]; // whoever holds it goes on holding it: only H lets go
+    /// <summary>Those of these ships that an order for all of them moves: whoever has to come home and was put out of the way by him stays there, unless it alone is told to. rule: m7-space-battle §19.6 (order 244)</summary>
+    IEnumerable<int> Called(IEnumerable<int> ships) => Rules.SpaceBattle.Called(Told(), ships);
+    /// <summary>He has put it out of the way, more than 3 km from his biggest ship: no click for several fetches it from there. rule: m7-space-battle §19.6 (order 244)</summary>
+    bool PutAway(int ship) => _view.Ship(ship) is { ComesHome: true } && Rules.SpaceBattle.StaysPut(Told(), ship);
     /// <summary>What he sees, with the orders that he has given since the last tick: while the battle is stopped a Bond that has just been told to go home still lies there without one. rule: m7-space-battle §19.6 (order 230)</summary>
     Rules.SpaceView Told() => _newest.Count == 0 ? _view : _view with { Ships = [.. _view.Ships.Select(s => s.Side == Side ? s with { Order = OrderOf(s.Id) } : s)] };
     bool GoesAt(int ship, int foe) => OrderOf(ship) is { } o && (o.Kind == Rules.SpaceOrderKind.Attack && o.Target == foe || o.Until == foe);
