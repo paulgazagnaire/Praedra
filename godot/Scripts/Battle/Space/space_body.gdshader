@@ -13,6 +13,9 @@ uniform vec3 tone_dust = vec3(0.13);
 uniform vec3 at_night = vec3(1.0); // what the wide shadow of a planet leaves of a stone's own colour (SpaceMap.StonesAtNight)
 uniform vec3 sky_at_night = vec3(0.17, 0.20, 0.25); // and of the light from all round
 uniform float dusty = 0.35;
+#ifdef SILT
+uniform vec3 silt = vec3(0.0); // v_kind.a: how much of the ring's dust lies there
+#endif
 uniform float edge_light = 0.7;
 uniform float bump = 1.0;
 uniform float shine = 0.0;
@@ -172,6 +175,9 @@ void fragment() {
 	const float swept = 0.0;
 #endif
 	c = mix(c, tone_dust * (0.8 + 0.4 * tone), (1.0 - swept) * dusty * smoothstep(0.45, 0.95, wn.y) * smoothstep(0.35, 0.75, v_kind.r) * smoothstep(0.75, 0.40, low)); // dust lies on what is flat and open
+#ifdef SILT
+	c = mix(c, silt * (0.70 + 0.60 * tone), 0.92 * v_kind.a); // the ring it has swept up
+#endif
 	c *= mix(0.42, 1.0, crack) * mix(0.55, 1.0, open);
 #ifdef ICE
 	c *= mix(0.55, 1.0, smoothstep(0.10, 0.60, wide_n.y)); // the walls lie back: what is bright is the edge between wall and top

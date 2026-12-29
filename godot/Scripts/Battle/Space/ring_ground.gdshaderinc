@@ -19,7 +19,7 @@ uniform vec4 rg_feet[16];                       // where such a stone goes throu
 uniform float rg_even = 2.4; // seen from farther off: over how many dots the finest lines run together
 uniform float rg_thin = 0.0; // between two of its lines the ring is thin, not empty: so much is left there. Black is for true gaps, or the shadow's edge is lost among them
 uniform float rg_veil = 0.0; // how much of the ring a lane keeps: a thin veil, over which the planet's shadow runs on
-uniform vec4 rg_lane = vec4(1.25, 6.0, 1.5, 1.0); uniform float rg_goes = -1.0; // how broad the lane is beside it, how long on its long and on its short side (halves of its breadth), how far the streams give way to it; which way the ring goes round
+uniform vec4 rg_lane = vec4(1.25, 6.0, 1.5, 1.0); uniform float rg_thins = 0.0; uniform float rg_goes = -1.0; // how broad the lane is beside it, how long on its long and on its short side (halves of its breadth), how far the streams give way to it; which way the ring goes round
 uniform vec3 rg_depth = vec3(0.0036, 0.0038, 0.0074); // what one sees through a gap under the fight: the place's own dark sky
 uniform vec3 rg_cold = vec3(0.80, 0.90, 1.08); uniform vec3 rg_warm = vec3(1.07, 1.0, 0.89); // the ring's two stuffs, laid over its light and its dark
 uniform vec2 rg_stony = vec2(1.0, 1.0);         // how many single stones one sees close under the ships, and how much it glitters far off: a ring of dust has little of either
@@ -77,9 +77,9 @@ void ring_ground(vec3 from, vec3 d, vec3 d_x, vec3 d_y, bool shaded, out vec3 in
 	float lane = 1.0, heaped = 0.0, worn = 0.0, clings = 0.0;
 	for (int i = 0; i < rg_block_n; i++) {
 		vec4 k = rg_blocks[i], f = rg_feet[i]; vec2 at_it = vec2((round_it - k.x) * r / rg_far, off - k.y); float z = k.z, side = abs(at_it.y); if (side > 5.0 * z || abs(at_it.x) > k.w + 3.2 * rg_lane.y * z) continue;
-		float ahead = at_it.x * rg_goes, blade = smoothstep(-0.9, 0.9, -sign(ahead) * at_it.y / z), past_it = max(abs(at_it.x) - 0.6 * k.w, 0.0) / z, long_ = mix(rg_lane.z, rg_lane.y, blade), shut = max(1.0 - past_it * past_it / (long_ * long_), 0.0);
+		float ahead = at_it.x * rg_goes, blade = smoothstep(-0.9 - 0.8 * rg_thins, 0.9 + 0.8 * rg_thins, -sign(ahead) * at_it.y / z), past_it = max(abs(at_it.x) - 0.6 * k.w, 0.0) / z, long_ = mix(rg_lane.z, rg_lane.y, blade), shut = max(1.0 - past_it * past_it / (long_ * long_), 0.0);
 		float w = z * (rg_lane.x * shut * shut + 0.16 * sin(past_it * 3.3 + 1.2) * exp(-0.45 * past_it) * smoothstep(0.0, 0.5, past_it) * blade), there = side - w, own = min(z, 1.0);
-		float push = rg_lane.w * min(w * exp(-max(there, 0.0) / (1.3 * z)), side); off -= sign(at_it.y) * push; lane = min(lane, smoothstep(-0.10 * own, 0.24 * own, there + (0.55 + 1.6 * smoothstep(0.7, 0.1, shut)) * torn * own + 0.6 * z * smoothstep(0.45, 0.0, shut)));
+		float push = rg_lane.w * min(w * exp(-max(there, 0.0) / (1.3 * z)), side); off -= sign(at_it.y) * push; lane = min(lane, mix(smoothstep(-0.10 * own, 0.24 * own, there + (0.55 + 1.6 * smoothstep(0.7, 0.1, shut)) * torn * own + 0.6 * z * smoothstep(0.45, 0.0, shut)), 1.0, rg_thins * smoothstep(0.85, 0.05, shut)));
 		heaped = max(heaped, exp(-pow(max(there, 0.0) / (0.35 * z), 2.0)) * smoothstep(0.0, 0.5, shut));
 		if (f.x > 0.0) { // how far from the foot of the stone, in halves of its breadth
 			vec2 q = vec2(dot(at_it, f.zw), dot(at_it, vec2(-f.w, f.z))) / f.xy; float out_of = (length(q) - 1.0) * f.y / z, tail = exp(-pow(at_it.y / (0.30 * z), 2.0)) * smoothstep(3.4, 0.9, past_it); // along the ring what it loses is drawn out thin
