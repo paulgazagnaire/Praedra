@@ -69,17 +69,17 @@ public partial class SpaceFilm
             float go = n / 2 % 2 == 0 ? 0.3f : 0; // half of the taps come in the picture in which the pointer arrives (57, point 1)
             switch (row)
             {
-                case "move": { var p = FreeSpot(); foreach (int i in Go(() => p, go)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; break; }
+                case "move": { var p = FreeSpot(); foreach (int i in Go(() => p, go)) yield return i; foreach (int i in Seen(MouseButton.Right, () => goal = _c.FieldAt(p))) yield return i; break; }
                 case "attack": { foe = on; foreach (int i in Go(On(foe), go)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break; }
                 case "escort": foreach (int i in Go(On(other), go)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
-                case "waypoint more": { count = _c.PointsAt(ship).Length; Shift(true); var p = FreeSpot(); foreach (int i in Go(() => p, go)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(MouseButton.Right)) yield return i; Shift(false); break; }
+                case "waypoint more": { count = _c.PointsAt(ship).Length; Shift(true); var p = FreeSpot(); foreach (int i in Go(() => p, go)) yield return i; foreach (int i in Seen(MouseButton.Right, () => goal = _c.FieldAt(p))) yield return i; Shift(false); break; }
                 case "waypoint gone": count = _c.PointsAt(ship).Length; foreach (int i in Go(() => _c.PointsAt(ship)[0], go)) yield return i; foreach (int i in Click(MouseButton.Right)) yield return i; break;
                 case "facing" when pad: { var to = FreeSpot(); foreach (int i in Go(() => _c.ChevronAt(ship), 0.3f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Left, false); break; }
                 case "facing": { var p = FreeSpot(); foreach (int i in Go(() => p, 0.3f)) yield return i; Mouse(MouseButton.Right, true); yield return 0; var to = FreeSpot(); foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Right, false); break; }
                 case "end dragged": { var to = FreeSpot(); foreach (int i in Go(() => _c.EndAt(ship), 0.3f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Left, false); break; }
                 case "waypoint dragged": { count = _c.PointsAt(ship).Length; var to = FreeSpot(); foreach (int i in Go(() => _c.PointsAt(ship)[0], 0.3f)) yield return i; Mouse(MouseButton.Left, true); yield return 0; foreach (int i in Go(() => to, 0.3f)) yield return i; goal = _c.FieldAt(to); Mouse(MouseButton.Left, false); break; }
                 case "stop": if (pad) foreach (int i in Press("Stop")) yield return i; else Hit(Key.X); break;
-                case "back up": { if (pad) foreach (int i in Press("Back up")) yield return i; else Hit(Key.B); yield return 0; var p = FreeSpot(); foreach (int i in Go(() => p, go)) yield return i; goal = _c.FieldAt(p); foreach (int i in Click(n % 4 < 2 ? MouseButton.Left : MouseButton.Right)) yield return i; break; }
+                case "back up": { if (pad) foreach (int i in Press("Back up")) yield return i; else Hit(Key.B); yield return 0; var p = FreeSpot(); foreach (int i in Go(() => p, go)) yield return i; foreach (int i in Seen(n % 4 < 2 ? MouseButton.Left : MouseButton.Right, () => goal = _c.FieldAt(p))) yield return i; break; }
                 case "behaviour": for (int k = 0; k <= n / rows.Length % 3; k++) // up to three presses in a row: the button answers each of them in the next picture, also while the battle stands, and the next one goes on from there
                     {
                         how = Next(how ?? was.Value); if (pad) foreach (int i in Press("Defensive")) yield return i; else Hit(Key.V); yield return 0; yield return 0; Check("the button answers at once", _c.Says("Defensive").StartsWith($"{how}"), $"{(running ? "running" : "standing still")}, press {k + 1}: wanted {how}, it says {_c.Says("Defensive").Replace("\n", " ")}");
@@ -104,6 +104,8 @@ public partial class SpaceFilm
             };
             Check(name, good, $"{(running ? "running" : "standing still")}, {_c.Eye.Across:0} m across, ship {ship}: wanted ({goal.X:0},{-goal.Z:0}), got {told}; refused: {_c.Refused ?? "no"}");
         }
+        // what lies under the pointer in the picture in which he presses: this check runs before the player's screen, so in its own turn the view still stands where it stood one picture earlier, and while the game leads it that is up to 100 m
+        IEnumerable<int> Seen(MouseButton button, Action looks) { int k = 0; foreach (int i in Click(button)) { yield return i; if (k++ == 0) looks(); } }
         static float Toward(Vector3 a, Vector3 b) => Mathf.Atan2(b.X - a.X, -(b.Z - a.Z));
         static Rules.SpaceBehaviour Next(Rules.SpaceBehaviour b) => b switch { Rules.SpaceBehaviour.Defensive => Rules.SpaceBehaviour.Aggressive, Rules.SpaceBehaviour.Aggressive => Rules.SpaceBehaviour.Passive, _ => Rules.SpaceBehaviour.Defensive };
     }
