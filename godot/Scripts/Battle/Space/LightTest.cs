@@ -70,7 +70,7 @@ public partial class LightTest : Control
     public override void _ExitTree()
     {
         if (_child) return; if (_phase == Phase.Other) CloseOther();
-        RenderingServer.DirectionalSoftShadowFilterSetQuality(RenderingServer.ShadowQuality.SoftLow); // Godot's own setting, as the rest of the game has it
+        SpaceScene.SoftShadows(RenderingServer.ShadowQuality.SoftLow); // Godot's own setting, as the rest of the game has it
         GetWindow().Mode = _oldMode; DisplayServer.WindowSetVsyncMode(_oldVsync); OS.LowProcessorUsageMode = false; RenderingServer.ViewportSetMeasureRenderTime(GetViewport().GetViewportRid(), false);
     }
 

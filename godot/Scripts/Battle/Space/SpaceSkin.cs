@@ -14,7 +14,7 @@ sealed partial class SpaceSkin : SubViewport
 {
     public enum Part { Ground, Cover, Ring, /* a ring world or a shell: no ball, the finished picture as the map has it */ Whole }
 
-    const string Shade = "vec3 shadePlanet(vec3 p, out float shine, vec3 gL, float gFlat) {", Known = "  float diffS = max(dot(n, gL), 0.0);\n", Step = "  float e = 0.009;\n", Layers = "int OCT(int n) { return (uQ > 0.5) ? n : max(n - 2, 2); }", Ridges = "    for (int i = 0; i < 6; i++) {\n      if (i >= oct - 1) break;", Main = "vec4 pmMain(vec2 fc) {", Plans = "  float gg = smoothstep(2.9, 3.9, dl + (uPlan - 0.5) * 1.6);\n";
+    const string Shade = "vec3 shadePlanet(vec3 p, out float shine, vec3 gL, float gFlat) {", Known = "  float diffS = max(dot(n, gL), 0.0);\n", Step = "  float e = 0.009;\n", Layers = "int OCT(int n) { return (uQ > 0.5) ? n : max(n - 2, 2); }", Ridges = "    for (int i = 0; i < 6 * uOne; i++) {\n      if (i >= oct - 1) break;", Main = "vec4 pmMain(vec2 fc) {", Plans = "  float gg = smoothstep(2.9, 3.9, dl + (uPlan - 0.5) * 1.6);\n";
     static string _code, _whole;
     /// <summary>The Planet Maker's code with its last step taken off and ours put on. The places where it is cut are looked for by their text: when the tool changes them, this says so instead of painting nonsense.</summary>
     static string Code()
@@ -42,7 +42,7 @@ sealed partial class SpaceSkin : SubViewport
     public SpaceSkin(PlanetLook look, ShaderMaterial numbers, Part part, Basis seen, Vector3 sun, float span, Vector2I size)
     {
         _mat = (ShaderMaterial)numbers.Duplicate(); Size = size; TransparentBg = true; Disable3D = true; RenderTargetUpdateMode = UpdateMode.Once; var (u, axis, w) = Lies(look, seen);
-        bool whole = part == Part.Whole; string defs = Defs(part, look.Kind is not ("rock" or "gas") && look.Clouds > 0.01); _mat.Shader = Compiled(defs, whole);
+        bool whole = part == Part.Whole; string defs = Defs(part, look.Kind is not ("rock" or "gas") && look.Clouds > 0.01, PlanetLive.IsGas(look.Kind)); _mat.Shader = Compiled(defs, whole);
         if (whole) { _mat.Put("uL", new Vector3(sun.Dot(seen.X), sun.Dot(seen.Y), sun.Dot(seen.Z))); _mat.Put("uRes", (Vector2)size); AddChild(_canvas = new ColorRect { Material = _mat, Size = size, MouseFilter = Control.MouseFilterEnum.Ignore }); return; }
         _mat.Put("uAxis", axis); _mat.Put("uU", u); _mat.Put("uW", w); _mat.Put("uL", sun); _mat.Put("uRes", (Vector2)size); _mat.Put("uZoom", 2 / span); _mat.Put("finer", Math.Max(0.0022f, 1.4f * span / size.X));
         _mat.Put("map_x", seen.X); _mat.Put("map_y", seen.Y); _mat.Put("map_z", seen.Z); _mat.Put("map_span", span); _mat.Put("part", (int)part);
@@ -51,9 +51,9 @@ sealed partial class SpaceSkin : SubViewport
     static readonly Dictionary<string, Shader> _compiled = new(StringComparer.Ordinal);
     static Shader Compiled(string defs, bool whole) => _compiled.TryGetValue(defs + whole, out var s) ? s : _compiled[defs + whole] = Put(defs, whole);
     static Shader Put(string defs, bool whole) { string code = whole ? WholeCode() : Code(); const string mark = "render_mode unshaded, blend_disabled;\n"; int at = code.IndexOf(mark, StringComparison.Ordinal) + mark.Length; return new Shader { Code = code.Insert(at, defs) }; }
-    static string Defs(Part part, bool clouds) => "#define PM_HIQ\n" + (part == Part.Whole ? "#define PM_MEGA\n" : "") + (clouds ? "#define PM_CLOUDS\n" : "") + (part == Part.Ring ? "#define PM_RINGS\n" : "");
+    static string Defs(Part part, bool clouds, bool gas) => "#define PM_HIQ\n" + (part == Part.Whole ? "#define PM_MEGA\n" : "") + (gas ? "#define PM_GAS\n" : "") + (clouds ? "#define PM_CLOUDS\n" : "") + (part == Part.Ring ? "#define PM_RINGS\n" : "");
     /// <summary>Every shader this can put together, for ShaderCheck.</summary>
-    internal static IEnumerable<(string Name, Shader Shader)> Ways() { foreach (Part part in new[] { Part.Ground, Part.Ring, Part.Whole }) foreach (bool clouds in new[] { false, true }) yield return ($"{part}{(clouds ? " with clouds" : "")}", Put(Defs(part, clouds), part == Part.Whole)); }
+    internal static IEnumerable<(string Name, Shader Shader)> Ways() { foreach (Part part in new[] { Part.Ground, Part.Ring, Part.Whole }) foreach (var (clouds, gas) in new[] { (false, false), (true, false), (false, true) }) yield return ($"{part}{(clouds ? " with clouds" : gas ? " of gas" : "")}", Put(Defs(part, clouds, gas), part == Part.Whole)); }
 
     /// <summary>The finished picture with its smaller copies; null when nothing is drawn here (no screen).</summary>
     public Image Take() { var im = GetTexture()?.GetImage(); if (im == null || im.IsEmpty()) return null; im.GenerateMipmaps(); return im; }
