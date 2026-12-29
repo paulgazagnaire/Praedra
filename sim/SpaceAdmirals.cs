@@ -516,6 +516,9 @@ internal static partial class SpaceCmd
         private const int MostTicks = 1500;
         private bool _on, _sent;
 
+        /// <summary>Who leads once a big one of theirs is close.</summary>
+        public ISpaceCommander Then => then;
+
         public IReadOnlyList<SpaceOrder> Think(SpaceView v)
         {
             var own = v.Ships.Where(s => s.Side == side).OrderByDescending(s => s.Class.LengthMm).ThenBy(s => s.Id).ToList();
@@ -660,6 +663,7 @@ internal static partial class SpaceCmd
         Inside i => Clicks(i.Then),
         Scouts s => Clicks(s.Then),
         Relieves r => Clicks(r.Then),
+        Hides h => Clicks(h.Then),
         _ => player is OnceHead or ClickHead or Again or AllThere,
     };
 
