@@ -90,7 +90,7 @@ public class SpaceRollCallTests
         Assert.True(lost >= 2, $"{lost}: {said}");
     }
 
-    // m7-space-battle T861: beside the ring, for the side that guards it and in a fight about no place nothing has changed: each keeps its place to the others, to the millimetre
+    // m7-space-battle T861: beside the ring, for the side that guards it nearer to the rim than to the middle, and in a fight about no place nothing has changed: each keeps its place to the others, to the millimetre
     [Fact]
     public void ElsewhereEachKeepsItsPlace()
     {
@@ -100,7 +100,7 @@ public class SpaceRollCallTests
             var own = v.Ships.Where(s => s.Side == side).ToList(); var from = own.Select(s => (X: s.Motion.Xmm, Y: s.Motion.Ymm)).ToList(); long mx = from.Sum(p => p.X) / from.Count, my = from.Sum(p => p.Y) / from.Count;
             Assert.Equal(from.Select(p => (p.X - mx + x, p.Y - my + y)), Formation.Around(v, own.Select(s => s.Id).ToList(), from, (x, y)));
         }
-        Same(b.View(Fight.Side), Fight.Side, place.X, place.Y + place.ReachMm + 1000); Same(b.View(1 - Fight.Side), 1 - Fight.Side, place.X, place.Y); Same(none.View(other.Side), other.Side, 0, 0);
+        Same(b.View(Fight.Side), Fight.Side, place.X, place.Y + place.ReachMm + 1000); Same(b.View(1 - Fight.Side), 1 - Fight.Side, place.X, place.Y + place.ReachMm * 6 / 10); Same(none.View(other.Side), other.Side, 0, 0);
     }
 
     // m7-space-battle T694: the names of the dead: twenty-four, each once, each as long as every other, the first at once and the last before the place is taken; whoever leaves begins at the first again, and the

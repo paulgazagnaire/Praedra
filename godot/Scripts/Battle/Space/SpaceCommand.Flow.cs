@@ -75,11 +75,12 @@ public partial class SpaceCommand
     /// <summary>
     /// The way to the ghost. It always begins at the ship and ends at the ghost; how far it swings out between the two is what the answers say, and that glides from one answer to the next: a way that changes sides swings over, it does not jump.
     /// </summary>
-    void Flows(Rules.Plan plan, int ship, float strong, bool ends)
+    void Flows(Rules.Plan plan, int ship, float strong, bool ends, bool asks = false)
     {
         if (!_flows.TryGetValue(ship, out var f)) return; int k = Math.Max(0, (int)(_clock / SpaceLog.Tenth) - plan.Start), n = plan.Frames.Length; if (k >= n - 1) return; if (!ReferenceEquals(f.Of, plan) || f.From != k) { Lay(); f.Of = plan; f.From = k; }
         var from = Lifted(ship); var to = ends ? f.At : Place(plan.Rest); float g = f.Laid ? Glide() : 1; f.Laid = true;
         for (int i = 0; i < Samples; i++) { f.Bows[i] = f.Bows[i].Lerp(f.Want[i], g); f.Burns[i] = Mathf.Lerp(f.Burns[i], f.Burnt[i], g); f.Drawn[i] = from.Lerp(to, i / (float)(Samples - 1)) + f.Bows[i]; }
+        if (asks) { Broken(f, ship, strong); return; }
         for (int i = 0; i < Samples - 1;) { bool burns = f.Burns[i] > 0.5f; int end = i + 1; while (end < Samples - 1 && f.Burns[end] > 0.5f == burns) end++; Stroke(f.Drawn.AsSpan(i, end - i + 1), ship, burns, strong); i = end; }
 
         void Lay()
@@ -92,6 +93,21 @@ public partial class SpaceCommand
             }
         }
     }
+    const float AskOn = 14, AskOff = 9; readonly Vector3[] _dash = new Vector3[Samples + 2]; // pixels of a long dash, and between two of them
+    /// <summary>
+    /// The pointer only rests on an enemy: the way the ship would take is a question, so it is drawn in long dashes, and so are the lines of fire to that one (<see cref="Fire"/>). What has been ordered is a whole line. All of them were whole, and a stranger believed for
+    /// twelve seconds that his ships went for the wrong Ark: it was his own pointer that lay on it (The Canyon, 29 December).
+    /// </summary>
+    void Broken(Flow f, int ship, float strong)
+    {
+        int n = 0; bool lit = true; float left = AskOn * Pixel(); _dash[n++] = f.Drawn[0]; for (int i = 1; i < Samples; i++)
+        {
+            var a = f.Drawn[i - 1]; var b = f.Drawn[i]; bool burns = f.Burns[i] > 0.5f; float far = a.DistanceTo(b);
+            while (far > left) { a += (b - a) * (left / far); far -= left; if (lit) { _dash[n++] = a; Stroke(_dash.AsSpan(0, n), ship, burns, strong); } lit = !lit; n = 0; _dash[n++] = a; left = (lit ? AskOn : AskOff) * Pixel(); }
+            left -= far; _dash[n++] = b; if (i == Samples - 1 && lit && n > 1) Stroke(_dash.AsSpan(0, n), ship, burns, strong);
+        }
+    }
+
     /// <summary>One stretch of a way: bright where the main engines burn, thin where the ship glides. It shows faintly through rocks, and not on the ship itself.</summary>
     void Stroke(ReadOnlySpan<Vector3> p, int ship, bool burns, float strong)
     {

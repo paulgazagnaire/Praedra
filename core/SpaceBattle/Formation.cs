@@ -29,7 +29,7 @@ public static class Formation
     private const int TurnPercent = 70, FullPercent = 95;       // how much of its turn a ship loses before it is under way; the pace of the ship that has the longest way
     private const int LeastPacePercent = 20;                     // of its top speed: nobody just lies there
 
-    private const int HeldPercent = 80, HeldSteps = 16;         // a big ship sent to the place that has to be held is ordered no further from its middle than so much of its reach: a wreck, or a friend, may push it outwards a little; so finely the click moves there
+    private const int HeldPercent = 80, GuardPercent = 50, HeldSteps = 16;         // a big ship sent to the place that has to be held is ordered no further from its middle than so much of its reach: a wreck, or a friend, may push it outwards a little; so finely the click moves there
 
     private sealed record One(int Id, SpaceClass Class, Motion M, int EngineHits, long Hull) { public long Top => Flight.TopSpeed(Class, EngineHits) / 1000; }
 
@@ -59,8 +59,8 @@ public static class Formation
     }
 
     /// <summary>
-    /// The places of one ordinary click for several ships. Each keeps its place to the others, unless the click is on the place that this side has to hold: then they move together, and as far as it
-    /// takes towards the middle of that place, until every big ship comes to rest inside it. rule: m7-space-battle §25.7, §31.9
+    /// The places of one ordinary click for several ships. Each keeps its place to the others, unless the click is on the place that the battle is about: then they move together, and as far as it
+    /// takes towards the middle of that place, until every big ship comes to rest inside it. Whoever guards the place does so only with a click on its inner half (GuardPercent): nearer to the rim he wants to stand before it. rule: m7-space-battle §25.7, §31.9
     /// </summary>
     /// <param name="from">where each of them is now, or the end of the way it has already, millimetres</param>
     /// <param name="at">where the click was</param>
@@ -69,7 +69,7 @@ public static class Formation
         if (from.Count == 0) return ImmutableArray<(long X, long Y)>.Empty;
         long mx = from.Sum(p => p.X) / from.Count, my = from.Sum(p => p.Y) / from.Count;
         var off = from.Select(p => (X: p.X - mx, Y: p.Y - my)).ToArray();
-        if (view.Scene.Task is { Kind: SpaceTaskKind.Hold, Place: { } place } task && task.Side != view.Side && place.Has(at.X, at.Y))
+        if (view.Scene.Task is { Kind: SpaceTaskKind.Hold, Place: { } place } task && SpaceMath.Length(at.X - place.X, at.Y - place.Y) <= (task.Side == view.Side ? place.ReachMm * GuardPercent / 100 : place.ReachMm))
         {
             var big = Enumerable.Range(0, off.Length).Where(i => view.Ship(ships[i]) is { } s && !s.Class.Small).ToArray();
             long most = place.ReachMm * HeldPercent / 100, far = big.Length == 0 ? 0 : big.Max(i => SpaceMath.Length(off[i].X, off[i].Y));
