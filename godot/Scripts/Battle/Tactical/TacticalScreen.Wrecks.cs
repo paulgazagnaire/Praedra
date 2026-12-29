@@ -56,9 +56,8 @@ public partial class TacticalScreen
         _smokeBuf = new float[PuffPool * 16];
     }
 
-    static Mesh PuffMesh(bool add)
-    {
-        var sh = new Shader
+    static Mesh PuffMesh(bool add) => new QuadMesh { Size = new Vector2(1, 1), Material = new ShaderMaterial { Shader = PuffShader(add) } };
+    internal static Shader PuffShader(bool add) => new()
         {
             Code = "shader_type spatial;\nrender_mode unshaded, cull_disabled, depth_draw_never, " + (add ? "blend_add" : "blend_mix") + ";\n" +
                    // Mobile blends in linear light, where a faint puff looks much stronger (tactical_line.gdshader): colour and strength are turned too
@@ -67,8 +66,6 @@ public partial class TacticalScreen
                    (add ? "\tvec3 c = COLOR.rgb * (0.8 + 1.4 * a * a);\n\tALBEDO = vec3(LIN(c.r), LIN(c.g), LIN(c.b));\n\tALPHA = LIN(COLOR.a * a);\n}\n"
                         : "\tALBEDO = vec3(LIN(COLOR.r), LIN(COLOR.g), LIN(COLOR.b));\n\tALPHA = LIN(COLOR.a * smoothstep(0.0, 0.7, a));\n}\n"),
         };
-        return new QuadMesh { Size = new Vector2(1, 1), Material = new ShaderMaterial { Shader = sh } };
-    }
 
     void AddGlow(Vector3 at, float s0, float s1, float life, Color c0, Color c1, Vector3 vel = default, float delay = 0)
     {

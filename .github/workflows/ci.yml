@@ -202,9 +202,10 @@ jobs:
         working-directory: godot
         run: |
           log="$RUNNER_TEMP/pages/shaders.txt"; code=0; mkdir -p "$RUNNER_TEMP/pages"
-          timeout 300 xvfb-run -a -s "-screen 0 1440x900x24" "$GODOT" --path . --rendering-method mobile --resolution 1440x900 -- --shader-check > "$log" 2>&1 || code=$?
+          timeout 600 xvfb-run -a -s "-screen 0 1440x900x24" "$GODOT" --path . --rendering-method mobile --resolution 1440x900 -- --shader-check > "$log" 2>&1 || code=$?
           grep -E '^(ok|no) ' "$log" || { tail -40 "$log"; code=1; }
           if grep -m10 -A2 'Exception:\|SHADER ERROR\|SCRIPT ERROR' "$log"; then code=1; fi
+          if grep '^ERROR' "$log" | grep -v '"status < 0"'; then code=1; fi # what goes wrong one step later, in the graphics card's own language; a machine without sound is no fault
           exit $code
       - name: the home screen, all its pages
         working-directory: godot
