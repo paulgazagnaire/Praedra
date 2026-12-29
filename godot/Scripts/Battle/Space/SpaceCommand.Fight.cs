@@ -36,8 +36,8 @@ public partial class SpaceCommand
     {
         if (Chased) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; for (int n = ByHand > 0 ? 1 : Math.Clamp((int)(GetProcessDeltaTime() * Smooth), 1, MostTries); n > 0; n--) { Seek(); if (_width <= 0) break; } _eye.Drift(UnderHisHand ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
     }
-    /// <summary>His hand is on something: a button is down, the pointer moved a moment ago, or it rests on a ship or on the place a way would lead to (order 233: "never while he holds a ship or a way under the pointer"). A pointer that has lain there for some seconds is a hand that has let go: else a mouse left on a ship would stop the view for the whole battle.</summary>
-    public bool UnderHisHand => _left || _right || _real - _movedAt is var still && still < (_under >= 0 || _want.Length > 0 && !_overPanel ? _screen.CameraHoldsMs : _screen.CameraRestsMs) / 1000f;
+    /// <summary>His hand is on something: a button is down, the pointer moved a moment ago, or it rests on a ship, on the end of a way that he may want to take hold of, or on the place a way would lead to (order 233: "never while he holds a ship or a way under the pointer"). A pointer that has lain there for some seconds is a hand that has let go: else a mouse left on a ship would stop the view for the whole battle.</summary>
+    public bool UnderHisHand => _left || _right || _real - _movedAt is var still && (still < _screen.CameraRestsMs / 1000f || still < _screen.CameraHoldsMs / 1000f && (_under >= 0 || !_overPanel && (_want.Length > 0 || _chosen.Count > 0 && Kept(_mouse))));
     const float Smooth = 60; const int MostTries = 15; // pictures a second of a quick computer; the most tries in one picture
     const float TwoThirds = 2.29f; // a move that is soft at both ends has come two thirds of the way when time times quickness is this
 
