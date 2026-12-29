@@ -24,6 +24,8 @@ public sealed class SpacePreview
     internal List<SpaceRecord.Asked> Asked { get; } = new();
     /// <summary>When the ship would arrive on the makeshift way that a sooner one was looked for last; -1 before that. rule: m7-space-battle §17.3</summary>
     internal int SoonerThan { get; set; } = -1;
+    /// <summary>It has looked for a way bow first to the last place of the list. rule: m7-space-battle §17.3 (T736)</summary>
+    internal bool BowTried { get; set; }
     /// <summary>The way of the first of the ships that get this order together, when this one was laid out; 0 = it had none. rule: m7-space-battle §7.11</summary>
     internal long First { get; set; }
     /// <summary>The last call did some work.</summary>
@@ -148,7 +150,7 @@ public sealed partial class SpaceBattle
             else if (p != before || !(HasWay(s) ? o.Goes && SameGoal(s.Order, o) && !strays && FliesAgain(s, s.Plan!.Pieces) : s.Search != null))
             {
                 p.Last = HasWay(s) && p == before ? s.Plan : p.Last;
-                s.Plan = null; p.SoonerThan = -1;
+                s.Plan = null; p.SoonerThan = -1; p.BowTried = false;
                 Begins(s, o);
                 MakePlan(s, PlanReason.Order);
                 p.First = FirstOf(s)?.Ship.Plan?.Mark ?? 0;
@@ -161,6 +163,7 @@ public sealed partial class SpaceBattle
         // under way the ship would look for a sooner way than a makeshift one: that is done now, so that the way shown is the way flown. In a list the way on comes first, as in flight
         else if (s.Search == null && Lingers(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookForSooner(s, true); p.Worked = true; }
         else if (s.Search == null && WillLinger(s) && (p.SoonerThan < 0 || s.Plan!.Arrive <= p.SoonerThan - SoonerTicks)) { p.SoonerThan = s.Plan!.Arrive; LookLater(s); p.Worked = true; }
+        else if (s.Search == null && !p.BowTried && BacksUp(s)) { p.BowTried = true; LookLater(s, bowFirst: true); p.Worked = true; }
         var (x, y) = o.Hunts ? (s.Attack.LastX, s.Attack.LastY) : o.Points.IsDefaultOrEmpty ? (_ships[o.Target].M.Xmm, _ships[o.Target].M.Ymm) : o.Points[0]; // where a hunted one is nobody knows. rule: m7-space-battle §35
         int to = SpaceMath.Direction(x - s.M.Xmm, y - s.M.Ymm);
         if (o.Kind == SpaceOrderKind.Attack && !o.Hunts && s.Class.SideOn) to = SpaceMath.Wrap((long)to + (SpaceMath.Delta(to, s.M.H) > 0 ? SpaceMath.QuarterTurn : -SpaceMath.QuarterTurn));

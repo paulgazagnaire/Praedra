@@ -32,7 +32,7 @@ public partial class SpaceCommand
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
             case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true, Yours(d.Ship) && LostTo(d.Ship) is { Length: > 0 } who ? $" to {who}" + FlyOn(d.Ship) : Yours(d.Ship) ? FlyOn(d.Ship) : ""); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
-            case Rules.OrderTaken { OwnWill: true, Leaves: >= 0, Order: var o } turn when Mine(o.Ship): TurnsTo(o.Ship, turn.Leaves, o.Target); break;
+            case Rules.OrderTaken { OwnWill: true, Leaves: >= 0, Order: var o } turn when Mine(o.Ship): TurnsTo(o.Ship, turn.Leaves, o.Target, turn.OutOfReach); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } go when Mine(o.Ship): GoesOn(o.Ship, o.Target, go.Cause ? _cause : go.HurtsMost ? _worst : ""); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {Which(o.Ship)} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
             case Rules.SideHelpless h: // rule: m7-space-battle §15.3
@@ -86,7 +86,7 @@ public partial class SpaceCommand
         int at = _news.FindLastIndex(n => n.Lost && n.Ship >= 0 && !Yours(n.Ship) && Lost(n.Ship) && _clock - n.At < 3); if (at < 0) return; // the ship of that line is gone: the word that a place is nearly lost names one that lives
         if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, why));
         var to = _goOn.GroupBy(g => _log.Ships[g.Target].Class).Select(g => (Name: g.Key, All: g.ToArray(), One: g.All(q => q.Target == g.First().Target))).ToArray(); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || to.Length == 1)); // two enemies cannot both hurt the most
-        string words = string.Join(" ", to.Select(g => $"{Listed(g.All.Select(q => q.Ship))} {(g.All.Length == 1 ? "goes" : "go")} on to the {g.Name}{(g.One ? Why(g.All.Select(q => q.Why)) : "s")}.")); // two of a class are "the Wasps": the same sentence twice read like a mistake
+        string words = string.Join(" ", to.Select(g => $"{Listed(g.All.Select(q => q.Ship))} {(g.All.Length == 1 ? "goes" : "go")} on to the {(g.One && g.Name == _log.Ships[_kill.Ship].Class ? "next " : "")}{g.Name}{(g.One ? Why(g.All.Select(q => q.Why)) : "s")}.")); // two of a class are "the Wasps": the same sentence twice read like a mistake; and "Decree II: destroyed. They go on to the Decree II" too
         if (to.Length > 1 && words.Length > GoOnMost) words = $"{_goOn.Count} ships go on: {string.Join(", ", to.OrderByDescending(g => g.All.Length).Select(g => $"{g.All.Length} to the {g.Name}{(g.One ? "" : "s")}"))}."; // the list says who; eight ships at four enemies were eight lines
         _news[at] = _news[at] with { Text = $"{_kill.Text}. {words}" };
     }
@@ -95,10 +95,10 @@ public partial class SpaceCommand
     /// A ship leaves the enemy it took by itself for another one: it does not see it any more, or it is small and a big one has come. Said once for all that do it within three seconds; right after a kill
     /// the line that says who goes on where is put right instead. rule: m7-space-battle §9 (order 147)
     /// </summary>
-    void TurnsTo(int ship, int from, int to)
+    void TurnsTo(int ship, int from, int to, bool runs = false)
     {
         if (_clock - _kill.At < 3 && _goOn.Exists(g => g.Ship == ship)) { GoesOn(ship, to, ""); return; }
-        string Line() => $"{Listed(_turned.Select(t => t.Ship))} {(_turned.Count == 1 ? "has" : "have")} {(_view.Ship(from) == null ? $"lost sight of the {_log.Ships[from].Class}: on to" : $"left the {_log.Ships[from].Class} for")} the {_log.Ships[to].Class}.";
+        string Line() => $"{Listed(_turned.Select(t => t.Ship))} {(runs ? $"cannot reach the {_log.Ships[from].Class}: on to" : (_turned.Count == 1 ? "has " : "have ") + (_view.Ship(from) == null ? $"lost sight of the {_log.Ships[from].Class}: on to" : $"left the {_log.Ships[from].Class} for"))} the {(_log.Ships[to].Class == _log.Ships[from].Class ? "next " : "")}{_log.Ships[to].Class}.";
         _turned.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turned.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
         _turned.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
     }

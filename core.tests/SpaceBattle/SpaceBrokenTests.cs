@@ -7,7 +7,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 namespace Praedra.Core.Tests.SpaceBattle;
 
 /// <summary>No hunt for the last ship: a fleet of which next to nothing is left hides no more, and the computer's goes at once. rule: m7-space-battle §19.10, §30.6 (board order 154)</summary>
-public class SpaceBrokenTests
+public class SpaceBrokenTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static readonly SpaceData Fog = With(p => p), Never = With(p => p with { BrokenPercent = 0 });
 
@@ -114,5 +114,46 @@ public class SpaceBrokenTests
             foreach (var o in foe.Think(b.View(1))) b.Submit(o);
         }
         if (goes) { Assert.Equal(2, home.Count); Assert.All(home.Values, t => Assert.InRange(t - few, 2400, 2700)); } else Assert.Empty(home);
+    }
+
+    // m7-space-battle T746: three Warrants against a Grudge with half of its hull, shells that do next to nothing: far stronger, and still nobody is gone before the time is over. They go home ten minutes after the fight began and not before,
+    // also when they take a hundredth of it a minute; when it loses a tenth a minute, or a field holds them, they fight on
+    [Theory, InlineData(0, true), InlineData(1, true), InlineData(10, false), InlineData(0, false, true)]
+    public void AFightWithoutAnEndIsBrokenOff(int share, bool goes, bool field = false)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, At("Warrant", -1000, -2500, 0), At("Warrant", 0, -2500, 0), At("Warrant", 1000, -2500, 0), At(field ? "Snare" : "Grudge", 0, 2500, 180));
+        if (!field) b.Ships[3].Hull /= 2; else b.Submit(SpaceOrder.Field(3, FieldSwitch.On));
+        long hit = b.Ships[3].Hull * share / 100;
+        ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(1); int fought = -1; var home = new SortedDictionary<int, int>();
+        while (b.Result == null && b.Tick < 8000 && home.Count < 3)
+        {
+            b.Step();
+            if (b.Tick % 600 == 0) b.Ships[3].Hull -= Math.Min(hit, b.Ships[3].Hull - 1);
+            foreach (var o in head.Think(b.View(0))) { if (o.Kind == SpaceOrderKind.Retreat) home.TryAdd(o.Ship, b.Tick); b.Submit(o); }
+            foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+            if (b.DrainEvents().Any(e => e is TurnFired) && fought < 0) fought = b.Tick;
+        }
+        if (goes) { Assert.Equal(3, home.Count); Assert.All(home.Values, t => Assert.InRange(t - fought, 5900, 6300)); } else Assert.Empty(home);
+    }
+
+    // m7-space-battle T788: one big ship is left of two, two Wasps beside it that can do nothing to a big one, against a Warrant and a Writ, with shells that do next to nothing, and it still hurts one of them now and then: all three go home, four
+    // minutes after the other big one was lost and not before, when they are not clearly the stronger ones; when they are they fight on, and so does a fleet that never had more than one big ship
+    [Theory, InlineData(20, 100, true, true), InlineData(100, 100, true, true), InlineData(100, 30, true, false), InlineData(40, 100, false, false)]
+    public void TheLastBigOneGoesHomeWithItsSmallOnes(int own, int theirs, bool more, bool goes)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, new[] { At("Warrant", -1000, -2500, 0), At("Writ", 1000, -2500, 0), At("Hauler", 0, 2500, 180), At("Wasp", -1200, 4500, 180), At("Wasp", 1200, 4500, 180) }.Concat(more ? new[] { At("Grudge", 0, 6000, 180) } : Array.Empty<SpaceStart>()).ToArray());
+        b.Ships[2].Hull = b.Ships[2].Hull * own / 100; for (int i = 0; i < 2; i++) b.Ships[i].Hull = b.Ships[i].Hull * theirs / 100;
+        long Left(int side) => b.Ships.Where(s => s.Side == side && s.Id < 5).Sum(s => s.Class.Cost * 1000L * s.Hull / s.Class.HullMilli); output.WriteLine($"it has {Left(1) * 100 / Left(0)} of 100 of what they have");
+        ISpaceCommander head = new ComputerAdmiral(1, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(0); int last = more ? -1 : 0; var home = new SortedDictionary<int, int>();
+        while (b.Result == null && b.Tick < 4500 && home.Count < 3)
+        {
+            b.Step();
+            if (b.Tick == 600 && more) { Kill(b, 5); last = b.Tick; }
+            if (b.Tick % 300 == 0) b.Ships[0].Hull -= 1000; // it still strikes now and then, or it would leave because it hurts nobody
+            foreach (var o in head.Think(b.View(1))) { if (o.Kind == SpaceOrderKind.Retreat) home.TryAdd(o.Ship, b.Tick); b.Submit(o); }
+            foreach (var o in foe.Think(b.View(0))) b.Submit(o);
+        }
+        output.WriteLine($"{b.Tick / 10} s, {b.Result}; home: {string.Join(" ", home.Select(h => $"{b.Ships[h.Key].Class.Name} {(h.Value - last) / 10} s"))}");
+        if (goes) { Assert.Equal(3, home.Count); Assert.All(home.Values, t => Assert.InRange(t - last, 2400, 2700)); } else Assert.Empty(home);
     }
 }

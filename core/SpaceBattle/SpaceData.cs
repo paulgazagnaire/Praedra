@@ -119,6 +119,9 @@ public sealed class SpaceData
     public IEnumerable<SpaceClass> Classes => _byName.Values;
     public SpaceClass this[string name] => _byName.TryGetValue(name, out var c) ? c : throw new ArgumentException($"{ShipsFile}: no class '{name}'.");
     public bool Has(string name) => _byName.ContainsKey(name);
+    /// <summary>The same numbers with one class changed, for a trial or a test.</summary>
+    internal SpaceData With(string name, Func<SpaceClass, SpaceClass> change)
+        => new(new SortedDictionary<string, SpaceClass>(_byName, StringComparer.Ordinal) { [name] = change(this[name]) }, _weapons, Params) { Admirals = Admirals, Table = Table };
     public IEnumerable<string> Names => _byName.Keys;
 
     public static SpaceData Load(string dataDir) => Load(dataDir, SpaceParams.Load(Path.Combine(dataDir, "design")));

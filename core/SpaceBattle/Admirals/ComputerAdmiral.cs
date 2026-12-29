@@ -139,7 +139,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
         }
         // it counts from a while after the first contact, else a fleet that never gets a shot through dances for the rest of the battle
         if (_hurtAt < 0 && _stage == Stage.Fight) _hurtAt = _p.Tick + NeverHurtTicks;
-        if (_p.View.Trapped == null && (LosesAlone() || Drawn())) _enough = true; // a field lets nobody go: they fight on
+        if (_p.View.Trapped == null && (LosesAlone() || Drawn() || NoEnd())) _enough = true; // a field lets nobody go: they fight on
         if (_hurtAt < 0 || _p.Tick - _hurtAt <= EnoughTicks) return;
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (own * 100 < foes * WeakPercent && !Takes) _enough = true;
@@ -148,25 +148,30 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
 
     /// <summary>
     /// The last ship of its side has fought alone for longer than anybody dances, against one enemy or against several, and it has less left than they have: it goes home. Two worn ships pass each other again and again and strike a
-    /// few times each round; one such duel went on for ten minutes, until the time was over, and a Hauler without a shield flew round a Warrant and a Writ for six (T306). rule: m7-space-battle §30.6 (orders 217, 219)
+    /// few times each round; one such duel went on for ten minutes, until the time was over, and a Hauler without a shield flew round a Warrant and a Writ for six (T306). So does its last big ship, small ones beside it or not: those hurt
+    /// no big one (§12.13), and a Hauler with two Wasps flew round a Warrant with a Writ until the time was over. A fleet that never had more than one big ship is no rest of one. rule: m7-space-battle §30.6 (orders 217, 219, T788)
     /// </summary>
     private bool LosesAlone()
     {
-        if (_p.Own.Count != 1 || _p.Foes.Count == 0 || _stage != Stage.Fight || Cause != null) { _aloneAt = -1; return false; }
+        _mostBig = Math.Max(_mostBig, _p.Big.Count);
+        if (_p.Own.Count != 1 && !LastBig || _p.Foes.Count == 0 || _stage != Stage.Fight || Cause != null) { _aloneAt = -1; return false; }
         if (_aloneAt < 0) _aloneAt = _p.Tick;
-        return _p.Tick - _aloneAt > DanceTicks && Left(_p.Own[0].Class, _p.Own[0].Hull) * 100 < _p.Foes.Sum(f => Left(f.Class, f.Hull)) * WeakPercent;
+        return _p.Tick - _aloneAt > DanceTicks && _p.Own.Sum(s => Left(s.Class, s.Hull)) * 100 < _p.Foes.Sum(f => Left(f.Class, f.Hull)) * WeakPercent;
     }
-    private int _aloneAt = -1;                    // since when it is the last one of its side
+    /// <summary>One big ship is left of several, whatever small ones it still has.</summary>
+    private bool LastBig => _mostBig > 1 && _p.Big.Count == 1;
+    private int _aloneAt = -1, _mostBig;          // since when it is the last one of its side, or the last big one; and the most big ones it ever had
 
     /// <summary>
     /// Two of its ships are left against two at the most, for longer than anybody dances, it is not clearly the stronger side and does not win in time either: it breaks off and goes home. A Warrant and a Writ flew round a Grudge and a
     /// Hauler for eleven minutes, until the time was over (T306); one Warrant takes a tenth of such a hull in two minutes. Whoever stays looks again after as long. A fight that began so small is no rest of one, and the last one alone has
-    /// its own rule above. rule: m7-space-battle §30.6 (order 219, T783)
+    /// its own rule above. One big ship of several against two at the most, small ones beside them or not, is such a rest as well: a Warrant without engines and a Writ against a Grudge without engines, a Hauler and a Wasp, until the time was over.
+    /// rule: m7-space-battle §30.6 (order 219, T783, T788)
     /// </summary>
     private bool Drawn()
     {
         _most = Math.Max(_most, _p.Own.Count);
-        if (_most <= FewShips || _p.Own.Count != FewShips || _p.Foes.Count is 0 or > FewShips || _stage != Stage.Fight || Cause != null) { _fewAt = -1; return false; }
+        if (_most <= FewShips || !(_p.Own.Count == FewShips && _p.Foes.Count <= FewShips || LastBig && _p.Foes.Count(f => !f.Class.Small) <= FewShips) || _p.Foes.Count == 0 || _stage != Stage.Fight || Cause != null) { _fewAt = -1; return false; }
         long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull));
         if (_fewAt < 0) (_fewAt, _fewOwn, _fewFoes) = (_p.Tick, own, foes);
         if (_p.Tick - _fewAt <= DanceTicks) return false;
@@ -184,6 +189,25 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     private const int FewShips = 2, Faster = 2;   // so few are left of each side. DEFAULT
     private int _fewAt = -1, _most;               // since when, or when it looked last; and the most ships it ever had
     private long _fewOwn, _fewFoes;               // what both sides had left then
+
+    /// <summary>
+    /// No end in sight: the fight is ten minutes old, and at `Faster` times the pace of the last four neither side would be gone before the time is over. Then it breaks off, also as the stronger one: a Rake, a Hauler and three Wasps did not
+    /// get through the shield of one Warrant for eight minutes, and a Grudge and two Wasps took a hundredth a minute off a Decree that lay still, until the time was over (T306 with the hulls as they are drawn). Whoever stays looks again
+    /// after four minutes. Whoever fights about something stays, as above. rule: m7-space-battle §30.6 (order 217, T746)
+    /// </summary>
+    private bool NoEnd()
+    {
+        if (_stage != Stage.Fight || Cause != null || _p.Foes.Count == 0 || _foughtAt < 0 || _p.Tick - _foughtAt < LongTicks - DanceTicks) return false;
+        long own = _p.Own.Sum(s => Left(s.Class, s.Hull)), foes = _p.Foes.Sum(f => Left(f.Class, f.Hull)), since = _p.Tick - _longAt;
+        if (_longAt >= 0 && since <= DanceTicks) return false;
+        bool Ends(long was, long now) => now * since <= (was - now) * Faster * (_p.View.Data.Params.TickCap - _p.Tick);
+        bool ends = _longAt < 0 || Ends(_longOwn, own) || Ends(_longFoes, foes);
+        (_longAt, _longOwn, _longFoes) = (_p.Tick, own, foes);
+        return !ends;
+    }
+    private const int LongTicks = 6000;           // a battle in the middle is over after eight minutes. DEFAULT
+    private int _longAt = -1;                     // when it looked last whether an end is in sight
+    private long _longOwn, _longFoes;             // and what both sides had left then
 
     /// <summary>They can hurt nobody: there is nothing to wait for, and whoever waits lets them go. rule: m7-space-battle §30.3</summary>
     private bool Prey => _p.View.Helpless == 1 - _side;
