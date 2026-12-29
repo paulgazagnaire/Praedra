@@ -12,7 +12,7 @@ public sealed class Moon : SpaceMap
     public override string Id => "moon";
     public override string Title => "The Broken Moon";
     public override string Words => "Through the canyon is short, and a trap.";
-    public override SunLook Sun => new() { From = 312, Up = 24, Colour = new(1.0f, 0.955f, 0.90f), Strength = 1.6f, Above = new(0.050f, 0.050f, 0.066f), Below = new(0.034f, 0.030f, 0.042f), Fill = new(0.42f, 0.432f, 0.60f), FillUp = -0.8f }; // Fill: the planet's lit land, from below: it draws the lower edge and the folds of the dark sides, which were flat grey discs
+    public override SunLook Sun => new() { From = 312, Up = 24, Colour = new(1.0f, 0.955f, 0.90f), Strength = 1.6f, Above = new(0.034f, 0.033f, 0.038f), Below = new(0.022f, 0.019f, 0.023f), Fill = new(0.20f, 0.195f, 0.235f), FillUp = -0.80f }; // Fill: the planet's lit land, from below: it draws the lower edge and the folds of the dark sides, which were flat grey discs
     public override GasLook Gas => new() { Deep = new(0.0030f, 0.0030f, 0.0044f), Middle = new(0.022f, 0.022f, 0.029f), Bright = new(0.120f, 0.112f, 0.128f), Open = 0.93f, Banks = 0.70f, Shore = 0.20f, Fade = 0.0052f, Low = 420, Amount = 0.26f, Seed = 5, Veils = 0.12f, VeilColour = new(0.032f, 0.026f, 0.040f) };
 
     static readonly BodyLook Crust = BodyLook.Of(BodyStuff.Crust) with { Glow = new Vector3(2.4f, 0.17f, 0.070f), Dark = new(0.058f, 0.052f, 0.056f), Pale = new(0.20f, 0.18f, 0.172f), Dust = new(0.17f, 0.155f, 0.15f) };
@@ -95,7 +95,7 @@ public sealed class Moon : SpaceMap
     public override void More(Node3D root, SpaceSeen seen)
     {
         float k = seen.Wide ? SpaceMap.WidePlaces : 1; var m = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_canyon") }; seen.Dress(m); m.Put("half_size", new Vector2(1500, 3400) * k / SpaceLook.Unit);
-        var dust = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(7600, 11000) * k }, Position = new Vector3(0, -95, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; dust.MaterialOverride = SpaceDots.Lay(dust, seen, m, -55); root.AddChild(dust);
+        var dust = new MeshInstance3D { Mesh = new PlaneMesh { Size = new Vector2(7600, 11000) * k }, Position = new Vector3(0, -95, 0), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; dust.MaterialOverride = SpaceDots.Lay(dust, seen, m, -55, 2200); root.AddChild(dust);
         var bow = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_bow"), RenderPriority = -69 }); root.AddChild(new MeshInstance3D { Mesh = Ribbon(), Basis = seen.Sky, MaterialOverride = bow, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true });
         // embers: sparks of the core, thrown out of the canyon, slowly on their way
         var spark = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/moon_ember") }; seen.Dress(spark); var r = SpaceLook.Rng(88); const int Many = 520; var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, UseCustomData = true, Mesh = SpaceForms.Rock(33, 1.4f).Mesh, InstanceCount = Many };
@@ -105,6 +105,6 @@ public sealed class Moon : SpaceMap
             mm.SetInstanceTransform(i, new Transform3D(Basis.FromEuler(new Vector3(a, a * 2, a * 3)) * Basis.FromScale(Vector3.One * size), new Vector3(x * k, -110 - 520 * (float)(r() * r()), z * k))); mm.SetInstanceCustomData(i, new Color((float)r(), far, 0, 0));
         }
         root.AddChild(new MultiMeshInstance3D { Multimesh = mm, MaterialOverride = spark, LodBias = 8 * 14.5f, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        root.AddChild(new SpaceShafts(seen, new Vector3(0.080f, 0.072f, 0.088f), 0.09f, 140, 1, 2600));
+        root.AddChild(new SpaceShafts(seen, new Vector3(0.080f, 0.072f, 0.088f), 0.09f, 140, 1, 2600, feet: 2600));
     }
 }
