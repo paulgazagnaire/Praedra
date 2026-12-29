@@ -31,7 +31,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Every look: where a ship of the task that nobody knows of can be by now.</summary>
     private void Traces(SpaceTask task)
     {
-        int left = _p.View.TaskLeft; var known = _p.Foes.Where(f => task.Ships.Contains(f.Id)).ToList(); long pace = task.Ships.Max(i => _p.View.Data[_p.View.Scene.Ships[i].Class].TopSpeed);
+        int left = _p.View.TaskLeft; var known = _p.Foes.Where(f => task.Ships.Contains(f.Id)).ToList(); long pace = _p.View.TaskPace;
         if (_places.Length == 0)
         {
             if (_squares.Length == 0) Squares();
@@ -96,11 +96,11 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>
-    /// The big one of them stays in the line until a ship they came for is known: the one that is there first goes, and it changes only for one that is there in half the time. When no small ship is left to look, the fastest big one does.
+    /// The big one of them stays in the line until a ship they came for is known: the one that is there first goes, and it changes only for one that is there in half the time. When no small ship is left to look, the fastest big one does. On Easy only one goes that has no enemy.
     /// </summary>
     private void Gun(Party party, List<Known> prey, bool looks)
     {
-        bool Can(ShipView x) => !Picture.Drifts(x) && x.Order?.Kind != SpaceOrderKind.Retreat && !Grips(x) && !_parties.Exists(q => q != party && q.Gun == x.Id);
+        bool Can(ShipView x) => !Picture.Drifts(x) && x.Order?.Kind != SpaceOrderKind.Retreat && !Grips(x) && !(Beginner && AtOne(x)) && !_parties.Exists(q => q != party && q.Gun == x.Id);
         long When(ShipView x) => prey.Count == 0 ? -x.Class.TopSpeed : prey.Min(f => Math.Max(0, Costly(x, (f.M.Xmm, f.M.Ymm)) - x.Class.LongReachMm * 2L / 3)) * 1000 / x.Class.TopSpeed;
         var first = _p.Big.Where(Can).OrderBy(When).ThenByDescending(x => x.Class.LongReachMm).ThenBy(x => x.Id).FirstOrDefault();
         var at = prey.Where(f => prey.Count < _parties.Count(q => q.Gun >= 0) || !_parties.Exists(q => q != party && q.Gun >= 0 && q.At == f.Id));
@@ -111,6 +111,7 @@ public sealed partial class ComputerAdmiral
         {
             party.At = f.Id;
             if (!f.Seen || Picture.Far(s.Motion, f.M) > s.Class.LongReachMm) { Go(s, Meets(s, f)); return; }
+            if (Beginner) return; // there he takes the nearest, as always (§30.12)
             _hunters.Add(s.Id); _orders.RemoveAll(o => o.Ship == s.Id);
             if (s.Order is not { Kind: SpaceOrderKind.Attack } a || a.Target != f.Id) Give(SpaceOrder.Attack(s.Id, f.Id));
             return;
