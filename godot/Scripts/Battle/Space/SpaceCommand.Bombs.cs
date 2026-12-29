@@ -90,7 +90,7 @@ public partial class SpaceCommand
     void ShowBombs(BombWave w)
     {
         _panels = true; var from = (_eye.Look, _eye.Across); float most = Math.Min(Math.Max(_screen.CameraWidest, from.Across), _eye.Whole.Across); var on = w.From.Where(c => _view.Ship(c) != null).OrderBy(c => Apart(c, w.Ship)).ToArray(); (Vector3 Look, float Across)? to = null;
-        for (int n = on.Length; n >= 0 && to == null; n--) to = Meeting([w.Ship, .. on[..n]], from, most); _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to is { } there && (there.Look != _eye.Look || there.Across != _eye.Across)) _eye.Go(look: there.Look, across: there.Across);
+        for (int n = on.Length; n >= 0 && to == null; n--) to = Meeting([w.Ship, .. on[..n]], from, most); _panels = false; _restsAt = _mouse; _goal = null; _width = 0; if (to is { } there) StopShows(there);
     }
 
     // ---------------------------------------------------------------- on the field

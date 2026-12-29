@@ -95,7 +95,7 @@ public partial class SpaceCommand
         if (_saidPlaces < _places.Count && _open >= _places[_saidPlaces].There + 0.3f) Say();
         if (!_homewards && _place < _places.Count && _open >= _places[_place].There - Crosses) { _eye.Go(look: _places[_place].Look, across: _places[_place].Across, takes: Crosses, arc: 0.35f); _place++; }
         if (!_homewards && _open >= _leaves) Homewards(_comes.Length > 0 ? Home : Comes1(_eye.Turns)); if (_homewards && _open >= _leaves + Home) Stop();
-        void Stop() { _open = -1; _opened = _real; foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
+        void Stop() { _open = -1; _opened = _real; _restsAt = _mouse; /* a ship's outline with "Move as far as the edge" hung where the pointer lay from the click in the menu (the critic of build 35) */ foreach (var m in _comes) _s.Ships[m.Id].Stands = null; }
     }
     /// <summary>One line of news for each place.</summary>
     void Say() { var of = _places[_saidPlaces++].Of; Put(of[0].Id, $"{Capital(Counted(of.Select(m => m.Class.Name), true))} {(of.All(InDock) ? of.Length == 1 ? "lies in the docks." : "lie in the docks." : of.Length == 1 ? "has come out of the Deep." : "have come out of the Deep.")}", false); }
