@@ -29,8 +29,8 @@ public static class BeltWorld
     /// <summary>A plate of the crust: where it sat, how wide it is (radians), how far it has come away, how it has turned since.</summary>
     sealed record Plate(Vector3 At, float Wide, Vector3 Away, Basis Back, (Vector3 N, float D)[] Edges, Vector3 Middle);
 
-    /// <summary>Its shape. The shadows it throws on itself never change, so they come finished with it.</summary>
-    public static (SpaceForm Stone, Mesh Gems) Form(int seed, float fine)
+    /// <summary>Its shape, and where its greatest plates hang (middle and radius, in its own measure): no star may shine through them. The shadows it throws on itself never change, so they come finished with it.</summary>
+    public static (SpaceForm Stone, Mesh Gems, (Vector3 At, float Wide)[] Hides) Form(int seed, float fine)
     {
         var r = SpaceLook.Rng(seed); int s = seed * 53; float F1() => (float)r(); var x = Out.Cross(Vector3.Up).Normalized(); var y = Out.Cross(x);
         var pits = Enumerable.Range(0, 70).Select(_ => (N: Toward(r), R: 0.045f + 0.19f * (float)Math.Pow(r(), 3.0))).ToArray();
@@ -87,7 +87,7 @@ public static class BeltWorld
             float lit = n.Dot(from) < -0.1f ? 0 : 1, t = 0.04f; for (int i = 0; i < 18 && t < 2.4f && lit > 0.02f; i++) { float d = Bulk(p + n * 0.015f + from * t); lit = Math.Min(lit, 0.5f + 0.5f * d / (0.06f * t + 0.004f)); t += Math.Clamp(d, 0.035f, 0.5f); }
             return (bed * 0.95f, Math.Clamp(lit, 0, 1));
         }
-        var gems = System.Threading.Tasks.Task.Run(() => Grown(seed + 400, Body, Bulk)); return (Make(F, new Vector3(1.75f, 2.0f, 1.5f), 1 / fine, 0.22f, 0.03f, Own, Shows), gems.Result); // side by side: a player waits for both
+        var gems = System.Threading.Tasks.Task.Run(() => Grown(seed + 400, Body, Bulk)); return (Make(F, new Vector3(1.75f, 2.0f, 1.5f), 1 / fine, 0.22f, 0.03f, Own, Shows), gems.Result, [.. plates.OrderByDescending(k => k.Wide).Take(3).Select(k => (k.Middle, k.Wide * 1.05f))]); // side by side: a player waits for both
     }
 
     /// <summary>The crystals: a crust of small ones all over the walls of the hollow, shoulder to shoulder, and three families of great ones that grow out of it. Only those that a player can ever look at.</summary>
@@ -113,11 +113,11 @@ public static class BeltWorld
     }
 
     /// <summary>Puts it into the place. It hangs where the player sees it, however the place lies (<see cref="SpaceSeen.Sky"/>).</summary>
-    public static void Lie(Node3D root, SpaceSeen seen, (SpaceForm Stone, Mesh Gems) form)
+    public static void Lie(Node3D root, SpaceSeen seen, (SpaceForm Stone, Mesh Gems, (Vector3 At, float Wide)[] Hides) form)
     {
         var skin = new ShaderMaterial { Shader = SpaceLook.Shader("Maps/belt_world") }; skin.Put("grain", SpaceGrain.Of(BodyStuff.Stone)); skin.Put("day", seen.Sky * Day); seen.Dress(skin);
         root.AddChild(seen.Behind(new MeshInstance3D { Mesh = form.Stone.Mesh, Transform = new Transform3D(seen.Sky.Scaled(Vector3.One * Radius), seen.Sky * Middle), MaterialOverride = skin, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 2000 }));
         if (BeltGems.Of(seen) is { } grew) skin.Put("sheen", grew.Pale * 0.72f); if (BeltGems.Skin(seen, seen.Sky * Into) is not { } gem) { skin.Put("bare", 1.0f); skin.Put("into", seen.Sky * Into); } else root.AddChild(seen.Behind(new MeshInstance3D { Mesh = form.Gems, Transform = new Transform3D(seen.Sky.Scaled(Vector3.One * Radius), seen.Sky * Middle), MaterialOverride = gem, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off, IgnoreOcclusionCulling = true, ExtraCullMargin = 2000 }));
-        seen.Small.Msaa3D = Viewport.Msaa.Msaa4X; seen.Ball(seen.Sky * Middle, Radius * 0.99f); // no star shines through it; behind it lies nothing else that the big picture draws
+        seen.Small.Msaa3D = Viewport.Msaa.Msaa4X; seen.Ball(seen.Sky * Middle, Radius * 0.99f); foreach (var (at, wide) in form.Hides) seen.Ball(seen.Sky * (Middle + at * Radius), wide * Radius); // no star shines through it; behind it lies nothing else that the big picture draws
     }
 }

@@ -17,10 +17,10 @@ public sealed partial class SpaceDots : SubViewport
         _many = many; _mat = mat; UseHdr2D = true; Disable3D = true; TransparentBg = true; RenderTargetClearMode = ClearMode.Always; RenderTargetUpdateMode = UpdateMode.Always; Size = new Vector2I(64, 32); AddChild(_all = new ColorRect { Material = mat, Size = Size }); seen.Each += Follow;
     }
 
-    /// <summary>For a layer that is only light: the material of a sheet under the ships that adds it to the picture. The layer itself hangs on the sheet.</summary>
-    public static ShaderMaterial Lay(Node sheet, SpaceSeen seen, ShaderMaterial layer, int priority)
+    /// <summary>For a layer that is only light: the material of a sheet under the ships that adds it to the picture. The layer itself hangs on the sheet. feet: so many metres under the sheet a rock is wholly in it, and sinks in softly; 0: the sheet cuts it along a hard line.</summary>
+    public static ShaderMaterial Lay(Node sheet, SpaceSeen seen, ShaderMaterial layer, int priority, float feet = 0)
     {
-        var dots = new SpaceDots(seen, layer); sheet.AddChild(dots); var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_dots_lay"), RenderPriority = priority }); m.Put("seen", dots.GetTexture()); return m;
+        var dots = new SpaceDots(seen, layer); sheet.AddChild(dots); var m = seen.Dress(new ShaderMaterial { Shader = SpaceLook.Shader("space_dots_lay"), RenderPriority = priority }); m.Put("seen", dots.GetTexture()); if (feet > 0) { m.Put("behind", true); seen.Films.Add((dots.GetTexture(), ((Node3D)sheet).Position.Y, feet)); } return m;
     }
 
     void Follow(SpaceSeen s)
