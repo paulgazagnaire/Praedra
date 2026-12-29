@@ -36,8 +36,10 @@ public partial class SpaceCommand
     {
         var can = _chosen.Where(i => _view.Ship(i) is { CannotLeave: null }).ToArray(); if (can.Length == 0) return $"Retreat. {Why(_view.Ship(_chosen[0])?.CannotLeave ?? "")}: it cannot leave."; if (can.All(Retreats)) return $"Retreat. The {Named()} {(_chosen.Count == 1 ? "is" : "are")} leaving; any other order keeps {(_chosen.Count == 1 ? "it" : "them")} here.";
         int last = _shown == null || _shown.Ways.Length < can.Length ? -1 : _shown.Ways.Any(w => w.LeavesAt < 0) ? -1 : _shown.Ways.Max(w => w.LeavesAt); string gone = last < 0 ? "" : $" {(can.Length == 1 ? "Gone" : "The last one is gone")} in {Mathf.CeilToInt(last * SpaceLog.Tenth - _clock)} s.";
-        return $"Retreat. To the edge of the field, and out of the battle.{gone}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
+        return $"Retreat. To the edge of the field, and out of the battle.{gone}{can.Count(Shines) switch { 0 => "", 1 => " Its drive shines: they see it, unless a rock hides it.", _ => " Their drives shine: they see them, unless a rock hides them." }}{(can.Any(i => !Set(i).IsEmpty) ? " Shift: after its waypoints." : "")}";
     }
+    /// <summary>A ship the escort is about: with the order to leave its drive gives it away. rule: m7-space-battle §31.7</summary>
+    bool Shines(int ship) => _view.Data.Params.GuardedShine && _view.Scene.Task is { Kind: Rules.SpaceTaskKind.Escort } task && task.Ships.Contains(ship);
     /// <summary>The pointer is on the button: what it would order is shown before the click, as everything else is.</summary>
     bool OnRetreat => _ready && !Over && _overPanel && _orderBar.At(Pointer) is { Name: "Retreat" or "home" };
 

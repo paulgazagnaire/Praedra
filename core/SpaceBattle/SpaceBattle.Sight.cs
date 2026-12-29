@@ -104,8 +104,9 @@ public sealed partial class SpaceBattle
         }
     }
 
-    /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. In a battle of the campaign the drive of a ship that leaves shines too: it charges. rule: m7-pursuit §C4, m7-campaign-battles §Who runs</summary>
-    private bool Shines(SpaceShip x) => x.Squadron == null && (Scene.HotSide >= 0 && Tick < Data.Params.HotDriveTicks || Scene.Charges && Retreats(x) && CannotLeave(x) == null);
+    /// <summary>In a chase the drives of the hunted shine until they are cold, and those of the hunters for as long: they have just come out of the Deep behind them. A rock hides it. In a battle of the campaign the drive of a ship that leaves shines too: it charges. So does that of a ship an escort is about, in any battle. rule: m7-pursuit §C4, m7-campaign-battles §Who runs, m7-space-battle §31.7</summary>
+    private bool Shines(SpaceShip x) => x.Squadron == null && (Scene.HotSide >= 0 && Tick < Data.Params.HotDriveTicks || (Scene.Charges || Guarded(x)) && Retreats(x) && CannotLeave(x) == null);
+    private bool Guarded(SpaceShip x) => Data.Params.GuardedShine && Scene.Task is { Kind: SpaceTaskKind.Escort } task && task.Ships.Contains(x.Id);
 
     // ---- the end. rule: m7-space-battle §15
 
