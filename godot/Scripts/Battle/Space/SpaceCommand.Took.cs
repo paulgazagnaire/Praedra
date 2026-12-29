@@ -82,12 +82,15 @@ public partial class SpaceCommand
         var all = (_took.GetValueOrDefault(ship) ?? []).GroupBy(t => t.Who).Select(g => (Who: g.Key, Hull: g.Sum(t => t.Hull))).OrderByDescending(g => g.Hull).ThenBy(g => g.Who, System.StringComparer.Ordinal).ToArray();
         return all.Length == 0 ? "" : all.Length > 1 && all[1].Hull * 2 >= all[0].Hull ? $"{all[0].Who} and {all[1].Who}" : all[0].Who;
     }
+    readonly Dictionary<int, int> _lostTo = new(); /// <summary>For the check: the enemy ship that the line of its loss is about, its squadrons counted with it, -1: nobody known.</summary>
+    public int LostToWhom(int ship) => _lostTo.GetValueOrDefault(ship, -1);
     /// <summary>
     /// Who destroyed a ship of his, for the line of its loss: the one enemy that took the most of its hull in the whole battle, as the end card counts it (QA-264: "lost to the Decree" in the news, "Mandate, destroyed a Rake" on the card; the line knew only the last half minute),
     /// and the next one when that one did at least half as much. "bombers" is one whose squadrons did most of its share. When somebody whom nobody saw did more than all of them, what the last half minute tells.
     /// </summary>
     string LostTo(int ship)
     {
+        if (_tookBy.Any(t => t.Key.Ship == ship)) _lostTo[ship] = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).OrderByDescending(g => g.Sum(t => t.Value)).ThenBy(g => g.Key).First().Key;
         var by = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).Select(g => (Foe: g.Key, Hull: g.Sum(t => t.Value), Wing: g.Where(t => t.Key.Wing).Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.Foe).ToArray();
         if (by.Length == 0 || _tookAll.GetValueOrDefault((ship, "")).Hull > by.Sum(g => g.Hull)) return TakenBy(ship); long torpedoes = _tookAll.GetValueOrDefault((ship, "torpedoes")).Hull, guns = _tookAll.GetValueOrDefault((ship, "squadrons")).Hull;
         string Class((int Foe, long Hull, long Wing) g) => _log.Ships[g.Foe].Class; string Name((int Foe, long Hull, long Wing) g) => g.Wing * 2 > g.Hull ? torpedoes >= guns ? "bombers" : "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == Class(g)) == 1 ? $"the {Class(g)}" : SpaceDeed.Many([Class(g)]);

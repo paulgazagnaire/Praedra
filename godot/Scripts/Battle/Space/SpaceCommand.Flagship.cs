@@ -45,7 +45,7 @@ public partial class SpaceCommand
         return get == all ? $"{(all == 2 ? "both" : $"all {Said(all)}")} can still get out" : $"{Said(get)} of your {Said(all)} can still get out";
     }
     /// <summary>Which of them, in the list, while the question stands and only some of them can: he may send those and fight on with the others. Counted in the same table: of 46 named 38 got out, of the 21 others 7 (the critic of 29 December: "say which").</summary>
-    string OutRow(int ship) => AsksRest && _homeGets > 0 && _homeGets < _rest1.Length && _rest1.Contains(ship) ? _homeWho.Contains(ship) ? "Can still get out" : "May not get out" : null;
+    string OutRow(int ship) => (LostFlag >= 0 || AsksBurnt) /* as long as it stands: one of them sent home is no answer for the others */ && _homeGets > 0 && _homeGets < _rest1.Length && _rest1.Contains(ship) && !Retreats(ship) ? _homeWho.Contains(ship) ? "Can still get out" : "May not get out" : null;
     /// <summary>What comes of either, as it was counted: two lines, and both are buttons. How many such battles are still won is no number: ten of 44, but four of them are won as well when everybody goes home (No Way Out), so "one in four" promised too much (the critic).</summary>
     string[] HomeOrOn()
     {
