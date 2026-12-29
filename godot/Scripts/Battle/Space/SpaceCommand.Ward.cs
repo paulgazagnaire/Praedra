@@ -40,6 +40,18 @@ public partial class SpaceCommand
     /// <summary>For the checks: in so many seconds this ship can be gone.</summary>
     public float GoneIn(int ship) => GoneAt(ship).At - _clock;
 
+    // ---------------------------------------------------------------- somebody looks for it
+
+    bool _soughtTold, _foundTold; /// <summary>For the checks: he was told that somebody looks for it, and that it is found.</summary>
+    public bool SoughtTold => _soughtTold; public bool FoundTold => _foundTold;
+    /// <summary>Once in a battle each: a small enemy flies along the edge and looks for the ship he has to bring home, and one sees it while nobody guards it. Else it is shot out there and he does not know why. rule: m7-space-battle §30.9</summary>
+    void TellSought()
+    {
+        if (Duty == null || !OnGuard) return;
+        if (!_foundTold && Rules.RimWatch.Found(_view, Side) is >= 0 and var it) { _foundTold = _soughtTold = true; Put(it, $"Your {Which(it)} is found: they see it, and no big ship of yours is near.", true); }
+        if (!_soughtTold && Rules.RimWatch.LooksFor(_view, Side) is >= 0 and var by) { _soughtTold = true; Put(by, $"An enemy {Which(by)} flies along the edge: it looks for {Lowered(Listed(Duty.Ships.Where(i => _view.Ship(i) is { } s && (s.SeenBy >> 1 - Side & 1) == 0)))}.", true); /* one that they see already nobody has to look for */ }
+    }
+
     // ---------------------------------------------------------------- somebody shoots at it
 
     readonly List<(int Tick, int Ship, int By, Rules.GunKind Gun, long Harm)> _atWard = new(); const int WardLasts = 30; // ticks: so long a hit counts as fire that goes on

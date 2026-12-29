@@ -89,7 +89,7 @@ public partial class SpaceCommand
             if (least < 1e9f) _edge.Add((id, best, (on - best).LengthSquared() > 4 ? (on - best).Normalized() : way, box));
         }
         // the place the fight is about, while its name lies outside the picture or under a list
-        if (Duty?.Place is { } goal && OnScreen(PlaceName(goal)) is var there && (!Shown(there) || Taken().Any(r => r.HasPoint(there))))
+        if (Duty?.Place is { } goal && OnScreen(PlaceName(goal)) + new Vector2(0, _below) /* where its name stands now: it had slipped into the picture and stood there twice */ is var there && (!Shown(there) || Taken().Any(r => r.HasPoint(there))))
         {
             var (ideal, way) = IdealOf(there); float text = SpacePane.Wide(_aboutPlace, letters) + AboutWide, least = 1e9f; foreach (var p in Round(ideal)) { float off = p.DistanceTo(ideal); if (off >= least) continue; var b = Box(p, text); if (_nameBoxes.Any(o => o.Intersects(b))) off += 4000; if (off >= least || taken.Any(r => r.HasPoint(p)) || blocks.Any(r => r.Intersects(b)) || _edge.Any(e => e.Box.Grow(4 * k).Intersects(b))) continue; least = off; _placeMark = (p, (there - p).LengthSquared() > 4 ? (there - p).Normalized() : way, b); }
         }

@@ -136,8 +136,12 @@ public partial class Main
         var first = Gs.PlayOrder.ToArray(); Gs.PlayDrag(1, 0); Expect(Gs.PlayOrder.SequenceEqual(first.Reverse()) && Card().Contains("Two more wait: Bond, Writ."), "dragged past the other one it comes first: " + Card().Replace("\n", " / "));
         Leave();
 
+        // whoever got away from a battle before may be caught at another world on the same day, today or tomorrow: those battles are fought first, as in Come
+        void Others(string but) { for (int k = 0; k < 9 && Gs.BattleOpen && Gs.BattleAt != but; k++) Leave(); }
+        Others("");
+
         // nothing to hurt them with: it is about who gets away
-        Meet(free[7], "Bond,Writ", "Rake,Snare"); Gs.PlayDay(); led = Card().Replace("\n", " / "); told = Gs.PlayForecast(); GD.Print("  card: " + led + " / " + told);
+        Meet(free[7], "Bond,Writ", "Rake,Snare"); Gs.PlayDay(); Others(free[7]); led = Card().Replace("\n", " / "); told = Gs.PlayForecast(); GD.Print("  card: " + led + " / " + told);
         Expect(Gs.BattleOpen && led.Contains("can only run.") && told != null && (told.StartsWith("You are likely to lose ", StringComparison.Ordinal) || told == "They are likely to get away."), "ships without a gun: how many get away: " + told);
         // and with an enemy there whose field lets nobody go, the card and the report say so. rule: m7-space-battle §21
         Expect(led.Contains("Their Snare lets no ship jump away until it is destroyed."), "the card says who keeps them there: " + led); int then = Gs.S.Messages.Count; if (Gs.Click("Leave")) Gs.PlayAdmiral();

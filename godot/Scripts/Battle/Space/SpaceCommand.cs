@@ -165,7 +165,7 @@ public partial class SpaceCommand : Control
                 case Rules.ShieldChanged or Rules.ShipDestroyed or Rules.ShipLeft: Listen(e); break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }
-        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); TellBeaten(); Leavers(); Behind(); if (!Watching && !Over) { TellWaits(); TellHeld(); } Moments(events); MindStrays();
+        foreach (var e in events) if (!_log.AboutCraft(e)) Tell(e); else TellCraft(e); TellBeaten(); Leavers(); Behind(); if (!Watching && !Over) { TellWaits(); TellHeld(); TellSought(); } Moments(events); MindStrays();
         foreach (int i in _awaits.Where(i => _view.Ship(i)?.Order == null).ToArray()) { _awaits.Remove(i); if (!_newest.ContainsKey(i)) _held.Remove(i); }
     }
 

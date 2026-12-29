@@ -81,6 +81,11 @@ public sealed record SpaceParams
     public int OneSideOfRocks { get; init; } = 2;
     /// <summary>Big ships that hunt one enemy together come abreast, each at its own place beside the mark; off: all to the one mark. rule: m7-space-battle §35.2 (order 184)</summary>
     public bool HuntsAbreast { get; init; } = true;
+    /// <summary>A small ship that a person sent at an enemy together with a big one covers against him again when the hunt had found nobody and he comes into sight; off: it stays a plain escort. rule: m7-space-battle §35.5 (QA-267)</summary>
+    public bool CoversAgain { get; init; } = true;
+
+    /// <summary>Of big ships that get their orders to go somewhere in the same tick, the smaller gives up its flight for the bigger one's only when that one has done looking; off: each time it finds a better way. rule: m7-space-battle §7.10</summary>
+    public bool WaitsForItsChoice { get; init; } = true;
 
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
@@ -185,6 +190,8 @@ public sealed record SpaceParams
     public bool Fog { get; init; } = true;
     /// <summary>A ship in gas sees this share of its range. Paul, brief (audit 10). rule: m7-space-battle §13.1</summary>
     public int GasSightPercent { get; init; } = 25;
+    /// <summary>An attack flies round a cloud only when that way is no longer than so many percent of the way through it; 0 = however long it is. Admiral (order 234). rule: m7-space-battle §10.9</summary>
+    public int RoundGasPercent { get; init; } = 110;
     /// <summary>A ship that fires, and one that is held back by a ship it does not see, is shown for this long after. Brief (audit 10); fire from anywhere: Admiral (42, ruling 3). rule: m7-space-battle §13.5, §6.5</summary>
     public int RevealTicks { get; init; } = 100;
 
@@ -255,6 +262,8 @@ public sealed record SpaceParams
     public int CiwsThinPercent { get; init; } = 100;
     /// <summary>So many points of CIWS damage at the bare engines of an armoured ship are one engine hit. Paul's card, Admiral (61). rule: m7-space-battle §12.10</summary>
     public int EngineBitePoints { get; init; } = 100;
+    /// <summary>A ship in its dock that is all that is left of its side gives up when an armed enemy has had it in reach for so long; 0 = never. Admiral (order 242). rule: m7-space-battle §31.8</summary>
+    public int DockGivesUpTicks { get; init; } = 600;
     /// <summary>One side could not hurt any enemy for this long, and the other one could: it has lost; 0 = it fights to the last ship. Admiral (63). rule: m7-space-battle §15.3</summary>
     public int HelplessTicks { get; init; } = 150;
     /// <summary>... but not while a ship of that side has lost hull within so many ticks: whoever is being shot to pieces has not got away; 0 = at once. rule: m7-space-battle §15.3 (QA-238)</summary>
@@ -271,6 +280,8 @@ public sealed record SpaceParams
     public int HotDriveTicks { get; init; } = 1200;
     /// <summary>In a battle of the campaign nobody can jump for so long from the start, on either side, whoever leads it: a jump drive has to charge first, and that is when the other side can reach them. DEFAULT (Admiral 2026-12-26: "runs in the battle, with its jump drives still to be charged"). rule: m7-campaign-battles §Who runs</summary>
     public int ChargeTicks { get; init; } = 1200;
+    /// <summary>In a fight about ships that must get away their drives shine from the order to leave on, as those of everybody do in a battle of the campaign (<see cref="SpaceScene.Charges"/>): who sends them off at once is seen from everywhere, only a rock hides them. The same for both sides. off = nobody knows of it until the count at the edge. Admiral (board, 2026-12-29). rule: m7-space-battle §31.7</summary>
+    public bool GuardedShine { get; init; } = true;
     /// <summary>A hunted side that a computer leads runs in two parties: the places where they come to the edge lie so far apart, when the field has such places. 0 = all by the nearest edge. rule: m7-pursuit §C4b</summary>
     public int DoorsApartM { get; init; } = 4000;
     /// <summary>The hunters come out of the Deep behind the hunted, so much of the reach of their longest gun away that can hurt one of them. DEFAULT. rule: m7-pursuit §C3</summary>
@@ -353,6 +364,10 @@ public sealed record SpaceParams
     public bool FightsOn { get; init; } = true;
     /// <summary>A ship leaves a target that it took by itself, out of sight or small, for a better one in reach, once in so many ticks at most; 0: it never does. Admiral (order 147). rule: m7-space-battle §9</summary>
     public int TurnsTicks { get; init; } = 100;
+    /// <summary>A ship lets go of an enemy that it took by itself when that one has been out of its reach for so many ticks and another one is in reach; 0: it never does. Admiral (order 231). rule: m7-space-battle §9</summary>
+    public int LetsGoTicks { get; init; } = 30;
+    /// <summary>And for so many ticks it does not choose that one again, unless it comes back into reach. Admiral (order 231). rule: m7-space-battle §9</summary>
+    public int ShunsTicks { get; init; } = 100;
     /// <summary>Nobody could hurt anybody for this long: the battle ends without a winner. Today. rule: m7-space-battle §15.2</summary>
     public int NoFightTicks { get; init; } = 300;
 
