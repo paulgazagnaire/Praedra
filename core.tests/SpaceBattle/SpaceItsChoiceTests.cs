@@ -6,7 +6,7 @@ using SB = Praedra.Core.SpaceBattle.SpaceBattle;
 
 namespace Praedra.Core.Tests.SpaceBattle;
 
-/// <summary>A big ship gives up its flight for a bigger friend only when that one has done looking for its own. rule: m7-space-battle §7.10</summary>
+/// <summary>Of big ships that get their orders in the same tick the smaller gives up its flight for the bigger one only when that one has done looking for its own. rule: m7-space-battle §7.10</summary>
 public class SpaceItsChoiceTests(ITestOutputHelper output)
 {
     private static readonly string Design = Path.Combine(TestData.RepoRoot, "data", "design");
@@ -23,6 +23,32 @@ public class SpaceItsChoiceTests(ITestOutputHelper output)
         output.WriteLine($"another way in the first 5 s {early} times, {before} without; in the 25 s after {later}, {beforeLater} without");
         Assert.True(before >= 15 && early * 3 <= before, $"{early} of {before}");
         Assert.True(later * 4 >= beforeLater * 3, $"later {later} of {beforeLater}");
+    }
+
+    // m7-space-battle T860: the same four with four Writs, 24 starts. While a bigger one waits to ask a big friend it asks the small ones once, not in every tick (a critic found it: up to 51 ticks running, and no Writ could finish looking)
+    [Fact]
+    public void TheSmallOnesAreAskedOnce()
+    {
+        var data = SpaceData.Load(Path.Combine(TestData.RepoRoot, "data"), SpaceParams.Load(Design) with { Guns = false });
+        var fight = Wrecks with { Fleets = ImmutableArray.Create(SpaceFleet.Parse("Mandate+Decree II+Statute+Warrant+Writ*4"), SpaceFleet.Parse("Rake")) };
+        var longest = new int[24];
+        Parallel.For(0, longest.Length, k =>
+        {
+            ulong start = (ulong)k + 1;
+            var b = SB.Create(fight.Scene(Design, data, start), data, start, false, true);
+            var own = b.Ships.Where(s => s.Side == 0).ToList();
+            long x = (long)own.Average(s => s.M.Xmm);
+            foreach (var s in own) b.Submit(SpaceOrder.Move(s.Id, (2 * x - s.M.Xmm, s.M.Ymm + 6000 * M)));
+            var running = new int[b.Ships.Count];
+            for (int t = 0; t < 100; t++)
+            {
+                var had = own.ToDictionary(s => s.Id, s => s.Search);
+                b.Step();
+                foreach (var s in own) longest[k] = Math.Max(longest[k], running[s.Id] = s.Search != null && had[s.Id] != null && s.Search != had[s.Id] ? running[s.Id] + 1 : 0);
+            }
+        });
+        output.WriteLine($"a search begun anew in so many ticks running, by start: {string.Join(' ', longest)}");
+        Assert.True(longest.Max() < 3, string.Join(' ', longest));
     }
 
     /// <summary>How often a big ship that had a flight took another one because somebody was in its way: in the first five seconds after the order, and in the 25 after those.</summary>
