@@ -156,6 +156,27 @@ public class SpaceBrokenTests(Xunit.Abstractions.ITestOutputHelper output)
         if (goes) { Assert.Equal(3, home.Count); Assert.All(home.Values, t => Assert.InRange(t, cap - 2400, cap - 2300)); } else { Assert.Empty(home); Assert.True(b.Ships[3].Gone); }
     }
 
+    // m7-space-battle T794: the scene of T789 with 45 thousandths. The fight begins only after ten minutes, or after nearly sixteen: there is a last look all the same, and the pace is taken over a minute at least. And with a Decree
+    // that three hits on its engines have left with half its speed: it needs more than four minutes, so all of them set out earlier, and are home. (The critic of T789: no last look at all, and the Decree on its way when the time was over.)
+    [Theory, InlineData("Warrant", 0, 6100, 9600), InlineData("Warrant", 0, 9400, 10000), InlineData("Decree", 3, 0, 7200)]
+    public void ALastLookForLateFightsAndSlowShips(string big, int hits, int from, int soonest)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, At(big, -1000, -2500, 0), At("Warrant", 0, -2500, 0), At("Warrant", 1000, -2500, 0), At("Grudge", 0, 2500, 180));
+        b.Ships[0].Systems[(int)SpaceSystem.Engines] = hits; b.Ships[3].Hull /= 2; long hit = b.Ships[3].Hull * 45 / 1000;
+        ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7), foe = new SimpleEnemy(1); var set = new SortedDictionary<int, int>(); int takes = 0;
+        while (b.Result == null)
+        {
+            b.Step();
+            if (b.Tick < from) continue;
+            if (b.Tick % 600 == 0 && b.Ships[3].Hull > hit) b.Ships[3].Hull -= hit;
+            foreach (var o in head.Think(b.View(0))) { if (o.Kind == SpaceOrderKind.Retreat && set.TryAdd(o.Ship, b.Tick) && o.Ship == 0) takes = WayOut.Takes(b.View(0), 0); b.Submit(o); }
+            foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+        }
+        output.WriteLine($"{b.Tick / 10} s, {b.Result}; home: {string.Join(" ", set.Values.Select(t => $"{t / 10} s"))}; the {big} needs {takes} s");
+        Assert.Equal(3, set.Count); Assert.InRange(set.Values.Min(), soonest, soonest + 2400); Assert.NotEqual(SpaceEndReason.Cap, b.Result.Reason);
+        if (hits > 0) Assert.True(takes > 240 && set.Values.Min() < 9600, $"{takes} s, set out at {set.Values.Min()}");
+    }
+
     // m7-campaign-battles CB60: whoever guards a harvester does not go home because nothing is decided, nor as the weaker one who hits nobody: with its last ship gone the harvester falls. The scenes of T746 and of a lone Warrant
     // against two, shells that do next to nothing
     [Theory, InlineData(true, false), InlineData(true, true), InlineData(true, true, 10), InlineData(false, false), InlineData(false, true), InlineData(false, true, 10)]
