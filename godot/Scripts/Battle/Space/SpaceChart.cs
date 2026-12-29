@@ -286,7 +286,8 @@ public static partial class SpaceChart
             default: // The Shallows: one great bank on the side of the sun, a dark channel through the middle, shreds beyond it (and the planet: World)
             {
                 float bend = Fbm(u * 1.3f + 1.7f, v * 1.3f + 9.2f, 5) - 0.5f, folds = Fbm(u * 3.1f + v * 1.2f + bend * 1.7f, v * 4.2f + 4 - bend, 5), sun = -0.80f * u - 0.60f * v, bank = Step(0.02f, 0.62f, sun + 1.5f * bend), shreds = Step(0.34f, 0.95f, -sun + 2.0f * bend) * 0.42f;
-                return (0.04f + (bank * 0.95f + shreds) * (0.25f + 0.95f * Step(0.30f, 0.75f, folds)), false);
+                float lamp = MathF.Exp(-((u + 0.50f) * (u + 0.50f) + (v - 0.23f) * (v - 0.23f)) * 11); // the cloud shines on the gas round it
+                return (0.04f + (bank * 0.62f + shreds) * (0.25f + 0.95f * Step(0.30f, 0.75f, folds)) + 0.62f * lamp * (0.55f + 0.7f * folds), false);
             }
         }
     }

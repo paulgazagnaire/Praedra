@@ -68,8 +68,8 @@ public partial class SpaceCommand
     /// <summary>Nothing lies there that the ship's hull would touch: no rock, no ship.</summary>
     bool Free(int ship, Vector3 at)
     {
-        if (_view.Ship(ship) is not { } s) return true; float room = s.Class.RockRoomMm / 1000f, half = s.Class.LengthMm / 2000f; foreach (var c in _view.Scene.RockCircles) if (SpaceLog.Place(c.X, c.Y).DistanceTo(at) < c.R / 1000f + room) return false;
-        foreach (var o in _view.Ships) if (o.Id != ship) { float far = half + o.Class.LengthMm / 2000f + 200; if (_s.Ships[o.Id].Flight.Place(_clock).DistanceTo(at) < far || PlanOf(o.Id) is { } plan && Place(plan.Rest).DistanceTo(at) < far) return false; } return true;
+        if (_view.Ship(ship) is not { } s) return true; float room = s.Class.RockRoomMm / 1000f, half = s.Class.BoxLengthMm / 2000f; foreach (var c in _view.Scene.RockCircles) if (SpaceLog.Place(c.X, c.Y).DistanceTo(at) < c.R / 1000f + room) return false;
+        foreach (var o in _view.Ships) if (o.Id != ship) { float far = half + o.Class.BoxLengthMm / 2000f + 200; if (_s.Ships[o.Id].Flight.Place(_clock).DistanceTo(at) < far || PlanOf(o.Id) is { } plan && Place(plan.Rest).DistanceTo(at) < far) return false; } return true;
     }
 
     /// <summary>

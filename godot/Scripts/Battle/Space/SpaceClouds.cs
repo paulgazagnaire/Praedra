@@ -68,6 +68,8 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public float Pale { get; init; }
     /// <summary>Flashes a minute; 0: no lightning. And their colour.</summary>
     public float Lightning { get; init; } public Vector3 Bolt { get; init; } = new(0.85f, 0.80f, 1.0f);
+    /// <summary>A light that never goes out, deep in the cloud, in the colour of its bolts: where (metres) and how bright (W, 0 to 1). It breathes slowly. A cloud has either this or lightning.</summary>
+    public Vector4 Within { get; init; }
     /// <summary>The size of its bulges (smaller number, bigger bulges) and how hard its edge is.</summary>
     public float Coarse { get; init; } = 0.62f; public float Hard { get; init; } = 1.7f;
     /// <summary>How much of the nearest detail it shows: 1 crisp small heads, less: softer.</summary>
@@ -94,7 +96,7 @@ public sealed record CloudLook(params (float X, float Z, float R)[] Rounds)
     public CloudLook Wide()
     {
         const float P = SpaceMap.WidePlaces; float S = Beyond ? P : SpaceMap.WideSizes, x = (Rounds.Min(r => r.X - r.R) + Rounds.Max(r => r.X + r.R)) / 2, z = (Rounds.Min(r => r.Z - r.R) + Rounds.Max(r => r.Z + r.R)) / 2; float X(float v) => x * P + (v - x) * S; float Z(float v) => z * P + (v - z) * S;
-        (float, float, float)[] Out((float X, float Z, float R)[] all) => all.Select(r => (X(r.X), Z(r.Z), r.R * S)).ToArray(); return this with { Rounds = Out(Rounds), Heads = Out(Heads), Stars = Stars.Select(s => s with { X = X(s.X), Z = Z(s.Z), Reach = s.Reach * S }).ToArray() };
+        (float, float, float)[] Out((float X, float Z, float R)[] all) => all.Select(r => (X(r.X), Z(r.Z), r.R * S)).ToArray(); return this with { Rounds = Out(Rounds), Heads = Out(Heads), Stars = Stars.Select(s => s with { X = X(s.X), Z = Z(s.Z), Reach = s.Reach * S }).ToArray(), Within = Within.W > 0 ? new(X(Within.X), Within.Y, Z(Within.Z), Within.W) : Within };
     }
     /// <summary>With the colours it does not name taken from the gas it stands in.</summary>
     internal CloudLook In(GasLook gas) { gas ??= new(); var c = gas.Middle.Lerp(gas.Bright, 0.72f); return this with { Lit = Lit ?? c * 4.2f + Vector3.One * 0.015f, Edge = Edge ?? c * 2.6f, Body = Body ?? c * 0.62f, Deep = Deep ?? c * 0.16f }; }
@@ -343,7 +345,7 @@ public partial class SpaceClouds : Node3D
     static void Dye(ShaderMaterial m, Block b)
     {
         var l = b.Look; m.Put("block", b.Fog); m.Put("fine_map", SkyNoise.Fine); m.Put("at", b.At); m.Put("half_size", b.Half); m.Put("hard", l.Hard); m.Put("grain", l.Grain); m.Put("wind", l.Wind); m.Put("thick", l.Thick); m.Put("thin", Thin(l));
-        m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("in_shade", l.InShade); m.Put("bolt", l.Bolt); m.Put("pale", l.Pale); m.Put("threads", l.Form is CloudLook.Shape.Wisp or CloudLook.Shape.Dust ? 1f : 0f);
+        m.Put("lit", l.Lit!.Value); m.Put("edge", l.Edge!.Value); m.Put("body", l.Body!.Value); m.Put("deep", l.Deep!.Value); m.Put("in_shade", l.InShade); m.Put("bolt", l.Bolt); m.Put("pale", l.Pale); m.Put("within", l.Within.W > 0 ? 1f : 0f); m.Put("threads", l.Form is CloudLook.Shape.Wisp or CloudLook.Shape.Dust ? 1f : 0f);
         var glow = l.Stars.Length == 0 ? Vector3.Zero : l.Stars.Aggregate(Vector3.Zero, (a, s) => a + s.Colour) / l.Stars.Length; m.Put("glow", glow); m.Put("up", l.High / U); m.Put("loose", l.Loose); m.Put("sky", l.Stars.Length == 0 ? l.Sky : 0f); m.Put("down", Math.Min(l.Down / U, -Gas + 3));
     }
 
@@ -436,12 +438,12 @@ public partial class SpaceClouds : Node3D
     static void Inside(float at, float way, float half, ref float from, ref float to) { if (MathF.Abs(way) < 1e-5f) { if (MathF.Abs(at) > half) to = -1; return; } float a = (-half - at) / way, b = (half - at) / way; from = Math.Max(from, Math.Min(a, b)); to = Math.Min(to, Math.Max(a, b)); }
     public CloudLook Look(int cloud) => _clouds[cloud].Block.Look;
 
-    /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach).</summary>
-    public void Show(float t, Action<Vector3, Vector3, float> light = null)
+    /// <summary>One picture: its moment. light: told where a flash lights the gas and the hulls (metres, colour, reach). haze: the same for a light that never goes out; the gas only, its rocks and hulls have a lamp that stands there (<see cref="SpaceMap.More"/>).</summary>
+    public void Show(float t, Action<Vector3, Vector3, float> light = null, Action<Vector3, Vector3, float> haze = null)
     {
         for (int i = 0; i < _clouds.Count; i++)
         {
-            var (b, m, half) = _clouds[i]; var (at, bright) = Bolt(b, i, t); var flash = new Vector4(at.X, at.Y, at.Z, bright); m.Put("flash", flash); half.Put("flash", flash); if (bright > 0.02f) light?.Invoke(at * U, b.Look.Bolt * (3.2f * bright), 1500);
+            var (b, m, half) = _clouds[i]; var (at, bright) = Bolt(b, i, t); var flash = new Vector4(at.X, at.Y, at.Z, bright); if (b.Look.Within is { W: > 0 } own) { float now = own.W * (1 + 0.07f * MathF.Sin(t * 0.7f)); flash = new(own.X / U, own.Y / U, own.Z / U, now); haze?.Invoke(new(own.X, own.Y, own.Z), b.Look.Bolt * (1.15f * now), 3600); } m.Put("flash", flash); half.Put("flash", flash); if (bright > 0.02f) light?.Invoke(at * U, b.Look.Bolt * (3.2f * bright), 1500);
         }
     }
 }
