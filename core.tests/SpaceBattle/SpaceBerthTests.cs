@@ -271,10 +271,13 @@ public class SpaceBerthTests(ITestOutputHelper output)
 
     // m7-space-battle T750 (QA-262), as most people do it: a plain click, nobody says where the nose is to point. The ship flies there, and where it comes to rest it lies beside the foot too. 15 m: it arrives a little off the way that was reckoned
     [Theory]
-    [InlineData(0)]
-    [InlineData(1)]
-    [InlineData(2)]
-    public void NobodyComesToRestOnAFoot(int which)
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(0, true)] // as in the running game: the way is on the screen before the click
+    [InlineData(1, true)]
+    [InlineData(2, true)]
+    public void NobodyComesToRestOnAFoot(int which, bool shown)
     {
         var all = new List<(SpaceScene S, long X, long Y, string Id)>();
         foreach (var g in Grounds)
@@ -292,7 +295,7 @@ public class SpaceBerthTests(ITestOutputHelper output)
         var ends = new string[all.Count]; int rested = 0;
         Parallel.For(0, all.Count, i =>
         {
-            var (s, x, y, id) = all[i]; var b = Quiet(s); b.Step(); b.Submit(SpaceOrder.Move(which, (x, y))); b.Step(); var ship = b.Ships[which];
+            var (s, x, y, id) = all[i]; var b = Quiet(s); b.Step(); var go = SpaceOrder.Move(which, (x, y)); b.Submit(shown ? go with { Shown = b.Preview(go) } : go); b.Step(); var ship = b.Ships[which];
             for (int t = 0, still = 0, nose = -1; t < 6000; t++) { b.Step(); still = Lies(ship) && ship.Motion.H == nose && !ship.EasesIn ? still + 1 : 0; nose = ship.Motion.H; if (still == 100) { Interlocked.Increment(ref rested); break; } } // it turns its nose when it is there
             ends[i] = SpaceScene.RockAir(ship.Class, ship.Motion.Xmm, ship.Motion.Ymm, ship.Motion.H, s.RockSeen) is var air && air < -15 * M ? $"{id} {air / M}" : "";
         });
