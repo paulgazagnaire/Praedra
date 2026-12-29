@@ -34,7 +34,7 @@ public sealed class SimpleEnemy : ISpaceCommander
     public IReadOnlyList<SpaceOrder> Think(SpaceView v)
     {
         var orders = new List<SpaceOrder>();
-        if (v.Helpless == _side) { if (!_leaves) Leave(v, orders); _leaves = true; return orders; }
+        if (v.Helpless == _side || GetsNowhere(v)) { if (!_leaves) Leave(v, orders); _leaves = true; return orders; }
         _leaves = false;
         if (v.Tick % ThinkTicks != 0) return orders;
         var own = v.Ships.Where(s => s.Side == _side && Armed(s) && !s.Docked).ToList(); // that one lies in its dock. rule: m7-space-battle §31.8
@@ -56,6 +56,27 @@ public sealed class SimpleEnemy : ISpaceCommander
     {
         foreach (var s in v.Ships.Where(s => s.Side == _side && !Drifts(s) && !s.Docked)) orders.Add(Away(v, s));
     }
+
+    /// <summary>
+    /// It came to burn ships in their dock and has lost more than it may: now it wins only when nobody of the guard is left. From the tenth minute on it looks every four minutes whether that comes in time at the pace of the last four;
+    /// if not, everybody goes home. A Snare alone, one shell every 20 s, fired at a Tender in its dock until the time was over. rule: m7-space-battle §18.8, §31.8
+    /// </summary>
+    private bool GetsNowhere(SpaceView v)
+    {
+        if (_gaveUp || v.Tick < LongTicks - PaceTicks || v.Tick - _paceAt < PaceTicks || !RaidLost(v)) return _gaveUp;
+        long foes = v.Ships.Where(s => s.Side != _side).Sum(s => _hull[s.Id] = s.Hull) + v.Marks.Where(m => v.Ship(m.Id) == null).Sum(m => _hull.GetValueOrDefault(m.Id, m.Class.HullMilli));
+        if (_paceAt >= 0) _gaveUp = foes * (v.Tick - _paceAt) > (_foes - foes) * (v.Data.Params.TickCap - v.Tick);
+        (_paceAt, _foes) = (v.Tick, foes);
+        return _gaveUp;
+    }
+    private const int LongTicks = 6000, PaceTicks = 2400; // ten minutes; a pace is taken over four, for a shield alone takes two. DEFAULT
+    private readonly Dictionary<int, long> _hull = new(); // of the enemies it has seen, as it saw them last
+    private int _paceAt = -1;                     // when it looked last
+    private long _foes;                           // and what the enemies had left then
+    private bool _gaveUp;
+
+    private bool RaidLost(SpaceView v) => v.Scene.Task is { Kind: SpaceTaskKind.Raid } task && task.Side != _side
+        && v.Ships.Where(s => s.Side == _side).Sum(s => (long)s.Class.Cost) * 100 < v.Scene.Ships.Select(s => v.Data[s.Class]).Where(c => c.Side == _side).Sum(c => (long)c.Cost) * task.Home;
 
     /// <summary>The order to leave by the edge of the field that the ship reaches first, its turn counted, and that does not lie past its nearest enemy. rule: m7-space-battle §18.6, §19.5</summary>
     internal static SpaceOrder Away(SpaceView v, ShipView s) => Ways(v, s).MinBy(w => w.Far).Order;
