@@ -93,6 +93,28 @@ public class SpaceOneSideTests(ITestOutputHelper output)
         Assert.True(round.Sum() >= 24 && round.Min() * 4 >= round.Sum(), $"to port {round[0]}, to starboard {round[1]}");
     }
 
+    // m7-space-battle T800: 384 numbers (96 alone give 50 to 22 by chance) of the fights with the most rocks in the way: whatever plan brings him to one side 48 times or more, neither side has more than two of three of them. Each plan by itself, for a side
+    // that one plan never takes hides behind another plan's draw; and between the floes he does come round the side. Before, of 96, Between the Floes had 60 to port and 22 to starboard on Normal (round the side 92 times of 92 to port, by a corner of 145
+    // degrees), River of Stone 54 to starboard and 23 on Hard, Burn the Books on Hard 54 and 18.
+    [Theory, InlineData("between-the-floes", AdmiralGrade.Normal), InlineData("river-of-stone", AdmiralGrade.Normal), InlineData("river-of-stone", AdmiralGrade.Hard), InlineData("burn-the-books", AdmiralGrade.Hard),
+        InlineData("no-way-out", AdmiralGrade.Normal), InlineData("no-way-out", AdmiralGrade.Hard), InlineData("the-canyon", AdmiralGrade.Hard)]
+    public void NoSideTwiceAsOftenAsTheOther(string id, AdmiralGrade grade)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == id).On(grade); int side = 1 - fight.Side; var ways = new SortedDictionary<AdmiralPlan, int[]>();
+        for (ulong n = 1; n <= 384; n++)
+        {
+            var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); var foe = (ComputerAdmiral)SpaceFight.Head(scene, side, grade, n);
+            b.Step(); foe.Think(b.View(side));
+            if (foe.Way.Side == 0) continue;
+            if (!ways.TryGetValue(foe.Way.Plan, out var count)) ways[foe.Way.Plan] = count = new int[2];
+            count[foe.Way.Side < 0 ? 0 : 1]++;
+        }
+        string all = string.Join("; ", ways.Select(w => $"{w.Key} to port {w.Value[0]}, to starboard {w.Value[1]}")); output.WriteLine($"{id}, {grade}: {all}");
+        var asked = ways.Where(w => w.Value.Sum() >= 48).ToList();
+        Assert.True(asked.Count > 0 && asked.TrueForAll(w => w.Value.Max() * 3 <= w.Value.Sum() * 2), all);
+        if (id == "between-the-floes") Assert.Contains(asked, w => w.Key == AdmiralPlan.Flank);
+    }
+
     // m7-space-battle T707: a hundred numbers of each fight on Normal and on Hard: it knows three ways to come, or to wait, at least, and takes none of them more often than 60 times. A way is a plan and a side. Before the rule eleven of the sixteen
     // fights had one way on Normal that it took 96 times of 100 and more; on Hard it lay at home on the straight way 75 to 82 times in three
     [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
