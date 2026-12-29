@@ -8,11 +8,10 @@ public sealed partial class ComputerAdmiral
 {
     private const int Stations = 24;             // so many places on the rim
     private const long RimMm = 1_000_000;        // so far from the edge they lie. DEFAULT
-    private const int LaterTicks = 600;          // on Easy nobody goes looking until so long after the first contact. DEFAULT
     private const int SpreadTicks = 50;          // so often it asks where that ship can have got to, and whether the way is still the best
     private const int UnderGuns = 4;             // on the way to the rim a stretch in the reach of a big enemy counts for so much more. DEFAULT
     private const int InsidePercent = 60;        // the big one flies the same arc so far out from the middle of the field. DEFAULT
-    private const long TurnsMm = 6_000_000;      // and to turn round for so much. DEFAULT
+    private const long TurnsMm = 6_000_000;      // and to turn round, or to begin somewhere else, for so much. DEFAULT
     private const long RoundMm = 2_000_000;      // round the enemy it flies so far, or twice as far, aside of the straight way. DEFAULT
     private const long LikelyMm = 2_000_000;     // so far from where it began it is half as likely as there. DEFAULT
     private const int Nowhere = int.MaxValue;    // it cannot be there
@@ -20,14 +19,14 @@ public sealed partial class ComputerAdmiral
     private ulong[] _hides = Array.Empty<ulong>(); // which clouds each lies in
     private int[] _canBe = Array.Empty<int>();   // from which tick on it can be there
     private readonly SortedDictionary<int, (long X, long Y)> _lastSeen = new(); // by ship of the task: where, as long as it is known
-    private int _touchAt = -1, _wereLeft;        // since when they are in contact, and how many ships of the task there were at the last look
+    private int _touchAt = -1, _wereLeft, _wereMost; // since when they are in contact, and how many ships of the task there were at the last look and at first
     private readonly List<Party> _parties = new(); // those that look for a ship of the task
 
     /// <summary>
     /// Two that go together: a small one ahead along the rim, which sees, and a big one behind it farther in, which destroys what the other finds; the rounds of a small ship bounce off every shield (§12.10).
-    /// `At` is the ship the big one is after, `To` the way round: 1 clockwise, -1 the other.
+    /// `At` is the ship the big one is after, `From` the station it goes to first, `To` the way round: 1 clockwise, -1 the other.
     /// </summary>
-    private sealed class Party { public int Scout = -1, Gun = -1, At = -1, To; public (long X, long Y)[] Ring = [], Arc = []; }
+    private sealed class Party { public int Scout = -1, Gun = -1, At = -1, From, To; public (long X, long Y)[] Ring = [], Arc = []; }
 
     /// <summary>Every look: where a ship of the task that nobody knows of can be by now.</summary>
     private void Traces(SpaceTask task)
@@ -38,7 +37,7 @@ public sealed partial class ComputerAdmiral
             if (_squares.Length == 0) Squares();
             long rim = _p.View.Scene.RadiusMm - RimMm;
             _places = Enumerable.Range(0, Stations).Select(k => SpaceMath.Turn / Stations * k).Select(h => (SpaceMath.Scale(rim, SpaceMath.Sin(h)), SpaceMath.Scale(rim, SpaceMath.Cos(h)))).Concat(_squares.Where(q => SpaceMath.Length(q.X, q.Y) < rim - RimMm)).ToArray();
-            _hides = _places.Select(GasAt).ToArray(); _canBe = _places.Select(q => Began(q) ? 0 : Nowhere).ToArray(); _wereLeft = left;
+            _hides = _places.Select(GasAt).ToArray(); _canBe = _places.Select(q => Began(q) ? 0 : Nowhere).ToArray(); _wereLeft = _wereMost = left;
         }
         if (left <= known.Count) Array.Fill(_canBe, Nowhere); // all of them are known
         foreach (int i in _lastSeen.Keys.Where(i => !known.Exists(f => f.Id == i)).ToList())
@@ -59,13 +58,13 @@ public sealed partial class ComputerAdmiral
     private bool Began((long X, long Y) q) => _p.View.Scene.Places == 1 - _side && _p.View.Scene.Third is { } third ? third.Behind(q.X, q.Y) >= 0 : SpaceMath.Length(q.X - _theirs.X, q.Y - _theirs.Y) < BehindMm;
 
     /// <summary>
-    /// As long as one of the ships they came for has not been seen: a party for each of them, two at the most, and no two the same way round. A small ship sets out from the start when another one stays with the fleet as its eyes, the last one
-    /// at the first contact, and a big one never before that: whoever splits up on the way in is beaten one by one. On Easy all of it comes much later.
+    /// As long as one of the ships they came for has not been seen: a party for each of them, two at the most, and no two the same way round. They set out soon after the first contact, on Easy much later
+    /// (`LooksS`). A small ship sets out from the start when two are to be found, or on Hard, as long as another one stays with the fleet as its eyes; a big one never does: whoever splits up on the way in is beaten one by one.
     /// </summary>
     private void Look(SpaceTask task, List<Known> prey)
     {
         if (_touchAt < 0 && InTouch()) _touchAt = _p.Tick;
-        bool late = _touchAt >= 0 && _p.Tick - _touchAt >= (Beginner ? LaterTicks : 0), looks = prey.Count < _p.View.TaskLeft && (late || !Beginner) && _canBe.Any(t => t <= _p.Tick);
+        bool late = _touchAt >= 0 && _p.Tick - _touchAt >= _d.LooksS * 10, looks = prey.Count < _p.View.TaskLeft && (late || _d.LooksAtOnce || !Beginner && _wereMost > 1) && _canBe.Any(t => t <= _p.Tick);
         while (looks && _parties.Count < Math.Min(2, _p.View.TaskLeft - prey.Count)) _parties.Add(new Party());
         foreach (var party in _parties)
             if (looks && (late || party.Scout >= 0 || _p.Small.Count > 1 + _parties.Count(q => q.Scout >= 0))) Ahead(party);
@@ -161,6 +160,7 @@ public sealed partial class ComputerAdmiral
         for (int i = 0; i < Stations; i++) if (_canBe[i] <= _p.Tick) likely[i] = 1000 * LikelyMm / (LikelyMm + SpaceMath.Length(_places[i].X - _theirs.X, _places[i].Y - _theirs.Y));
         long all = likely.Sum(); if (all == 0) return null;
         long step = SpaceMath.Length(_places[1].X - _places[0].X, _places[1].Y - _places[0].Y), least = long.MaxValue; (int At, int To, int Steps) best = default;
+        int next = party.From; for (int k = 0; k < Stations && likely[next] == 0; k++) next = Round(next + party.To); // the first one on its way that it has not looked at
         for (int at = 0; at < Stations; at++)
         {
             if (Behind(s.Motion, _places[at])) continue;
@@ -168,17 +168,17 @@ public sealed partial class ComputerAdmiral
             foreach (int to in new[] { 1, -1 })
             {
                 if (_parties.Exists(q => q != party && (q.Scout >= 0 || q.Gun >= 0) && q.To == to)) continue;
-                long costs = party.To == -to ? TurnsMm : 0; int last = 0;
-                for (int k = 0; k < Stations; k++) if (likely[((at + to * k) % Stations + Stations) % Stations] is > 0 and var l) { costs += l * (way + step * k) / all; last = k; }
+                long costs = party.To == 0 || to == party.To && at == next ? 0 : TurnsMm; int last = 0; // it leaves no hole behind it that it would have to come back for
+                for (int k = 0; k < Stations; k++) if (likely[Round(at + to * k)] is > 0 and var l) { costs += l * (way + step * k) / all; last = k; }
                 if (costs < least) (least, best) = (costs, (at, to, last));
             }
         }
         if (least == long.MaxValue) return null;
-        party.To = best.To;
-        while (best.Steps > 0 && Picture.Far(s.Motion, Station(best.At + best.To)) < step * 5 / 4) best = (best.At + best.To, best.To, best.Steps - 1); // it is past the first one: no way back to that
-        var round = Enumerable.Range(0, best.Steps + 1).Select(k => Station(best.At + best.To * k)).Where(q => Free(s.Class, q)).ToArray();
+        while (best.Steps > 0 && Picture.Far(s.Motion, _places[Round(best.At + best.To)]) < step * 5 / 4) best = (Round(best.At + best.To), best.To, best.Steps - 1); // it is past the first one: no way back to that
+        (party.From, party.To) = (best.At, best.To);
+        var round = Enumerable.Range(0, best.Steps + 1).Select(k => _places[Round(best.At + best.To * k)]).Where(q => Free(s.Class, q)).ToArray();
         return round.Length > 0 ? round : null;
-        (long X, long Y) Station(int k) => _places[(k % Stations + Stations) % Stations];
+        static int Round(int k) => (k % Stations + Stations) % Stations;
     }
 
     /// <summary>The rim is empty: farther in, the place that is nearest.</summary>

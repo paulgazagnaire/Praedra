@@ -264,6 +264,91 @@ public class SpaceTaskTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.True(least >= start * 85 / 100, $"{start / 1000} {least / 1000} {Far() / 1000}");
     }
 
+    /// <summary>The Hand has put its Bond at this place far from its Mandate, which fights back but does not move; the Collective has to stop it and comes with these ships. The guns do no harm.</summary>
+    private static SB Hidden((int X, int Y) at, params string[] hunters) => SB.Create(Open with
+    {
+        Ships = ImmutableArray.CreateRange(new[] { At("Mandate", 0, -1500, 0), At("Bond", at.X, at.Y, 0) }.Concat(hunters.Select((name, k) => At(name, 1500 * k - 1500, 6500, 180)))),
+        Task = new SpaceTask(SpaceTaskKind.Escort, 0, ImmutableArray.Create(1), 9000),
+        Attacker = 1, Ground = new SpaceGround("open", Open.RadiusMm, ImmutableArray<SpaceShape>.Empty, ImmutableArray<SpaceShape>.Empty, ImmutableArray.Create(new SideStart(0, -6_000_000, 0), new SideStart(0, 6_000_000, SpaceMath.Turn / 2))), // the Hand was there first: nobody knows where its ships lie
+    }, Blunt, 1, false, true);
+    private static readonly SpaceData Blunt = With(p => p with { DamagePercent = 0 });
+
+    /// <summary>One step of a battle in which the Mandate stays where it is, and the orders that the computer gives.</summary>
+    private static List<SpaceOrder> Hunted(SB b, ComputerAdmiral head)
+    {
+        if (b.Tick == 0) b.Submit(SpaceOrder.Behave(0, SpaceBehaviour.Passive));
+        b.Step();
+        var orders = head.Think(b.View(1)).ToList();
+        foreach (var o in orders) b.Submit(o);
+        return orders;
+    }
+
+    // m7-space-battle T784: a transport that lies hidden near the rim, far from the Mandate, is found within five minutes wherever it lies, also when he goes the wrong way round first; when nobody goes looking he finds it in
+    // two of three starts at the most
+    [Fact]
+    public void TheHunterGoesLooking()
+    {
+        var normal = Blunt.Admirals[(int)AdmiralGrade.Normal]; var found = new int[2];
+        foreach (var (x, y) in new[] { (-6200, -3500), (6200, -3500), (-7000, 0), (7000, 0) })
+            for (ulong n = 1; n <= 3; n++)
+            {
+                var seen = new[] { -1, -1 };
+                for (int looks = 0; looks < 2; looks++)
+                {
+                    var b = Hidden((x, y), "Grudge", "Rake", "Dodger"); var head = new ComputerAdmiral(1, looks == 1 ? normal : normal with { LooksS = 9999 }, n);
+                    while (b.Tick < 3000 && seen[looks] < 0) { Hunted(b, head); if (b.View(1).Ship(1) != null) seen[looks] = b.Tick; }
+                    if (seen[looks] >= 0) found[looks]++;
+                }
+                output.WriteLine($"at {x};{y}, start {n}: seen after {Said(seen[1])}, without looking after {Said(seen[0])}");
+            }
+        output.WriteLine($"{found[1]} of 12, without looking {found[0]}");
+        Assert.Equal(12, found[1]); Assert.True(found[0] <= 8, $"{found[0]}");
+        static string Said(int tick) => tick < 0 ? "never" : $"{tick / 10} s";
+    }
+
+    // m7-space-battle T784: he looks by what he has seen and never by where it is: two battles that differ only in where the transport lies get the same orders to the letter until one of the two is in sight
+    [Fact]
+    public void HeDoesNotKnowWhereItIs()
+    {
+        int along = 0;
+        for (ulong n = 1; n <= 6; n++)
+        {
+            var (left, right) = (Hidden((-6200, -3500), "Grudge", "Rake", "Dodger", "Wasp"), Hidden((6200, -3500), "Grudge", "Rake", "Dodger", "Wasp"));
+            var (one, other) = (new ComputerAdmiral(1, AdmiralGrade.Normal, n), new ComputerAdmiral(1, AdmiralGrade.Normal, n));
+            while (true)
+            {
+                var (a, b) = (Hunted(left, one), Hunted(right, other));
+                if (left.View(1).Ship(1) != null || right.View(1).Ship(1) != null) break;
+                Assert.Equal(string.Join('\n', a.Select(Words)), string.Join('\n', b.Select(Words)));
+                along += a.Count(o => AlongRim(left, o));
+                Assert.True(left.Tick < 3000);
+            }
+            output.WriteLine($"start {n}: the same for {left.Tick / 10} s, {along} orders along the rim so far");
+            Assert.True(left.Tick > 400);
+        }
+        Assert.True(along > 2);
+        static string Words(SpaceOrder o) => $"{o.Ship} {o.Kind} {o.Target} {o.Behaviour}: {string.Join(' ', o.Points)}";
+    }
+
+    /// <summary>A small ship is sent along the rim.</summary>
+    private static bool AlongRim(SB b, SpaceOrder o) => o.Kind == SpaceOrderKind.Move && b.Ships[o.Ship].Class.Small && o.Points.Length > 1 && o.Points.All(p => SpaceMath.Length(p.X, p.Y) > 6_000_000);
+
+    // m7-space-battle T784: on Normal one sets out soon after the first contact, on Hard one of two small ships at once and the only one not; on Easy nobody does until a minute later
+    [Fact]
+    public void WhoSetsOutAndWhen()
+    {
+        int First(AdmiralGrade grade, params string[] hunters)
+        {
+            var b = Hidden((-6200, -3500), hunters); var head = new ComputerAdmiral(1, grade, 1);
+            while (b.Tick < 3000) if (Hunted(b, head).Exists(o => AlongRim(b, o))) return b.Tick;
+            return b.Tick;
+        }
+        string[] two = ["Grudge", "Rake", "Dodger", "Wasp"], one = ["Grudge", "Rake", "Dodger"];
+        var (normal, hard, only, easy) = (First(AdmiralGrade.Normal, two), First(AdmiralGrade.Hard, two), First(AdmiralGrade.Hard, one), First(AdmiralGrade.Easy, two));
+        output.WriteLine($"Normal after {normal / 10} s, Hard after {hard / 10} s, with one small ship after {only / 10} s, Easy after {easy / 10} s");
+        Assert.True(normal > 200 && hard < 30 && only > 200 && easy > normal + 500, $"{normal} {hard} {only} {easy}");
+    }
+
     // m7-space-battle T604: whatever plan it draws, whoever has to stop them never draws the one that lets the enemy come, and all its big ships are sent to where the enemy is, more than 8 km on; without the
     // task it does stand off in some of these 48 starts of No Way Out
     [Fact]
