@@ -29,10 +29,10 @@ public partial class SpaceFilm
     IEnumerable<int> Wall()
     {
         var foes = Rules.SpaceFleet.Parse(Opt("foe", "Rake*4+Shiv")); foes = foes with { Ships = [.. foes.Ships.Select(s => s with { HullMilli = 450_000 })] }; foreach (int i in Stage(Opt("fleet", "Edict+Mandate*2+Decree"), foes)) yield return i; if (_c.Paused) Hit(Key.Space);
-        int kills = 0, most = 0, twice = 0, dead = 0, said = 0; string bad = ""; float last = -99, soonest = 1e9f; bool kept = false; foreach (int m in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(m, (0, 3_500_000)));
+        int kills = 0, most = 0, twice = 0, dead = 0, said = 0; string bad = ""; float last = -99, soonest = 1e9f, told = -99; bool kept = false; foreach (int m in Mine().ToArray()) _c.Host.Give(Rules.SpaceOrder.Move(m, (0, 3_500_000)));
         while (View.Result == null && _c.Clock < 420)
         {
-            if (_c.Paused) Hit(Key.Space); yield return 0; if (View.Ships.FirstOrDefault(s => s.Side != View.Side) is { } seen) foreach (int m in Mine()) if (kills == 0 && View.Ship(m)?.Order?.Kind != Rules.SpaceOrderKind.Attack) _c.Host.Give(Rules.SpaceOrder.Attack(m, seen.Id));
+            if (_c.Paused) Hit(Key.Space); yield return 0; if (kills == 0 && _c.Clock - told > 8 && View.Ships.FirstOrDefault(s => s.Side != View.Side) is { } seen) { told = _c.Clock; /* not in every picture: a way that is asked for anew each time is never found */ foreach (int m in Mine().ToArray()) if (View.Ship(m)?.Order?.Kind != Rules.SpaceOrderKind.Attack) _c.Host.Give(Rules.SpaceOrder.Attack(m, seen.Id)); }
             int now = _c.Log.Deaths.Count(d => !_c.Log.Ships[d.Ship].Hand); if (now > kills) { kills = now; soonest = Math.Min(soonest, _c.Clock - last); last = _c.Clock; }
             var on = _c.GoOnNow.ToArray(); said = Math.Max(said, on.Length); most = Math.Max(most, _c.Corner.Count(t => t.Contains(" on to the "))); foreach (var (_, target, line) in on) if (_c.Log.Deaths.Any(d => d.Ship == target)) { dead++; bad = line; } if (on.GroupBy(o => o.Ship).Any(g => g.Select(o => o.Line).Distinct().Count() > 1)) { twice++; bad = string.Join(" / ", on.Select(o => o.Line).Distinct()); }
             if (!kept && kills >= 3 && _c.Clock - last > 1.5f && on.Length > 0) { kept = true; GD.Print($"     {_c.Clock:0} s, {kills} fell: {string.Join(" / ", _c.Corner)}"); Draws(true); yield return 0; yield return 0; foreach (int i in Keep("wall")) yield return i; Draws(false); }
