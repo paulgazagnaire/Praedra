@@ -50,6 +50,7 @@ uniform vec4 flames[12]; // the engines of big ships that burn close by (SpaceBo
 uniform float burns[12];
 uniform int flame_n = 0;
 uniform float furrow = 0.0; // STREWN: 1: hulls push the stones aside (SpaceMap.Furrow)
+uniform sampler2D film_1 : repeat_disable, filter_linear, hint_default_black; uniform sampler2D film_2 : repeat_disable, filter_linear, hint_default_black; uniform vec4 film_at = vec4(0.0); // light in the dust it stands in (SpaceDots.Lay): how high the sheet lies, and 1 / how much deeper it is wholly in it, twice
 uniform vec3 fill_light = vec3(0.0); uniform float fill_up = 0.30; // from the side away from the sun, and from how high (SunLook.Fill, FillUp)
 uniform vec3 haze_ink = vec3(-1.0); // what the deep fades into where no gas lies over it; below 0: the gas's own dark
 
@@ -275,6 +276,15 @@ void fragment() {
 #else
 		float all = max(sunk * cover, v_rest.y), of_it = sunk * cover / max(all, 1e-4); v_gas_dark = mix(v_gas_dark, dark, of_it); v_gas_lit = mix(v_gas_lit, lit, of_it); v_rest.y = all;
 #endif
+	}
+	if (film_at.y > 0.0) {
+		vec2 deep = vec2(film_at.x, film_at.z) - v_world.y; vec2 dot_at = FRAGCOORD.xy / dot_size;
+#ifdef STREWN
+		deep = step(0.0, deep);
+#else
+		deep = smoothstep(0.0, 1.0, deep * film_at.yw);
+#endif
+		v_sky += texture(film_1, dot_at / vec2(textureSize(film_1, 0))).rgb * deep.x; if (film_at.w > 0.0) v_sky += texture(film_2, dot_at / vec2(textureSize(film_2, 0))).rgb * deep.y;
 	}
 	ALBEDO = vec3(1.0);
 }
