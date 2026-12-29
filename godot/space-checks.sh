@@ -43,6 +43,7 @@ for r in $(seq $runs); do
   beside "kept-$r" kept "seed=$r"
   beside "taking-$r" taking setup=$(echo burn-the-books among-the-dead burn-the-books | cut -d' ' -f$r) own=$((r == 2)) for=600 "seed=$r"; beside "stood-$r" taking part=stood "seed=$r"; beside "lost-$r" leave part=lost setup=white-lie seeds=$r,$((r + 3)); beside "skull-$r" skull setup=$(echo what-the-hand-left no-way-out the-canyon | cut -d" " -f$r) "seed=$r"
   beside "letgo-$r" letgo setup=$(echo no-cover black-morning rose-weather | cut -d' ' -f$r) seed=1 after=$((r == 2 ? 100 : 70)) click=$((r == 2)) own=$((r == 3)) # all of theirs run: one key ends it (order of 28 December, 18:27)
+  beside "wreck-$r" dying part=wreck setup=the-roll-call own=1 "seeds=1,$((r + 1))" # who takes the place is dying: both answers speak of the count
   beside "burnt-$r" burnt part=$(echo home click stay | cut -d' ' -f$r) # what he came for burns: nobody starts a new fight by himself, and the battle stops once and asks (order 223)
   beside "ward-$r" ward part=fire "seed=$r"; beside "clock-$r" ward part=clock "seed=$(echo 6 2 3 | cut -d" " -f$r)" # the ship he has to bring home: who shoots at it stops the battle once, and its clock counts to the jump itself (order 223); other starts of The Convoy are over before anybody can jump
   beside "bombs-$r" bombs setup=$(echo what-the-hand-left thunderheads what-the-hand-left | cut -d' ' -f$r) "seed=$r" stop=$((r == 3)); beside "bombs-$r-b" bombs setup=burn-the-books "seed=$r" at=Ark speaks=0
