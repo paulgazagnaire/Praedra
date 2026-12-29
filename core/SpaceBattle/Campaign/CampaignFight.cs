@@ -191,7 +191,7 @@ public sealed partial class CampaignFight
     /// </summary>
     public ISpaceCommander Admiral(int side, AdmiralGrade grade, bool leaves = false)
     {
-        var head = SpaceFight.Head(Scene, side, grade, Force.Seed, Guards(Force, side, Data)); // the guard of a harvester never goes home by itself
+        var head = SpaceFight.Head(Scene, side, grade, Force.Seed, Guards(Force, side, Data)); // the guard of a harvester goes home only when it can hurt nobody any more
         if (Scene.HotSide == side) return new HuntedEnemy(side, head);
         bool all = leaves || Force.Leaves[side] || Scene.Runs == side;
         var ids = Enumerable.Range(0, _ships.Length).Where(i => (int)_ships[i].Side == side && (all || _ships[i].Elusive)).ToImmutableSortedSet();

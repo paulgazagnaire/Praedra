@@ -50,7 +50,7 @@ public sealed partial class ComputerAdmiral : ISpaceCommander, IPlansAloud
     /// <summary>Its numbers: those of its grade, or the ones it was made with.</summary>
     internal AdmiralDials Dials(SpaceData data) => _d ??= data.Admirals[(int)_grade];
 
-    /// <summary>It guards something that falls when none of its ships stays, a harvester: nobody goes home because nothing is decided, or because it is the weaker one. Whoever can hurt nobody any more still leaves. rule: m7-campaign-battles §Who runs</summary>
+    /// <summary>It guards something that falls when none of its ships stays, a harvester: nobody goes home because nothing is decided, or because it is the weaker one, no badly hurt ship leaves alone, and it plans no raid, which ends with everybody going home. Whoever can hurt nobody any more still leaves. rule: m7-campaign-battles §Who runs</summary>
     public bool Stays { get; init; }
 
     public AdmiralPlan Plan { get; private set; }

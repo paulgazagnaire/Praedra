@@ -158,11 +158,12 @@ public class SpaceBrokenTests(Xunit.Abstractions.ITestOutputHelper output)
 
     // m7-campaign-battles CB60: whoever guards a harvester does not go home because nothing is decided, nor as the weaker one who hits nobody: with its last ship gone the harvester falls. The scenes of T746 and of a lone Warrant
     // against two, shells that do next to nothing
-    [Theory, InlineData(true, false), InlineData(true, true), InlineData(false, false), InlineData(false, true)]
-    public void TheGuardOfAHarvesterStays(bool stays, bool weak)
+    [Theory, InlineData(true, false), InlineData(true, true), InlineData(true, true, 10), InlineData(false, false), InlineData(false, true), InlineData(false, true, 10)]
+    public void TheGuardOfAHarvesterStays(bool stays, bool weak, int hull = 100)
     {
         var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, weak ? new[] { At("Warrant", 0, -2500, 0), At("Grudge", 0, 2500, 180), At("Grudge", 1000, 2500, 180) }
             : new[] { At("Warrant", -1000, -2500, 0), At("Warrant", 0, -2500, 0), At("Warrant", 1000, -2500, 0), At("Grudge", 0, 2500, 180) });
+        b.Ships[0].Hull = b.Ships[0].Hull * hull / 100; // with a tenth of it the whole side counts as broken
         ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7) { Stays = stays }, foe = new SimpleEnemy(1); var home = new SortedSet<int>();
         while (b.Result == null && b.Tick < 8000)
         {
