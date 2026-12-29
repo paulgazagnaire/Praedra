@@ -6,7 +6,7 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The checks of order 143: --space-trial hunt setup=no-cover seeds=1,2 [part=start|lost|back]
+// The checks of order 143: --space-trial hunt setup=no-cover seeds=1,2 [part=start|lost|back] [across=METRES] [each=SECONDS: a picture so often on the way]
 public partial class SpaceFilm
 {
     IEnumerable<int> Hunting()
@@ -44,7 +44,7 @@ public partial class SpaceFilm
     /// <summary>Real hands: all ships, the pointer on the mark, the right button. Then every ship that can shoot has the attack, and nobody a flight to a place.</summary>
     IEnumerable<int> Sends(int lost, string how)
     {
-        string name = _c.Log.Ships[lost].Class; foreach (int i in All1()) yield return i; var at = View.Marks.First(m => m.Id == lost); Over(SpaceLog.Place(at.Motion.Xmm, at.Motion.Ymm) with { Y = 0 }, 9000, 0); foreach (int i in Wait(0.3f)) yield return i; foreach (int i in Go(() => MarkOn(lost), 0.3f)) yield return i;
+        string name = _c.Log.Ships[lost].Class; foreach (int i in All1()) yield return i; var at = View.Marks.First(m => m.Id == lost); float wide = F("across", 9000); Over(wide > 12000 ? Vector3.Zero : SpaceLog.Place(at.Motion.Xmm, at.Motion.Ymm) with { Y = 0 }, wide, 0); foreach (int i in Wait(0.3f)) yield return i; foreach (int i in Go(() => MarkOn(lost), 0.3f)) yield return i;
         foreach (int i in Wait(2.5f)) yield return i; foreach (int i in Go(() => MarkOn(lost) + new Vector2(2, 2), 0.1f)) yield return i; yield return 0; Check("the hand says what the click does", _c.TagSays.StartsWith($"Hunt the {name}"), $"{how}: \"{_c.TagSays}\""); Check("with the time it takes", System.Text.RegularExpressions.Regex.IsMatch(_c.TagSays, @"\d s\b"), $"{how}: \"{_c.TagSays}\", {_c.Asked}"); foreach (int i in Keep($"hunt-{how}-1")) yield return i;
         _hunts1++; int before = _c.Given; var those = Shooters(); foreach (int i in Click(MouseButton.Right)) yield return i; yield return 0; Check("one order for each ship that can shoot", _c.Given == before + those.Length, $"{how}: {_c.Given - before} for {those.Length}"); if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(0.5f)) yield return i;
         foreach (int s in those) Check("it is an attack on that ship", View.Ship(s)?.Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == lost || Covers(s, lost), $"{how}, {View.Ship(s)?.Class.Name}: {View.Ship(s)?.Order?.Kind} {View.Ship(s)?.Order?.Target}, refused \"{_c.Refused}\""); if (View.Ship(lost) == null && View.Marks.Any(m => m.Id == lost)) foreach (int s in those) Check("the list says it", _c.RowSays(s).StartsWith($"Hunting the {name}") || _c.RowSays(s).StartsWith("Held up") || _c.RowSays(s).StartsWith("Making way") || Covers(s, lost) && _c.RowSays(s).StartsWith("Covering the "), $"{how}: {_c.RowSays(s)}");
@@ -52,7 +52,7 @@ public partial class SpaceFilm
     /// <summary>Until it is seen or its place turns out to be empty: then they attack it, or a line says so and they lie still.</summary>
     IEnumerable<int> Ends(int lost, string how)
     {
-        string name = _c.Log.Ships[lost].Class; var those = Shooters(); float t0 = _c.Clock; bool shot = false; while (_c.Clock - t0 < 300 && View.Result == null && View.Ship(lost) == null && View.Marks.Any(m => m.Id == lost)) { yield return 0; if (!shot && _c.Clock - t0 > 8) { shot = true; foreach (int i in Keep($"hunt-{how}-2")) yield return i; } }
+        string name = _c.Log.Ships[lost].Class; var those = Shooters(); float t0 = _c.Clock, each = F("each", 0); int kept = 0; bool shot = false; while (_c.Clock - t0 < 300 && View.Result == null && View.Ship(lost) == null && View.Marks.Any(m => m.Id == lost)) { yield return 0; if (!shot && _c.Clock - t0 > 8) { shot = true; foreach (int i in Keep($"hunt-{how}-2")) yield return i; } if (each > 0 && _c.Clock - t0 > each * (kept + 1)) { kept++; if (_c.Paused) Hit(Key.Space); foreach (int i in Keep($"hunt-{how}-at-{kept * each:000}")) yield return i; } }
         those = those.Where(s => View.Ship(s) != null).ToArray(); if (View.Result != null || those.Length == 0) { GD.Print($"     {how}: the battle ended first"); yield break; }
         if (View.Ship(lost) != null) { foreach (int i in Wait(0.5f)) yield return i; if (View.Ship(lost) == null) yield break; Check("they attack it as soon as it is seen", those.Where(s => View.Ship(s) != null).All(s => View.Ship(s).Order is { Kind: Rules.SpaceOrderKind.Attack } o && o.Target == lost || Covers(s, lost)), $"{how}: {string.Join(", ", those.Select(s => $"{View.Ship(s)?.Order?.Kind} {View.Ship(s)?.Order?.Target}"))}"); GD.Print($"     {how}: the {name} is seen after {_c.Clock - t0:0} s"); foreach (int i in Keep($"hunt-{how}-3")) yield return i; yield break; }
         foreach (int i in Wait(0.25f)) yield return i; /* the hunt ends in the tick after the one that saw the place empty (35.5), and the pictures between two ticks are three */ Check("an empty place is told", _c.News.Any(n => n == $"The {name} is not here.") || those.Any(s => _c.RowSays(s) == $"Hunting the {name}, something is there"), $"{how}: {string.Join(" / ", _c.News)}"); GD.Print($"     {how}: empty after {_c.Clock - t0:0} s, {_c.RowSays(those[0])}"); foreach (int i in Keep($"hunt-{how}-3")) yield return i;

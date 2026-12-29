@@ -77,20 +77,20 @@ public class SpaceOneSideTests(ITestOutputHelper output)
         Assert.Empty(spun); Assert.True(aside >= 3, $"only {aside} of {starts.Length} from one side");
     }
 
-    // m7-space-battle T793: What the Hand Left, 60 numbers: when he comes round the side he comes round each of the two in a quarter of the times at least. The critic of T792: judged with the little more room alone he came round the same
+    // m7-space-battle T793: What the Hand Left, 120 numbers: when he comes round the side he comes round each of the two in a quarter of the times at least. The critic of T792: judged with the little more room alone he came round the same
     // side 34 times of 34, and no test saw it, for T707 counts the ways of a whole fight
     [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
     public void RoundTheTownFromBothSides(AdmiralGrade grade)
     {
         var fight = SpaceFight.All(Design).Single(f => f.Id == "what-the-hand-left").On(grade); int side = 1 - fight.Side; int[] round = [0, 0];
-        for (ulong n = 1; n <= 60; n++)
+        for (ulong n = 1; n <= 120; n++)
         {
             var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); var foe = (ComputerAdmiral)SpaceFight.Head(scene, side, grade, n);
             b.Step(); foe.Think(b.View(side));
             if (foe.Way is { Plan: AdmiralPlan.Flank } way) round[way.Side < 0 ? 0 : 1]++;
         }
         output.WriteLine($"{grade}: to port {round[0]}, to starboard {round[1]}");
-        Assert.True(round.Sum() >= 12 && round.Min() * 4 >= round.Sum(), $"to port {round[0]}, to starboard {round[1]}");
+        Assert.True(round.Sum() >= 24 && round.Min() * 4 >= round.Sum(), $"to port {round[0]}, to starboard {round[1]}");
     }
 
     // m7-space-battle T707: a hundred numbers of each fight on Normal and on Hard: it knows three ways to come, or to wait, at least, and takes none of them more often than 60 times. A way is a plan and a side. Before the rule eleven of the sixteen
