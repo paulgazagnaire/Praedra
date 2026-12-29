@@ -28,7 +28,7 @@ public partial class SpaceCommand
         var shots = _shotsAt.SelectMany(s => s.Value.Select(t => (Tick: t, At: s.Key == foe.By))).OrderBy(s => s.Tick).ToArray(); int until = -1; // the first time that in 20 seconds a quarter of his shots went at it: before that it was left alone
         for (int i = 0; i < shots.Length && until < 0; i++) if (shots[i].At) { int end = i, at = 0; for (; end < shots.Length && shots[end].Tick <= shots[i].Tick + AtItTicks; end++) if (shots[end].At) at++; if (at * 4 >= end - i) until = shots[i].Tick; }
         int to = until < 0 ? _view.Tick : until, before = shots.Count(s => s.At && s.Tick < to), all = shots.Count(s => s.Tick < to); if (to - since < AloneTicks || before * 100 > all * HardlyPercent) return null;
-        int[] dead = [.. _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).Distinct()], its = [.. dead.Where(i => _host.Ended is { } b ? b.Ships.FirstOrDefault(x => x.Id == i)?.DestroyedBy is >= 0 and var by && (by == foe.By || _log.IsCraft(by) && BelongsTo(by) == foe.By) /* as the list of its deeds on the same card counts */ : _tookBy.Where(t => t.Key.Ship == i).GroupBy(t => t.Key.By).Select(g => (By: g.Key, Hull: g.Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.By).FirstOrDefault().By == foe.By && _tookBy.Keys.Any(t => t.Ship == i))]; int had = _log.Ships.Count(s => s.Hand);
+        int[] dead = [.. _log.Deaths.Where(d => !_log.IsCraft(d.Ship) && Yours(d.Ship)).Select(d => d.Ship).Distinct()], its = [.. dead.Where(i => _host.Ended is { } b ? b.Ships.FirstOrDefault(x => x.Id == i) is { } x1 && SpaceAccount.Killer(b, x1) == foe.By /* as the list of its deeds on the same card counts */ : _tookBy.Where(t => t.Key.Ship == i).GroupBy(t => t.Key.By).Select(g => (By: g.Key, Hull: g.Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.By).FirstOrDefault().By == foe.By && _tookBy.Keys.Any(t => t.Ship == i))]; int had = _log.Ships.Count(s => s.Hand);
         string one = _log.Ships.Count(o => !o.Hand && o.Class == _log.Ships[foe.By].Class) == 1 ? $"the {_log.Ships[foe.By].Class}" : $"one {_log.Ships[foe.By].Class}";
         return $"{(before == 0 ? "Nothing" : "Hardly anything")} of yours fired at {one}{(until < 0 ? "" : $" until {until / 600}:{until / 10 % 60:00}")}. It {(its.Length == 0 ? "did most of the damage to your ships" : its.Length == 1 ? $"destroyed your {Which(its[0])}" : its.Length == had ? had == 2 ? "destroyed both of your ships" : $"destroyed all {Said(had)} of your ships" : $"destroyed {Said(its.Length)} of your ships")}.";
     }
@@ -86,6 +86,20 @@ public partial class SpaceCommand
     {
         var all = (_took.GetValueOrDefault(ship) ?? []).GroupBy(t => t.Who).Select(g => (Who: g.Key, Hull: g.Sum(t => t.Hull))).OrderByDescending(g => g.Hull).ThenBy(g => g.Who, System.StringComparer.Ordinal).ToArray();
         return all.Length == 0 ? "" : all.Length > 1 && all[1].Hull * 2 >= all[0].Hull ? $"{all[0].Who} and {all[1].Who}" : all[0].Who;
+    }
+    readonly Dictionary<int, int> _lostTo = new(); /// <summary>For the check: the enemy ship that the line of its loss is about, its squadrons counted with it, -1: nobody known.</summary>
+    public int LostToWhom(int ship) => _lostTo.GetValueOrDefault(ship, -1);
+    /// <summary>
+    /// Who destroyed a ship of his, for the line of its loss: the one enemy that took the most of its hull in the whole battle, as the end card counts it (QA-264: "lost to the Decree" in the news, "Mandate, destroyed a Rake" on the card; the line knew only the last half minute),
+    /// and the next one when that one did at least half as much. "bombers" is one whose squadrons did most of its share. When somebody whom nobody saw did more than all of them, what the last half minute tells.
+    /// </summary>
+    string LostTo(int ship)
+    {
+        if (_tookBy.Any(t => t.Key.Ship == ship)) _lostTo[ship] = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).OrderByDescending(g => g.Sum(t => t.Value)).ThenBy(g => g.Key).First().Key;
+        var by = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).Select(g => (Foe: g.Key, Hull: g.Sum(t => t.Value), Wing: g.Where(t => t.Key.Wing).Sum(t => t.Value))).OrderByDescending(g => g.Hull).ThenBy(g => g.Foe).ToArray();
+        if (by.Length == 0 || _tookAll.GetValueOrDefault((ship, "")).Hull > by.Sum(g => g.Hull)) return TakenBy(ship); long torpedoes = _tookAll.GetValueOrDefault((ship, "torpedoes")).Hull, guns = _tookAll.GetValueOrDefault((ship, "squadrons")).Hull;
+        string Class((int Foe, long Hull, long Wing) g) => _log.Ships[g.Foe].Class; string Name((int Foe, long Hull, long Wing) g) => g.Wing * 2 > g.Hull ? torpedoes >= guns ? "bombers" : "squadrons" : _log.Ships.Count(o => !o.Hand && o.Class == Class(g)) == 1 ? $"the {Class(g)}" : SpaceDeed.Many([Class(g)]);
+        if (by.Length < 2 || by[1].Hull * 2 < by[0].Hull) return Name(by[0]); return Name(by[0]) != Name(by[1]) ? $"{Name(by[0])} and {Name(by[1])}" : by[0].Wing * 2 > by[0].Hull ? Name(by[0]) : SpaceDeed.Many([Class(by[0]), Class(by[1])]);
     }
     /// <summary>How many enemy bombers the player sees near this ship. Whether they have torpedoes left nobody knows of an enemy's.</summary>
     int BombersBy(int ship) => _view.Ship(ship) is not { } s ? 0 : _view.Fighters.Count(f => f.Side != s.Side && f.Motion is { } m && _view.Data[f.Class.Name].Fighter is { Torpedoes: > 0 } && Place(m).DistanceTo(Place(s.Motion)) < BombersNear);
