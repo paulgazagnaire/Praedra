@@ -612,7 +612,7 @@ public sealed partial class SpaceBattle
 
     private void Take(SpaceShip s, SpaceOrder order, bool ownWill, SpacePreview? shown = null, bool passesBy = false, int leaves = -1, bool cause = false)
     {
-        if (!ownWill) { s.Meant = s.Hunted = -1; NoteLetGo(s, order); }
+        if (!ownWill) { s.Meant = s.Hunted = -1; NoteLetGo(s, order); NoteTold(s, order); }
         Tell(new OrderTaken(Tick, order, order.Kind == SpaceOrderKind.Attack && !order.Hunts && !CanHurt(s, _ships[order.Target])) { OwnWill = ownWill, HurtsMost = passesBy, Leaves = leaves, Cause = cause }, Own(s));
         if (order.Kind == SpaceOrderKind.Behaviour)
         {

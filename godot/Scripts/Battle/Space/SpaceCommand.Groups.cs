@@ -34,8 +34,12 @@ public partial class SpaceCommand
         }
         // whoever he has sent away is on his way out: the next click for the group turned the dying Rake round again without a word, and it was lost (the critic of 27 December). By its row, by a click on it, or by Ctrl and A, which means all of them, it can be called back.
         if (crew.Where(i => i >= _log.Ships.Length || !Retreats(i)).ToArray() is { Length: > 0 } stay) crew = stay;
-        Restores(true); if (add) Choose(crew, true); else if (_chosen.Count + _loose.Count == crew.Length && crew.All(i => _chosen.Contains(i) || _loose.Contains(i))) { if (_chosen.Count > 0) Follow(); else LookAtLoose(); } else Choose(crew); return true;
+        // twice goes there, as the page of keys says, and once is no hand on the view: over a dying ship the battle stops with that ship chosen already, he presses its number to be sure, and the view was nailed to it from then on (River of Stone, played as a stranger and again by hand, order 233)
+        bool twice = _pressed1.Number == n && _real - _pressed1.At < TwiceIn; _pressed1 = (n, _real);
+        Restores(true); if (add) Choose(crew, true); else if (_chosen.Count + _loose.Count == crew.Length && crew.All(i => _chosen.Contains(i) || _loose.Contains(i))) { if (twice) { if (_chosen.Count > 0) Follow(); else LookAtLoose(); } } else Choose(crew); return true;
     }
+
+    (int Number, float At) _pressed1 = (-1, -99); const float TwiceIn = 1.5f; // the number that was pressed last; seconds in which a second press belongs to the first
 
     (string, string, bool)? KeptWords() => _kept.Number < 0 || _real > _kept.Until || _mouse.X < 0 ? null : ($"Number {_kept.Number + 1}", Crew(_kept.Number) is var kept && kept.Length == 1 ? kept[0] < _log.Ships.Length ? "is this ship" : "is this squadron" : kept.All(i => i < _log.Ships.Length) ? $"brings these {kept.Length} ships" : $"brings all {kept.Length} of them", false);
 
