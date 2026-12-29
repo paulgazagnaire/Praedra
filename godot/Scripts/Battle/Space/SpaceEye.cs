@@ -41,6 +41,8 @@ public sealed class SpaceEye
         _slant = slant; _fromSlant = Slant; _takes = takes; _arc = arc; _drift = default; _widens = 0; _fromLook = Look; _fromAcross = Across; _fromTurn = Turn; _t = 0; if (follow != null) _follow = follow; else if (look != null) _follow = null; if (look is Vector3 l) _look = l; if (across is float a) _across = Math.Clamp(a, near ? Closest : Math.Min(Nearest, _across), Whole.Across); _turn += turn; if (follow == null) Keep();
     }
     /// <summary>It drifts there by itself, soft at both ends, for as long as this is called: quick is how fast, in 1 a second; it never goes faster than fastest, a share of the picture a second, coming nearer included. Nowhere to go: it comes to rest at once, but without a jerk.</summary>
+    /// <summary>It stands still in this very picture: a button has gone down, and what lies under the pointer must still lie there when it comes up again. Braking took a tenth of a second, and a click without moving the pointer first landed 57 m beside its place (order 233).</summary>
+    public void Halt() { _drift = default; _widens = 0; }
     public void Drift((Vector3 Look, float Across)? to, float quick, float fastest, float dt)
     {
         if (_t < 1 || _follow != null) return; float wide = MathF.Log(_across); const float Brakes = 0.1f, Fine = 0.02f; // seconds

@@ -29,6 +29,7 @@ uniform float deep_from = 1e6;     // DEEP: far below the ships it fades into th
 uniform float deep_gone = 2e6;
 uniform vec3 deep_ink = vec3(0.02);
 uniform float deep_least = 0.4;
+uniform float quiet = 1.0;         // DEEP: SpaceMap.Quieter: once the ships have their names it steps back behind them, darker and greyer, for the enemy's orange is to be the warmest thing in the picture
 uniform float grain = 1.0;         // DEEP: a thing that lies there many times its own size gets plates of its real size
 uniform vec4 veil = vec4(0.0);     // BEHIND: streaks of dust between it and the ships, as light, and how thick they are
 varying vec3 v_p;
@@ -119,7 +120,7 @@ void fragment() {
 		vec3 dark, lit; float cover;
 		gas_behind(FRAGCOORD.xy, dot_size, dark, lit, cover); v_gas_dark = dark; v_gas_lit = lit; // the very gas that lies in front of this spot
 #ifdef DEEP
-		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); v_gas_dark = mix(deep_ink, dark, cover); v_gas_lit = mix(deep_ink, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
+		float gone = mix(deep_least, 1.0, smoothstep(deep_from, deep_gone, -v_world.y)); v_gas_dark = mix(deep_ink * quiet, dark, cover); v_gas_lit = mix(deep_ink * quiet, lit, cover); v_sunk = gone + (1.0 - gone) * cover;
 #else
 		v_sunk = max(1.0 - exp(-max(gas_y + 1.7 - v_world.y, 0.0) * sink), far_off) * cover;
 #endif
@@ -127,6 +128,9 @@ void fragment() {
 	ALBEDO = vec3(1.0);
 	float coals = v_lamps.a * clamp(v_lamps.g * 1.2, 0.0, 1.0) * smoothstep(0.50, 0.72, texture(steel, u / 2.3 + drift * 0.003).g * 0.6 + B.g * 0.5); // what still burns
 	EMISSION = given((COLOR.rgb * v_part.b * 9.0 * awake * mix(1.0, fire, v_part.b * v_lamps.a) + vec3(1.0, 0.42, 0.13) * coals * coals * 3.0 * fire) * (1.0 - v_sunk));
+#ifdef DEEP
+	EMISSION *= pow(quiet, 4.0); // a lamp gives up more than the wall it hangs on: white points beside a hull are gunfire
+#endif
 #endif
 }
 
@@ -135,6 +139,9 @@ void light() {
 	if (LIGHT_IS_DIRECTIONAL) {
 		vec3 sun = sun_colour * sun_strength * nl * ATTENUATION * v_shade, h = normalize(LIGHT + VIEW); float nh = clamp(dot(NORMAL, h), 0.0, 1.0), a = v_rough * v_rough, a2 = a * a, dn = nh * nh * (a2 - 1.0) + 1.0;
 		vec3 c = v_albedo * (sun + v_sky) + (v_albedo * 0.35 + 0.02) * sun * min(a2 / (dn * dn) * 0.25, 5.0);
+#ifdef DEEP
+		c = mix(c, vec3(dot(c, vec3(0.3, 0.6, 0.1))), 0.6 - 0.6 * quiet) * quiet;
+#endif
 		vec3 g = mix(v_gas_dark, v_gas_lit, ATTENUATION);
 #ifndef NO_DOTS
 		if (v_sunk > 0.45) g = dots(g, FRAGCOORD.xy, dot_size, dot_levels);

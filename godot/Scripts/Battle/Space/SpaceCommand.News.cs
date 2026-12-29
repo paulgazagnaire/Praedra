@@ -31,7 +31,7 @@ public partial class SpaceCommand
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s when _view.Data[_log.Ships[s.Ship].Class].Batteries.IsDefaultOrEmpty: break; // "Your Bond: guns hit": it has none (the critic of build 33)
             case Rules.SystemHit { What: Rules.SpaceSystem.Weapons } s: Say(s.Ship, _view.Ship(s.Ship) is { Guns.IsDefaultOrEmpty: false } g && g.Guns.All(q => q.ShellsLeft == 0) ? "all guns out" : "guns hit"); break;
             case Rules.SightChanged s when s.Side == Side && !Yours(s.Ship): Sighted(s.Ship, s.Seen); break;
-            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true, Yours(d.Ship) && LostTo(d.Ship) is { Length: > 0 } who ? $" to {who}" + FlyOn(d.Ship) : Yours(d.Ship) ? FlyOn(d.Ship) : ""); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); break;
+            case Rules.ShipDestroyed d: if (_ready && !InPicture(d.Ship)) _fell[d.Ship] = _clock; Say(d.Ship, Yours(d.Ship) ? "lost" : "destroyed", true, Yours(d.Ship) && LostTo(d.Ship) is { Length: > 0 } who ? $" to {who}" + FlyOn(d.Ship) : Yours(d.Ship) ? FlyOn(d.Ship) : ""); if (Own().Count == 0) _news.RemoveAll(n => n.Text == _helpless); NoMore(g => g.Target == d.Ship || g.Ship == d.Ship); break;
             case Rules.OrderTaken { OwnWill: true, Leaves: >= 0, Order: var o } turn when Mine(o.Ship): TurnsTo(o.Ship, turn.Leaves, o.Target, turn.OutOfReach); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Attack } o } go when Mine(o.Ship): GoesOn(o.Ship, o.Target, go.Cause ? _cause : go.HurtsMost ? _worst : ""); break;
             case Rules.OrderTaken { OwnWill: true, Order: { Kind: Rules.SpaceOrderKind.Behaviour } o } when Mine(o.Ship): Put(o.Ship, $"Your {Which(o.Ship)} is found. It fires back.", false); TellStill(o.Ship); break; // rule: m7-space-battle §24.7
@@ -39,7 +39,7 @@ public partial class SpaceCommand
                 _news.RemoveAll(n => n.Text == _helpless); if (h.Side != Side) { _harmless = h.On; if (h.On) Decided(); else { _decides = (-1, 0); Restores(true); } } if (h.On && Own().Count > 0) Put(-1, _helpless = HelplessWords(h.Side == Side), false); break;
             case Rules.ShipArrived a: Arrived(a); break;
             case Rules.ShipGotAway gone: _away.Add(gone.Ship); JumpsNow(gone); break;
-            case Rules.ShipLeft l: HasLeft(l.Ship); break;
+            case Rules.ShipLeft l: HasLeft(l.Ship); NoMore(g => g.Target == l.Ship || g.Ship == l.Ship); break;
             case Rules.SideTrapped q when q.Side == Side: Trapped(q); break; case Rules.SideTrapped { Outrun: true }: Put(-1, $"Your field lets them go: nobody has hit them for {_view.Data.Params.FieldOutrunTicks / 10} seconds.", false); break;
             case Rules.ContactChanged q when q.Side == Side: TellUnknown(q); break;
             case Rules.BeamChanged q: Beamed(q); break;
@@ -78,17 +78,30 @@ public partial class SpaceCommand
         string runs = Runs(); return "Nothing they have left can hurt you." + when + (runs == "" ? "" : " " + runs) + (KeptBy is { } by ? $" Your {by.Class.Name}'s field does not let {(StillHere().Length == 1 ? "it" : "them")} go." : "");
     }
     string _helpless; string Runs() { var left = StillHere(); return left.Length == 0 ? "" : $"The {string.Join(" and the ", left.GroupBy(s => s.Class).Select(g => g.Key + (g.Count() > 1 ? "s" : "")))} {(left.Length == 1 ? "runs" : "run")}."; }
-    readonly HashSet<int> _away = new(); readonly List<(int Ship, int Target, string Why)> _goOn = new(); (int Ship, string Text, float At) _kill = (-1, "", -99);
+    readonly HashSet<int> _away = new();
+    /// <summary>A line about a kill, and which of the player's ships go on to whom after it. Line: the way it stands there now; Old: some of it is not true any more.</summary>
+    sealed class Kill { public int Ship; public string Text, Line; public float At; public bool Old; public readonly List<(int Ship, int Target, string Why)> On = new(); }
+    readonly List<Kill> _kills = new();
     /// <summary>A ship of the player's whose enemy is gone takes the next one by itself: the line about the kill says so (64-played-a-third-time, point 9). rule: m7-space-battle §9</summary>
     const int GoOnMost = 90; /* letters, about three lines of the corner: more than that is counted instead of named */ const string _worst = ": it hurts the most", _cause = ": that is what you came for";
     void GoesOn(int ship, int target, string why) // _worst: it goes past a nearer one, _cause: the battle is about that one. rule: m7-space-battle §9 (orders 121 and 158)
     {
         int at = _news.FindLastIndex(n => n.Lost && n.Ship >= 0 && !Yours(n.Ship) && Lost(n.Ship) && _clock - n.At < 3); if (at < 0) return; // the ship of that line is gone: the word that a place is nearly lost names one that lives
-        if (_kill.Ship != _news[at].Ship || _kill.At != _news[at].At) { _kill = (_news[at].Ship, _news[at].Text, _news[at].At); _goOn.Clear(); } _goOn.RemoveAll(g => g.Ship == ship); _goOn.Add((ship, target, why));
-        var to = _goOn.GroupBy(g => _log.Ships[g.Target].Class).Select(g => (Name: g.Key, All: g.ToArray(), One: g.All(q => q.Target == g.First().Target))).ToArray(); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || to.Length == 1)); // two enemies cannot both hurt the most
-        string words = string.Join(" ", to.Select(g => $"{Listed(g.All.Select(q => q.Ship))} {(g.All.Length == 1 ? "goes" : "go")} on to the {(g.One && g.Name == _log.Ships[_kill.Ship].Class ? "next " : "")}{g.Name}{(g.One ? Why(g.All.Select(q => q.Why)) : "s")}.")); // two of a class are "the Wasps": the same sentence twice read like a mistake; and "Decree II: destroyed. They go on to the Decree II" too
-        if (to.Length > 1 && words.Length > GoOnMost) words = $"{_goOn.Count} ships go on: {string.Join(", ", to.OrderByDescending(g => g.All.Length).Select(g => $"{g.All.Length} to the {g.Name}{(g.One ? "" : "s")}"))}."; // the list says who; eight ships at four enemies were eight lines
-        _news[at] = _news[at] with { Text = $"{_kill.Text}. {words}" };
+        var line = _news[at]; var kill = _kills.Find(k => k.Ship == line.Ship && k.Line == line.Text); if (kill == null) _kills.Add(kill = new Kill { Ship = line.Ship, Text = line.Text, Line = line.Text, At = line.At });
+        NoMore(g => g.Ship == ship); kill.On.Add((ship, target, why)); Write(kill);
+    }
+    /// <summary>
+    /// "They go on to the Rake" is true until the Rake is gone or they go somewhere else; then only the kill itself is left of that line. Three enemies died in 15 seconds, and three such sentences stood below one another,
+    /// of which only the last one was true (five battles as a stranger, 29 December).
+    /// </summary>
+    void NoMore(Predicate<(int Ship, int Target, string Why)> which) { _kills.RemoveAll(k => !_news.Exists(n => n.Ship == k.Ship && n.Text == k.Line)); foreach (var k in _kills) k.Old |= k.On.RemoveAll(which) > 0; } // written anew in the next picture, unless the pointer lies on a line: then they stand still
+    void Write(Kill kill)
+    {
+        kill.Old = false; int at = _news.FindIndex(n => n.Ship == kill.Ship && n.Text == kill.Line); if (at < 0) return;
+        var to = kill.On.GroupBy(g => _log.Ships[g.Target].Class).Select(g => (Name: g.Key, All: g.ToArray(), One: g.All(q => q.Target == g.First().Target))).ToArray(); string Why(IEnumerable<string> all) => all.FirstOrDefault(w => w != "" && (w != _worst || to.Length == 1)); // two enemies cannot both hurt the most
+        string words = string.Join(" ", to.Select(g => $"{Listed(g.All.Select(q => q.Ship))} {(g.All.Length == 1 ? "goes" : "go")} on to the {(g.One && g.Name == _log.Ships[kill.Ship].Class ? "next " : "")}{g.Name}{(g.One ? Why(g.All.Select(q => q.Why)) : "s")}.")); // two of a class are "the Wasps": the same sentence twice read like a mistake; and "Decree II: destroyed. They go on to the Decree II" too
+        if (to.Length > 1 && words.Length > GoOnMost) words = $"{kill.On.Count} ships go on: {string.Join(", ", to.OrderByDescending(g => g.All.Length).Select(g => $"{g.All.Length} to the {g.Name}{(g.One ? "" : "s")}"))}."; // the list says who; eight ships at four enemies were eight lines
+        kill.Line = to.Length == 0 ? kill.Text : $"{kill.Text}. {words}"; _news[at] = _news[at] with { Text = kill.Line };
     }
     readonly List<(int Ship, int From, int To, float At)> _turned = new();
     /// <summary>
@@ -97,7 +110,7 @@ public partial class SpaceCommand
     /// </summary>
     void TurnsTo(int ship, int from, int to, bool runs = false)
     {
-        if (_clock - _kill.At < 3 && _goOn.Exists(g => g.Ship == ship)) { GoesOn(ship, to, ""); return; }
+        if (_kills.LastOrDefault() is { } last && _clock - last.At < 3 && last.On.Exists(g => g.Ship == ship)) { GoesOn(ship, to, ""); return; } NoMore(g => g.Ship == ship);
         string Line() => $"{Listed(_turned.Select(t => t.Ship))} {(runs ? $"cannot reach the {_log.Ships[from].Class}: on to" : (_turned.Count == 1 ? "has " : "have ") + (_view.Ship(from) == null ? $"lost sight of the {_log.Ships[from].Class}: on to" : $"left the {_log.Ships[from].Class} for"))} the {(_log.Ships[to].Class == _log.Ships[from].Class ? "next " : "")}{_log.Ships[to].Class}.";
         _turned.RemoveAll(t => _clock - t.At >= 3 || t.From != from || t.To != to); int at = _turned.Count == 0 ? -1 : _news.FindIndex(n => n.Text == Line());
         _turned.Add((ship, from, to, _clock)); if (at >= 0) _news[at] = _news[at] with { Text = Line() }; else Put(ship, Line(), false);
@@ -122,6 +135,8 @@ public partial class SpaceCommand
     }
     /// <summary>For the checks: how the news calls these ships.</summary>
     public string Called(params int[] ships) => Listed(ships);
+    /// <summary>For the checks: which of his ships goes on to whom, as the lines of news that stand there say it.</summary>
+    public IEnumerable<(int Ship, int Target, string Line)> GoOnNow => _kills.Where(k => _news.Exists(n => n.Ship == k.Ship && n.Text == k.Line)).SelectMany(k => k.On.Select(g => (g.Ship, g.Target, k.Line)));
     /// <summary>For the checks: what stands in the corner now.</summary>
     public IEnumerable<string> Corner => _news.Select(n => n.Text);
     /// <summary>The line of news under the pointer, or -1. While there is one the lines stand still: none goes, none moves up (64-played-a-third-time, point 3).</summary>
@@ -135,7 +150,7 @@ public partial class SpaceCommand
     /// <summary>In every picture, before anything is put beside the lines: which of them stand, and where.</summary>
     void LayNews()
     {
-        TellDoor(); TellRuns(); MindRunners(); TellPlace(); StopForPlace(); StopForWard(); TellHelpless(); TellBombs(); LayLastCall(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chased ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? $"You attack. Find them.{MoreOfYours()}" : _view.Scene.Attacker == 1 - Side ? $"They attack. Stop them.{MoreOfThem()}{MoreOfYours()}" : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); if (_view.Tick == 0 && Watching) _news.Add((-1, "Move the mouse to look where you like.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
+        if (Reads < 0) foreach (var k in _kills) if (k.Old) Write(k); TellDoor(); TellRuns(); MindRunners(); TellPlace(); StopForPlace(); StopForWard(); TellHelpless(); TellBombs(); LayLastCall(); if (!_aim && !Opening) { _aim = true; if (_view.Tick == 0) _news.Add((-1, Duty != null ? TaskAim() : Chased ? ChaseAim() : Watching ? "Two Admirals fight. You watch." : _view.Scene.Attacker == Side ? $"You attack. Find them.{MoreOfYours()}" : _view.Scene.Attacker == 1 - Side ? $"They attack. Stop them.{MoreOfThem()}{MoreOfYours()}" : _comes.Length > 0 ? "Find them and destroy them." : "Find the enemy ships and destroy them.", _clock, false)); if (_view.Tick == 0 && Watching) _news.Add((-1, "Move the mouse to look where you like.", _clock, false)); } if (Reads >= 0) for (int i = 0; i < _news.Count; i++) _news[i] = _news[i] with { At = Math.Max(_news[i].At, _clock - Stays(_news[i]) + 1) }; _news.RemoveAll(n => _clock - n.At > Stays(n)); var before = _newsRows.ToArray(); _newsRows.Clear(); float y = 12, most = 0;
         LayStill(); _fireBox = default; foreach (var n in _news) { var lines = LinesOf(n.Text).ToArray(); float wide = lines.Max(l => SpacePane.Wide(l)) + 48, high = 4 + (n.Text == _still ? _fireRows : lines.Length) * 20; if (n.Text == _still) { _fireBox = new Rect2(16, y + high + 2, FireWide, FireHigh); high += FireHigh + 8; } _newsRows.Add((n.Ship, new Rect2(12, y, wide, high))); y += high; most = Math.Max(most, wide); }
         _wentAway.RemoveAll(g => _real - g.At > 1); _wentAway.AddRange(before.Where(r => !_newsRows.Any(n => n.Ship == r.Ship && n.Box.Position == r.Box.Position)).Select(r => (r.Box, _real))); _newsBox = _news.Count == 0 ? default : new Rect2(12, 12, most, y - 12);
     }
@@ -159,7 +174,7 @@ public partial class SpaceCommand
     // ---------------------------------------------------------------- the end
 
     /// <summary>When a side has nothing left the camera goes to its last ship; four seconds after that one has broken up the card comes, at the lower edge.</summary>
-    void End() { SayKeys(_step); if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ TellOutlook(); if (_from != null) CloseFilm(); else if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } }
+    void End() { SayKeys(_step); if (!Over) return; if (_host.Paused) _host.Paused = false; /* stopped in the very picture in which it ended: nobody could start it any more */ TellOutlook(); if (_from != null) CloseFilm(); else if (_card == null) Finale(); else if (!_card.Visible && _clock >= _cardAt) { _card.Visible = true; _s.NoNames(); } if (_card is { Visible: true }) TurnsHome(); }
 
     /// <summary>Nobody is told to keep a small ship at a stern who had none: a troop transport is no escort (Specials lead, 27 December, 19:55).</summary>
     string AtStern => _log.Ships.Any(s => Yours(s.Id) && _view.Data[s.Class] is { Small: true, Troops: 0 }) ? " Keep a small ship at its stern." : "";
@@ -187,7 +202,7 @@ public partial class SpaceCommand
             Rules.StoryKind.Struck => $"Your squadrons shot {s.Share}% of the hull off the {foe}{(friend == "" ? "" : $" once your {friend} had broken its shield")}.",
             _ => $"Your {own} stood {where} the {foe} for {Long(s.Ticks * SpaceLog.Tenth)}, where that one has {Guns("only ")}.",
         };
-        string Name(int ship) => ship < 0 ? "" : _log.Ships[ship].Class; static string At(int tick) => $"{tick / 600}:{tick / 10 % 60:00}"; static string Few(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
+        string Name(int ship) => ship < 0 ? "" : _log.Ships[ship].Class; static string At(int tick) => $"{tick / 600}:{tick / 10 % 60:00}";
     }
     static string Long(float seconds) { int s = (int)seconds; return s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s"; }
 
@@ -201,4 +216,7 @@ public partial class SpaceCommand
         _ranOn = !_host.Paused; _host.Paused = true; var keys = new HBoxContainer(); keys.AddThemeConstantOverride("separation", 0); foreach (var (text, does) in Campaign != null ? [("Back to the battle", ToggleControls), ("Your Admiral fights on", () => { _page.Hide(); Settle(); }), ("Main menu", () => Menu?.Invoke())] : new (string, Action)[] { ("Back to the battle", ToggleControls), ("Again", () => Again?.Invoke()), ("Leave the battle", () => New?.Invoke()) }) { var b = SpaceHelp.Square(text, does); b.SizeFlagsHorizontal = SizeFlags.ExpandFill; keys.AddChild(b); }
         var under = new VBoxContainer(); under.AddThemeConstantOverride("separation", 0); under.AddChild(Switches()); under.AddChild(keys); AddChild(_page = SpaceHelp.Middle(SpaceHelp.Controls(under), () => Tall));
     }
+
+    /// <summary>"two", "three": a small number in a sentence.</summary>
+    static string Few(int n) => n is > 0 and <= 8 ? new[] { "one", "two", "three", "four", "five", "six", "seven", "eight" }[n - 1] : n.ToString();
 }

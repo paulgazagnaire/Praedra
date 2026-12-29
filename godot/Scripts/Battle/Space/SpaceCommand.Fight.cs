@@ -24,7 +24,7 @@ public partial class SpaceCommand
         _touchedAt = _real; if (_wreck >= 0) { Restores(false); return false; } _ours = false; return true;
     }
     /// <summary>The player sends the camera somewhere: from the picture of a wreck too it goes straight there, as wide as it was before.</summary>
-    void Sends() { _touchedAt = _real; _ours = false; if (_wreck < 0) return; _wreck = -1; _eye.Go(across: _before.Across); }
+    void Sends() { _touchedAt = _real; _ours = _withShip = false; if (_wreck < 0) return; _wreck = -1; _eye.Go(across: _before.Across); }
 
     // ---------------------------------------------------------------- as near to the fight as all of it allows
 
@@ -34,8 +34,10 @@ public partial class SpaceCommand
     /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen; on a computer that draws slowly it tries as many as a quick one would have in the same time, else the view follows late just where the fight is heaviest. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
     void KeepClose(float dt)
     {
-        if (Chased) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; for (int n = ByHand > 0 ? 1 : Math.Clamp((int)(GetProcessDeltaTime() * Smooth), 1, MostTries); n > 0; n--) { Seek(); if (_width <= 0) break; } _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
+        if (Chased) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; for (int n = ByHand > 0 ? 1 : Math.Clamp((int)(GetProcessDeltaTime() * Smooth), 1, MostTries); n > 0; n--) { Seek(); if (_width <= 0) break; } if (_left || _right) { _eye.Halt(); return; } _eye.Drift(UnderHisHand ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
     }
+    /// <summary>His hand is on something: a button is down, the pointer moved a moment ago, or it rests on a ship, on the end of a way that he may want to take hold of, or on the place a way would lead to (order 233: "never while he holds a ship or a way under the pointer"). A pointer that has lain there for some seconds is a hand that has let go: else a mouse left on a ship would stop the view for the whole battle.</summary>
+    public bool UnderHisHand => _left || _right || _real - _movedAt is var still && (still < _screen.CameraRestsMs / 1000f || still < _screen.CameraHoldsMs / 1000f && (_under >= 0 || !_overPanel && (_want.Length > 0 || _chosen.Count > 0 && Kept(_mouse))));
     const float Smooth = 60; const int MostTries = 15; // pictures a second of a quick computer; the most tries in one picture
     const float TwoThirds = 2.29f; // a move that is soft at both ends has come two thirds of the way when time times quickness is this
 
@@ -106,7 +108,7 @@ public partial class SpaceCommand
         _nearing = _coming >= 0 ? (first, _coming) : (-1, -1);
         if (_burns >= 0 && attacked.Contains(_burns) && !Fits([first, _burns], _screen.CameraWidestBig)) { first = own.MinBy(i => Apart(i, _burns)); if (!Fits([first, _burns], _screen.CameraWidestBig)) { _first = first; _reaches = _screen.CameraWidest; _fitted = [_burns]; _idle = []; return [_burns]; } } // the last one burns out so far away that no picture holds it with any of his: then it alone
         int target = OrderOf(first) is { Kind: Rules.SpaceOrderKind.Attack } o1 ? o1.Target : -1;
-        _first = first; var all = own.Concat(foes).Concat(attacked).Distinct().OrderBy(Rank).ThenBy(i => Apart(i, first)).ThenBy(i => i).ToArray(); _reaches = _screen.CameraWidest; if (!Holds(all)) { _reaches = _screen.CameraWidestOwn; if (!Holds(all) && all.Any(i => !Mine(i) && Big(i))) _reaches = _screen.CameraWidestBig; if (!Holds(all)) { var some = new List<int>(); foreach (int i in all) if (some.Count == 0 || Holds([.. some, i])) some.Add(i); all = [.. some]; } if (Fits(all, _screen.CameraWidest)) _reaches = _screen.CameraWidest; } if (_reaches > _screen.CameraWidestOwn && Fits(all, _screen.CameraWidestOwn)) _reaches = _screen.CameraWidestOwn; // wider only when that brings one more into the picture
+        _first = first; var all = own.Concat(foes).Concat(attacked).Distinct().OrderBy(Rank).ThenBy(i => Apart(i, first)).ThenBy(i => i).ToArray(); bool nobody = foes.Length == 0 && attacked.Length == 0; _reaches = nobody ? Math.Max(_screen.CameraWidest, _eye.Across) : _screen.CameraWidest; if (!Holds(all)) { _reaches = _screen.CameraWidestOwn; if (!Holds(all) && all.Any(i => !Mine(i) && Big(i))) _reaches = _screen.CameraWidestBig; if (!Holds(all)) { var some = new List<int>(); foreach (int i in all) if (some.Count == 0 || Holds([.. some, i])) some.Add(i); all = [.. some]; } if (Fits(all, _screen.CameraWidest)) _reaches = _screen.CameraWidest; } if (nobody) _reaches = Math.Max(_reaches, _eye.Across); /* no enemy: it goes with his ships and keeps its width. The picture at the start is wider than the widest one of a fight, so it came to half of its width by itself within half a minute, and the place the enemy comes from left it (River of Stone; order 233: "never closer or further by itself") */ else if (_reaches > _screen.CameraWidestOwn && Fits(all, _screen.CameraWidestOwn)) _reaches = _screen.CameraWidestOwn; // wider only when that brings one more into the picture
         if (_coming >= 0) _reaches = _screen.CameraWidestBig; _fitted = all; _idle = [.. all.Where(i => Rank(i) >= 5)]; return all; // one who is still too far off: as wide as it may be, for the others who are nearer (The Convoy: a Shiv 5.6 km away lay outside a picture of 13 km)
         int Rank(int i) => i == first || i == _burns ? 0 : i == target || i == _coming || i == stays1 || i == _view.Ship(first)?.HeldBy ? 1 : (Mine(i) ? InFight(i) : attacked.Contains(i) || With(first, i) || Fires(i)) ? _view.Ship(i)?.Class.Small == true ? 3 : 2 : Mine(i) ? 5 : Big(i) || own.Any(o => With(o, i)) ? 4 : 6;
         float Reach(int ship) => (_view.Ship(ship)?.Class.LongReachMm ?? 0) / 1000f;
@@ -143,6 +145,17 @@ public partial class SpaceCommand
     {
         if (_ours || dt <= 0 || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0 || Over || Opening || Watching || Chased || MenuUp || _left || _right || _eye.Follows || _eye.Rides || _host.Paused || _real - _touchedAt < _screen.LastRestsMs / 1000f || _real - Math.Max(_gaveAt, _movedAt) < _screen.HandRestsMs / 1000f || !Empty || Own().All(s => InPicture(s.Id))) { _empty = 0; return; }
         if ((_empty += dt) * 1000 < _screen.EmptyMs) return; _empty = 0; _ours = true; _goal = null; _width = 0; _soughtAt = -99;
+    }
+
+    float _goneFor; const float LooksAfter = 3; // seconds of the battle
+    /// <summary>
+    /// He went to a ship to stay with it (the number of one that is chosen already is enough for that), and it is gone, lost or out of the battle: nobody leads the view any more. After a look at the place the game has it again.
+    /// It stayed where that ship had been for the rest of the battle: in River of Stone, played as a stranger, the Decree II was lost at 2:28, and until 4:36 the whole fight sailed out over the lower edge (order 233).
+    /// </summary>
+    bool _withShip; /* the last thing his hand did with the view was to go to a ship: also when a stop has shown something else since (the lost flagship's own question ends the following) */ void FollowsNobody(float dt)
+    {
+        if (!_withShip || _ours || Watching || Over || _with.Any(i => _view.Ship(i) != null)) { _goneFor = 0; return; } if (dt <= 0 || _wreck >= 0 || _burns >= 0 || _decides.Ship >= 0 || _left || _right || (_goneFor += dt) < LooksAfter) return;
+        _goneFor = 0; _withShip = false; _eye.Free(); _ours = true; _goal = null; _width = 0; _soughtAt = -99;
     }
 
     // ---------------------------------------------------------------- the last one burns: the view leans to it before it breaks
@@ -200,9 +213,9 @@ public partial class SpaceCommand
     }
 
     /// <summary>The camera glides to a ship that breaks up and stays with it. While it bursts it has the whole picture; just before the card comes the picture moves on until the wreck stands in the middle of what the card leaves free.</summary>
-    void ToWreck(int ship)
+    void ToWreck(int ship, float takes = Glides)
     {
         float l = _s.Ships[ship].Kind.Length, across = Math.Clamp(_eye.Across, l / MostWide, l / LeastWide);
-        _eye.Go(across: across, takes: Glides, near: true, follow: () => _s.Ships[ship].Flight.Pose(_clock).Origin with { Y = 0 } - From(across, _eye.Turn).On(GetViewportRect().Size * new Vector2(0.5f, 0) + Vector2.Down * Mathf.Lerp(GetViewportRect().Size.Y * Bursts, _card == null ? 0 : CardFrom / 2, Mathf.SmoothStep(0, 1, (_clock - _cardAt) / Rises + 1)))); // the card is made when the battle ends
+        _eye.Go(across: across, takes: takes, near: true, follow: () => _s.Ships[ship].Flight.Pose(_clock).Origin with { Y = 0 } - From(across, _eye.Turn).On(GetViewportRect().Size * new Vector2(0.5f, 0) + Vector2.Down * Mathf.Lerp(GetViewportRect().Size.Y * Bursts, _card == null ? 0 : CardFrom / 2, Mathf.SmoothStep(0, 1, (_clock - _cardAt) / Rises + 1)))); // the card is made when the battle ends
     }
 }

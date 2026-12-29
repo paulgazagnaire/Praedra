@@ -244,11 +244,25 @@ public sealed partial class SpaceCommand
         if (_meets >= 0 || _clock - _sightStop < apart || _dyingStops > 0 && _clock - _dyingAt < apart) return; // it has just stopped, or is about to: a moment later, the clock at the place runs on meanwhile and says so
         PlaceStops++; _sightStop = _clock; _stoppedAt = _real; _host.Paused = true; _stopFor = _placeWords = slow ? $"{Capital(Place1)} is lost in {Clocked(HoldLeft)}. " : $"They are taking {Place1}. "; _closing[who] = -1; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f; if (ShowPlace(who) is { } to) _eye.Go(look: to.Look, across: to.Across); if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0;
     }
+    /// <summary>
+    /// The place, whoever takes it, and as many of his own ships as fit, those nearest to the place first. At the widest one ship far behind has room only in the gap between the list and the buttons, and then the whole fight stands in the upper left corner, half of it under the news:
+    /// Among the Dead, where the Hauler had stayed behind (five battles as a stranger, 29 December). So what it costs to leave out the farthest is weighed against how far the others stand from the middle and how many of theirs lie under a panel, as the view of the fight itself weighs it
+    /// (<see cref="Seek"/>). Who is left out has a mark at the edge.
+    /// </summary>
     (Vector3 Look, float Across)? ShowPlace(int who)
     {
-        var mid = SpaceLog.Place(Duty.Place.Value.X, Duty.Place.Value.Y); var own = Own().Select(s => s.Id).OrderBy(i => _s.Ships[i].Flight.Place(_clock).DistanceTo(mid)).ToArray(); int[] there = _view.Ship(who) != null ? [who] : []; var from = (_eye.Look, _eye.Across); var blocks = Blocks();
-        foreach (int n in new[] { own.Length, own.Length / 2, 1, 0 }.Where(n => n <= own.Length).Distinct()) if (Frame([.. Goal1, .. Circles([.. there, .. own[..n]])], from, _screen.CameraWidestBig, blocks, LeastRoom) is { } to) return to; return Frame(Goal1, from, _screen.CameraWidestBig, blocks);
+        var mid = SpaceLog.Place(Duty.Place.Value.X, Duty.Place.Value.Y); var own = Own().Select(s => s.Id).OrderBy(i => _s.Ships[i].Flight.Place(_clock).DistanceTo(mid)).ToArray(); int[] there = _view.Ship(who) != null ? [who] : []; var from = (_eye.Look, _eye.Across); var blocks = Blocks(); var foes = Circles([.. _view.Ships.Where(s => s.Side != Side && s.Id != who && Here(_s.Ships[s.Id])).Select(s => s.Id)]);
+        ((Vector3 Look, float Across) View, float Price)? best = null; foreach (int n in new[] { own.Length, own.Length - 1, own.Length - 2, own.Length / 2, 1, 0 }.Where(n => n >= 0).Distinct().OrderDescending())
+        {
+            (Vector3 At, float Reach)[] all = [.. Goal1, .. Circles([.. there, .. own[..n]])]; if (Frame(all, from, _screen.CameraWidestBig, blocks, LeastRoom) is not { } first) continue; if (n == own.Length) { PlaceViews = (first, first); if (first == from && Under1(first) == 0) return from; } // he sees them all already: the picture stays as it is
+            var view = first; for (float across = first.Across * Step; across <= Math.Min(_screen.CameraWidestBig, first.Across * Widened); across *= Step) if (Best(all, blocks, across, LeastRoom * Tall, foes) is { } look && Price((look, across)) < Price(view)) view = (look, across);
+            float price = Price(view), costs = price + LeftOut * (own.Length - n); if (best == null || costs < best.Value.Price) best = (view, costs); if (price < Middling) break;
+            float Price((Vector3 Look, float Across) p) => From(p.Across, _eye.Turn).See(p.Look, all.Aggregate(Vector3.Zero, (sum, s) => sum + s.At) / all.Length).DistanceTo(GetViewportRect().Size / 2) / GetViewportRect().Size.X + 0.5f * MathF.Log(p.Across / first.Across) + 0.25f * Under1(p);
+        }
+        if (best is { } it) PlaceViews = (PlaceViews.First.Across > 0 ? PlaceViews.First : it.View, it.View); return best?.View ?? Frame(Goal1, from, _screen.CameraWidestBig, blocks);
+        int Under1((Vector3 Look, float Across) p) => foes.Length == 0 ? 0 : Covered(foes, blocks, From(p.Across, _eye.Turn), p.Look, p.Across);
     }
+    const float LeftOut = 0.08f; /* so much of the picture's width nearer to the middle must the others come for each ship that is left out. For the check: the first picture that just held them all, and the one that was taken */ public ((Vector3 Look, float Across) First, (Vector3 Look, float Across) Taken) PlaceViews { get; private set; } public Vector2 WouldSee((Vector3 Look, float Across) from, Vector3 at) => From(from.Across, _eye.Turn).See(from.Look, at) / GetViewportRect().Size;
 
     // ---------------------------------------------------------------- the card
 

@@ -45,10 +45,11 @@ public partial class SpaceCommand
     public string LineOf(int ship) => _rowLines.GetValueOrDefault(ship) ?? ""; public bool NewsSays(string part) => _news.Any(n => n.Text.Contains(part));
     public string RowSays(int ship) => _view.Ship(ship) is { } s ? Doing(s) : _away.Contains(ship) ? "Got away" : "Lost";
 
+    int _choices; (int Ship, int Choice) _rowTold = (-1, -1); // how often anybody was chosen, by him or by a stop; whom he chose by its row, and nobody has chosen anybody since: a second click there goes to it. Not the first one on a ship that the game had chosen for him
     void OnRow(int ship, InputEventMouseButton b)
     {
         if (b.ButtonIndex == MouseButton.Right) { if (_backing || _turns) Refuse("Click a place on the field", Pointer); else { _rightMark = ship; if (!SendLoose(Vector2.Zero, false) || _chosen.Count > 0) Give(OrdersAt(Vector2.Zero, false, null)); _rightMark = -2; } return; } _rowFrom = ship; if (!Mine(ship)) return; Restores(true);
         if (b.DoubleClick) { var kin = Own().Where(o => o.Class.Name == _log.Ships[ship].Class).Select(o => o.Id).ToArray(); Choose(kin, b.ShiftPressed); if (kin.Length == 1) Follow(); return; }
-        if (b.ShiftPressed && _chosen.Contains(ship)) _chosen.Remove(ship); else if (!b.ShiftPressed && _chosen.Count == 1 && _loose.Count == 0 && _chosen[0] == ship) Follow(); else Choose([ship], b.ShiftPressed);
+        if (b.ShiftPressed && _chosen.Contains(ship)) _chosen.Remove(ship); else if (!b.ShiftPressed && _chosen.Count == 1 && _loose.Count == 0 && _chosen[0] == ship && _rowTold == (ship, _choices)) Follow(); else { Choose([ship], b.ShiftPressed); _rowTold = (ship, _choices); }
     }
 }
