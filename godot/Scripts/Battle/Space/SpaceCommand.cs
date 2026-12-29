@@ -150,7 +150,7 @@ public partial class SpaceCommand : Control
             Hears?.Invoke(tock.Events); _log.Add(tock.View, tock.Events); _view = tock.View; _beat = tock.At; for (int i = 0; i < _log.Ships.Length; i++) _s.Ships[i].Flight.Grow(_log.Rows[i][^1], _log.Ahead(i, _view)); _s.Grow(); Happened(tock.Events);
     }
 
-    readonly Dictionary<int, (int Ship, Rules.GunKind Gun)> _shotBy = new(); // whose shells are on their way, as far as the player's side saw who fired
+    readonly Dictionary<int, (int Ship, Rules.GunKind Gun, int At)> _shotBy = new(); // whose shells are on their way, as far as the player's side saw who fired, and whom they are meant for
     void Happened(IReadOnlyList<Rules.SpaceEvent> events)
     {
         foreach (int i in _given.Where(g => g.Value < _view.Tick).Select(g => g.Key).ToArray()) { _given.Remove(i); _newest.Remove(i); } foreach (var (i, b) in _behaves.ToArray()) if (_view.Ship(i) is not { } s || s.Behaviour == b.Now || b.Tick + 5 < _view.Tick) _behaves.Remove(i); foreach (int i in _winged.Where(w => w.Value.Tick < _view.Tick).Select(w => w.Key).ToArray()) _winged.Remove(i); foreach (var (i, b) in _switched.ToArray()) if (_view.Ship(i)?.Field is not { } f || f.Switch == b.Now || b.Tick + 5 < _view.Tick) _switched.Remove(i);
@@ -160,8 +160,8 @@ public partial class SpaceCommand : Control
                 case Rules.OrderRefused r when r.Order.Ship >= 0: _held.Remove(r.Order.Ship); if (!Watching) Refuse(Why(r.Why), Vector2.Inf); /* what an Admiral was refused is not the watcher's business */ break;
                 // the ship flies its old way until the new one is laid out: until then the way in the battle's view is not the way of its order, and an old way is never shown
                 case Rules.OrderTaken t when !SpaceHost.Aside(t.Order): if (t.Order.Kind == Rules.SpaceOrderKind.Stop) _awaits.Remove(t.Order.Ship); else _awaits.Add(t.Order.Ship); break;
-                case Rules.TurnFired f: Listen(f); NoteShot(f); _shotBy[f.N] = (f.Ship, f.Gun); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
-                case Rules.TurnLanded l: var by = _shotBy.TryGetValue(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy); Listen(l, by.Gun); Took(l, by.Ship, by.Gun); Blow(l, by.Ship); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
+                case Rules.TurnFired f: Listen(f); NoteShot(f); _shotBy[f.N] = (f.Ship, f.Gun, f.Target); if (f.Ship >= 0 && f.Mount != null) _firedAt[(f.Ship, f.Mount)] = _clock; break;
+                case Rules.TurnLanded l: var by = _shotBy.TryGetValue(l.N, out var shot) ? shot : (Ship: -1, Gun: Rules.GunKind.Heavy, At: l.Target); Listen(l, by.Gun); Took(l, by.Ship, by.Gun); Blow(l, by.Ship); NoteWard(l, by.Ship, by.Gun, by.At); if (l is { Hits: > 0, Target: >= 0 }) { if (!_hits.TryGetValue(l.Target, out var hits)) _hits[l.Target] = hits = new(); hits.RemoveAll(h => l.Tick - h.Tick >= Pause); hits.Add((l.Tick, by.Ship, by.Gun)); } break;
                 case Rules.ShieldChanged or Rules.ShipDestroyed or Rules.ShipLeft: Listen(e); break;
                 case Rules.PlanMade p: _awaits.Remove(p.Ship); if (!_newest.ContainsKey(p.Ship)) _held.Remove(p.Ship); break;
             }

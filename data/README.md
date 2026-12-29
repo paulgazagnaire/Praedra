@@ -67,7 +67,7 @@ Missions (m5-missions):
 
 `design/space-roll-call.csv` (fight, order, words, said_by, source): the names that are read out beside the place a named fight is about while a ship of theirs stands there, in the Lore Master's order, and in the last row what the Admiral named in `said_by` says when all have been read. Screen only.
 
-`design/space-class-words.csv`: one line for each class, what it is good at and where it is weak, as the battle screen shows it for an enemy (70-the-battle-screen, B6). Whoever changes a ship changes its line. Godot only.
+`design/space-class-words.csv`: one line for each class, what it is good at and where it is weak, as the battle screen shows it for an enemy (70-the-battle-screen, B6) and, since order 223, for the player's own ship: `own` holds other words where the line speaks to the one who fights it ("stay out"), empty = the same. Whoever changes a ship changes its line. Godot only.
 
 `design/space-sounds.csv` (event, file, level_db, pitch_big, pitch_small, at_once, weight, tag, source) says what the space battle sounds like (order 131). One row for each event: its file in `godot/audio/space/` (empty: silent, and no fault), decibels up or down, the speed and so the pitch for a ship of 1,600 m and more and for one of 600 m and less (in between by length), how many of them may sound at once, and who gives way when all 24 voices are taken (the lighter one). An event is called `<gun> fires`, `<gun> hits <what>` (the words of `GunKind` and `ShellEnd`), `shield down`, `shield up`, `ship destroyed`, `squadron destroyed` or `ship jumps`; any other name is an error. Godot only; where the files come from stands beside them.
 

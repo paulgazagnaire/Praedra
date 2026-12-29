@@ -92,10 +92,11 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// A big ship means to hit this one: the target of its attack, or without an attack whoever its main guns fire at. What the other guns and the CIWS take on the way is no choice of anybody's,
     /// nor what a ship without a shield fires at while it is told to get away, nor whom it shoots at by itself in the moment after its order is done, before it is told who is next; and small ships break
-    /// no shield. rule: m7-space-battle §15.7 (Swarmed)
+    /// no shield. Nor whom a ship takes by itself when its enemy is gone: six ships sent at one Writ went on to two Decrees of their own will, and the card told the player off for shooting at two (order 223).
+    /// rule: m7-space-battle §15.7 (Swarmed)
     /// </summary>
     private bool Aims(SpaceShip by, SpaceShip t, GunKind gun) =>
-        by.Squadron == null && !by.Class.Small && !((by.OwnWill || by.Order == null) && Tick - _freeAt.GetValueOrDefault(by.Id, -NextTicks) < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
+        by.Squadron == null && !by.Class.Small && !by.OwnWill && !(by.Order == null && Tick - _freeAt.GetValueOrDefault(by.Id, -NextTicks) < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
 
     /// <summary>It does what it was told, and flies away from this enemy: home, or to a place that is further from it. A ship that was sent at it is not being saved: whether it goes there alone, or with
     /// its weak side to the guns, is its player's doing. rule: m7-space-battle §15.7 (order 179)</summary>
