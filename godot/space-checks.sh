@@ -2,21 +2,26 @@
 # The checks of the new space battle's player screen (order 38 part 2, review 56), all of them with one command:
 #   GODOT=/path/to/godot godot/space-checks.sh [quick]
 # It builds, copies the built project (so that work can go on meanwhile), plays with real mouse, trackpad and key events, and prints one line for each check. Leaves with 1 if a line failed.
-# quick: one run of everything instead of three, about a quarter of an hour on four cores; all three take three quarters of one. Run nothing beside its last part, which measures real time.
+# quick: one run of everything instead of three, about an hour and a half on four cores. ONE=2 with quick: the second of the three runs, other seeds and places. Run nothing beside its last part, which measures real time.
 set -u
-root=$(cd "$(dirname "$0")/.." && pwd); godot=${GODOT:-godot}; runs=3; [ "${1:-}" = quick ] && runs=1
+root=$(cd "$(dirname "$0")/.." && pwd); godot=${GODOT:-godot}; runs=3; [ "${1:-}" = quick ] && runs=1; rows=$(seq $runs); [ $runs = 1 ] && rows=${ONE:-1}
 work=$(mktemp -d); trap 'rm -rf "$work/godot" "$work/core" "$work/data"' EXIT
 dotnet build "$root/godot" ${NUPKGS:+-p:RestoreAdditionalProjectSources=$NUPKGS} -v q --nologo || exit 1
 cp -r "$root/godot" "$root/core" "$root/data" "$work/"
 screen() { if command -v xvfb-run > /dev/null && [ -z "${DISPLAY:-}" ]; then xvfb-run -a -s "-screen 0 ${XRES:-1280x720}x24" "$@"; else "$@"; fi; }
-# trial NAME options...: one run, its log in $work/NAME.log
-trial() { local name=$1; shift; (cd "$work/godot" && screen timeout 900 "$godot" --path . --rendering-method mobile --resolution 1280x720 -- --space-trial "$@" > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log"); }
-# the same without a window: only so does it draw as many pictures a second as asked for, with the game's own clock, which runs a little ahead of the battle
-ahead() { local name=$1; shift; (cd "$work/godot" && timeout 900 "$godot" --headless --path . -- --space-trial "$@" > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log"); }
-# up to three at a time, five seconds apart: two copies of Godot that start in the same second get in each other's way
-beside() { while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n; done; trial "$@" & sleep 5; }
+# trial NAME options...: one run, its log in $work/NAME.log. Without a screen nothing is drawn, and it takes one to three minutes instead of six; words, places and who has the view are reckoned all the same.
+# Only `back` reads the finished picture, and `real` and `live` measure what it costs. PICTURES=DIR draws all of them and keeps their pictures there.
+trial() {
+  local name=$1; shift; if [ -z "${PICTURES:-}" ] && [[ " back real live " != *" $1 "* ]]; then ahead "$name" "$@"; return; fi
+  [ -z "${PICTURES:-}" ] || mkdir -p "$PICTURES/$name"
+  (cd "$work/godot" && screen timeout 1800 "$godot" --path . --rendering-method mobile --resolution 1280x720 -- --space-trial "$@" ${PICTURES:+"shots=$PICTURES/$name"} > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log")
+}
+# without a screen; for `steady` only so are as many pictures a second drawn as asked for, with the game's own clock, which runs a little ahead of the battle
+ahead() { local name=$1; shift; (cd "$work/godot" && timeout 1800 "$godot" --headless --path . --resolution 1280x720 -- --space-trial "$@" > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log"); }
+# up to four at a time, five seconds apart: two copies of Godot that start in the same second get in each other's way; with pictures each wants 4 GB, then three
+beside() { while [ "$(jobs -rp | wc -l)" -ge $([ -z "${PICTURES:-}" ] && echo 4 || echo 3) ]; do wait -n; done; trial "$@" & sleep 5; }
 fight=$(sed -n 2p "$root/data/design/space-fights.csv" | cut -d, -f1) # the first fight a player is offered
-for r in $(seq $runs); do
+for r in $rows; do
   beside "orders-$r-a" orders from=86 pads=0 "dice=$r"; beside "orders-$r-b" orders from=86 pads=1 "dice=$r"
   beside "choose-$r" choose "dice=$r"
   beside "grab-$r-a" grab from=60 first=0 last=34 "dice=${r}1"; beside "grab-$r-b" grab from=60 first=34 last=67 "dice=${r}2"; beside "grab-$r-c" grab from=60 first=67 last=100 "dice=${r}3"
@@ -75,7 +80,7 @@ shot still-before-02km from=25 across=2000 ship=0 x=-1400 y=-1500; shot still-be
 shot still-fight-02km from=86 across=2000 ship=1 x=-330 y=-1000; shot still-fight-10km from=86 across=10000 ship=0 on=2; shot still-fight-15km from=86 across=15000 ship=0 x=1500 y=-2500
 wait
 # what is measured in real time runs alone
-for r in $(seq $runs); do trial "real-$r" real "seed=$r"; trial "live-$r" live "setup=$fight" "start=$r" "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0
+for r in $rows; do trial "real-$r" real "seed=$r"; trial "live-$r" live "setup=$fight" "start=$r" "dice=$r"; trial "bare-$r" live for=60 bare=1; trial "lines-$r" live for=60 bare=0
   ahead "steady-$r" steady rate=60 for=110 setup=$(echo what-the-hand-left burn-the-books thunderheads | cut -d' ' -f$r); done
 bad=0; for f in "$work"/*.log; do
   name=$(basename "$f" .log); if grep -q "left with 0" "$f" && ! grep -q "Exception:" "$f"; then said="passed"; else said="FAILED"; bad=1; fi

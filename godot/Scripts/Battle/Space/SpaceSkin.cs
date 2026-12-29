@@ -56,5 +56,5 @@ sealed partial class SpaceSkin : SubViewport
     internal static IEnumerable<(string Name, Shader Shader)> Ways() { foreach (Part part in new[] { Part.Ground, Part.Ring, Part.Whole }) foreach (var (clouds, gas) in new[] { (false, false), (true, false), (false, true) }) foreach (bool shoals in part == Part.Ground && !gas ? new[] { false, true } : [false]) yield return ($"{part}{(clouds ? " with clouds" : gas ? " of gas" : "")}{(shoals ? " and shoals" : "")}", Put(Defs(part, clouds, gas, shoals), part == Part.Whole)); }
 
     /// <summary>The finished picture with its smaller copies; null when nothing is drawn here (no screen).</summary>
-    public Image Take() { var im = GetTexture()?.GetImage(); if (im == null || im.IsEmpty()) return null; im.GenerateMipmaps(); return im; }
+    public Image Take() { if (DisplayServer.GetName() == "headless") return null; var im = GetTexture()?.GetImage(); if (im == null || im.IsEmpty()) return null; im.GenerateMipmaps(); return im; }
 }
