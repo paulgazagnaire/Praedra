@@ -407,6 +407,28 @@ public class CampaignBattleTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains(sent, o => o.Order.Ship >= flown.Ships.Count && o.Order.Kind == SpaceOrderKind.Recall);
     }
 
+    // m7-campaign-battles CB60: the head that guards a harvester knows that it must stay, the raider's does not
+    [Fact]
+    public void CB60_TheGuardOfAHarvesterKnowsIt()
+    {
+        var fight = CampaignFight.Of(Force(Unit("Rake"), Unit("Rake"), Unit("Rake"), Unit("Warrant"), Unit("Warrant"), Harvester()) with { Defender = 0 }, Places);
+        Assert.True(Assert.IsType<ComputerAdmiral>(fight.Admiral(0, AdmiralGrade.Normal)).Stays);
+        Assert.IsType<Withdrawal>(fight.Admiral(1, AdmiralGrade.Normal));
+        Assert.False(Assert.IsType<ComputerAdmiral>(SpaceFight.Head(fight.Scene, 1, AdmiralGrade.Normal, 7)).Stays);
+    }
+
+    // m7-campaign-battles CB61: no badly hurt big ship leaves the guard of a harvester while the others fight on: a Mandate and two Warrants against a Rake and a Grudge. Before, the Mandate went home with 36 to 39 of 100 of its hull, the
+    // Rake destroyed the Warrants, and the harvester fell while the Mandate lived
+    [Theory, InlineData(23760ul), InlineData(142545ul), InlineData(182140ul)]
+    public void CB61_NoHurtShipLeavesTheGuardOfAHarvester(ulong seed)
+    {
+        var h = Harvester(); var force = Force(h, Unit("Mandate"), Unit("Warrant"), Unit("Warrant"), Unit("Rake"), Unit("Grudge")) with { Defender = 0, Seed = seed };
+        var fight = CampaignFight.Of(force, Places); var b = fight.Fight(AdmiralGrade.Normal); var after = fight.Outcome(b).Units.Items;
+        output.WriteLine($"{b.Tick / 10} s: {string.Join(", ", b.Ships.Select(s => $"{s.Class.Name} {s.Fate} {s.Hull * 100 / s.Class.HullMilli}"))}");
+        Assert.Null(after.Single(a => a.Unit == h.ObjectId).Loss);
+        Assert.DoesNotContain(b.Ships, s => s.Side == 0 && s.Fate == ShipFate.Left);
+    }
+
     // m7-campaign-battles CB57: a field holds those who run, and they are on their way to where it comes from. It goes off: they go on, for it may come back. It goes off because its ship is gone: they run at once
     [Theory]
     [InlineData(false)]

@@ -41,7 +41,7 @@ public static partial class SpaceChart
         {
             float x = (cx + 0.5f) * dot, y = (cy + 0.5f) * dot, u = (x - mid.X) / radius, v = (y - mid.Y) / radius, r = MathF.Sqrt(u * u + v * v), sieve = (SpaceIcons.Sieve(cx, cy) + 0.5f) / 64; int ix = Math.Min(w - 1, (int)x), iy = Math.Min(h - 1, (int)y), at = iy * w + ix;
             float there = beyond > 0 ? r < 0.92f ? 1 : MathF.Pow(1 - Step(0.92f, 0.92f + beyond, r), 2.2f) * 0.72f + 0.28f * (1 - Step(0.92f, 1.08f, r)) : 1 - Step(0.93f, 1.04f, r);             float calm = 1; foreach (var q in quiet) { float qx = Math.Max(Math.Max(q.At.Position.X - x, x - q.At.End.X), 0), qy = Math.Max(Math.Max(q.At.Position.Y - y, y - q.At.End.Y), 0); calm = Math.Min(calm, Step(0, q.Fade, MathF.Sqrt(qx * qx + qy * qy))); } there *= 0.16f + 0.84f * calm;
-            var (tone, second) = Below(look.Id, u, v, r, cx, cy, dot / radius); tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; tone *= 1 - 0.75f * clouds.Under[cy * across + cx]; var ink = Tone(second ? against : groundInk, tone, sieve, none); if (tone < 0.12f && calm > 0.8f) ink = Star(cx, cy, ink);
+            var (tone, second) = Below(look.Id, u, v, r, cx, cy, dot / radius); var world = World(look.Id, u, v, dot / radius); if (world is { } w0) tone = w0.Tone; tone *= there; bool shadow = r < 1.1f && most > 0 && Dark(ix, iy, 0); if (shadow) tone *= 0.22f; tone *= 1 - 0.75f * clouds.Under[cy * across + cx]; var ink = Tone(world?.Ink ?? (second ? against : groundInk), tone, sieve, none); if (tone < 0.12f && calm > 0.8f && world == null) ink = Star(cx, cy, ink);
             if (clouds.Body[cy * across + cx] > sieve) ink = Tone(gasInk, Math.Clamp(clouds.Tone[cy * across + cx] * (shadow ? 0.45f : 1), 0.21f, 0.99f), Turned(sieve), back);
             Put(cx, cy, ink);
         }
@@ -156,15 +156,40 @@ public static partial class SpaceChart
     }
     /// <summary>The stair the machine has cut into The Harvested World: where each step begins across the cut and along it (Harvested.Cuts, as a sign), and where its sheer wall stands.</summary>
     static readonly (float Across, float On)[] Stair = [(-0.70f, -0.16f), (-0.47f, -0.20f), (-0.27f, -0.08f), (-0.01f, -0.12f), (0.24f, 0.02f)]; const float StairWall = 0.56f;
+    // a world below the field has colours of its own, not the two of its place
+    static readonly float[] WorldSteps = [0.10f, 0.22f, 0.38f, 0.56f, 0.76f, 1.0f]; static Color[] WorldRamp(string ink) => Ramp(new Color(ink), WorldSteps);
+    static readonly Color[] DeepSea = WorldRamp("3f7fae"), ShallowSea = WorldRamp("58c0ae"), Shore = WorldRamp("7d8a56"), Air = WorldRamp("7fb4ee"), Husk = WorldRamp("bdb3a2"), Crystal = WorldRamp("9a62e0");
+    /// <summary>The world below The Shallows (deep sea, shallows round its islands, the sun on the water) and the broken one below The Belt (a stone husk, hollow, full of violet crystals), where the battle has them. null: beside them, or no such place.</summary>
+    static (float Tone, Color[] Ink)? World(string place, float u, float v, float one)
+    {
+        if (place is SpaceMap.First)
+        {
+            const float X = 1.06f, Y = 0.30f, R = 0.66f; float dx = (u - X) / R, dy = (v - Y) / R, off = MathF.Sqrt(dx * dx + dy * dy); if (off > 1.035f) return null; float day = 0.30f + 0.70f * Math.Clamp(0.62f - 0.55f * dx - 0.42f * dy, 0, 1); if (off > 1 - Math.Max(0.012f, one / R)) return (0.95f * day * (off > 1 ? 0.55f : 1), Air);
+            float land = Fbm(u * 2.9f + 3.1f, v * 2.9f + 8.3f, 5) + 0.10f * (Fbm(u * 9, v * 9 + 3, 3) - 0.5f), gx = u - 0.72f, gy = v - 0.16f, glint = MathF.Exp(-(gx * gx + gy * gy) * 60);
+            return land > 0.595f ? (0.60f * day * (0.75f + 0.6f * Fbm(u * 8 + 2, v * 8, 3)), Shore) : land > 0.515f ? (Math.Min(0.78f, day * (0.40f + 4.5f * (land - 0.515f)) + 0.4f * glint), ShallowSea) : (day * 0.40f + 0.55f * glint, DeepSea);
+        }
+        if (place is "belt")
+        {
+            const float X = 0.48f, Y = -0.48f, R = 0.36f; float dx = (u - X) / R, dy = (v - Y) / R, off = MathF.Sqrt(dx * dx + dy * dy), edge = 1 + 0.07f * (Fbm(MathF.Atan2(dy, dx) * 1.7f + 9, 3, 3) - 0.5f); 
+            float sx = dx - 1.02f, sy = dy - 0.20f, slabX = sx * 0.42f + sy * 0.91f, slabY = sy * 0.42f - sx * 0.91f, rough = 0.9f * (Fbm(u * 8 + 5, v * 8, 3) - 0.5f); if (slabX * slabX / 0.150f + slabY * slabY / 0.034f + rough < 1) return (Math.Clamp(0.42f - 1.1f * slabY - 0.35f * slabX, 0.10f, 0.72f) * (0.65f + 0.7f * Fbm(u * 11, v * 11 + 2, 4)), Husk); // a piece of the shell that leans outward where it broke
+            if (off > edge || dx > 0.60f + 0.9f * MathF.Abs(dy - 0.10f) + 0.35f * rough) return null; // broken open towards the sun's far side
+            float hx = dx - 0.16f, hy = dy - 0.06f, hole = MathF.Sqrt(hx * hx * 1.05f + hy * hy) / 0.66f + 0.22f * (Fbm(u * 6 + 1, v * 6, 3) - 0.5f), away = (hx * 0.75f + hy * 0.66f) / 0.66f; // the sun comes from the upper left: it reaches the far wall of the hollow
+            if (hole < 0.90f) { float sharp = Some((int)MathF.Floor((u * 0.8f + v * 0.6f) / 0.024f), (int)MathF.Floor((v * 0.8f - u * 0.6f) / 0.036f)); return (Math.Clamp(0.34f + 0.46f * away, 0.15f, 0.80f) * (0.45f + 0.90f * sharp), Crystal); }
+            if (hole < 1.05f) return (away < 0 ? 0.14f : 0.40f + 0.35f * Fbm(u * 14, v * 14, 3), Husk);
+            return (Math.Clamp(0.34f - 0.32f * dx - 0.28f * dy, 0.08f, 0.62f) * (0.62f + 0.75f * Fbm(u * 11, v * 11 + 2, 4)), Husk); // darker than the rocks of the field before it
+        }
+        return null;
+    }
+
     /// <summary>How bright the ground is at a point of the chart (u, v in radii from the middle, down is positive), and whether it is in the place's second colour. one: how wide a dot is, in radii. A sign of the place, not a map of it: the battle has its own picture of each.</summary>
     static (float Tone, bool Second) Below(string place, float u, float v, float r, int cx, int cy, float one)
     {
         float mix = ((SpaceIcons.Sieve(cx, cy) + 0.5f) / 64 - 0.5f) * 0.12f; switch (place)
         {
-            case "rings": // streams that bend round their planet, straw and grey, broad and narrow, with two true gaps; the moon to the east has cut its lane into them; and the planet's shadow, aslant over the whole field
+            case "rings": // streams that bend round their planet, cold grey, only the river golden, broad and narrow, with two true gaps; the moon to the east has cut its lane into them; and the planet's shadow, aslant over the whole field
             {
                 var (from, lane, sun) = Rings.OnChart(u * 7.5f, v * 7.5f); bool In(float a, float b) => from > a && from < b; float fine = Noise(from * 1.9f + 40, 3) * 0.55f + Noise(from * 5.3f + 40, 9) * 0.45f, way = Step(1.5f, 0.6f, MathF.Abs(from - 25.95f)), gap = In(21.0f, 21.7f) || In(21.85f, 22.4f) || In(31.3f, 31.7f) || In(31.85f, 32.2f) ? 1 : 0;
-                float light = In(20.6f, 21.0f) || In(32.2f, 32.6f) ? 0.90f : 0.22f + 0.62f * fine; return (light * (1 - 0.94f * Math.Max(gap, 0.8f * (1 - lane))) * (1 - 0.45f * way) * (0.55f + 0.45f * sun), In(14.9f, 20.6f) || In(24.5f, 27.9f) || In(32.6f, 37.4f));
+                float light = In(20.6f, 21.0f) || In(32.2f, 32.6f) ? 0.90f : 0.22f + 0.62f * fine; return (light * (1 - 0.94f * Math.Max(gap, 0.8f * (1 - lane))) * (1 - 0.45f * way) * (0.55f + 0.45f * sun), In(24.5f, 27.9f));
             }
             case "dustring": // the ring's own streams bent round their planet, broad and narrow, sand and dark; a clean gap to the south; and the planet's shadow, aslant over the whole field
             {
@@ -185,11 +210,9 @@ public static partial class SpaceChart
                 var (from, lane, sun) = IceRing.OnChart(u * 7.5f, v * 7.5f); float fine = Noise(from * 1.7f + 40, 7) * 0.5f + Noise(from * 4.7f + 40, 2) * 0.5f, gap = Math.Max(0.72f * (1 - lane), Math.Max(Line(from, 22.58f, 0.5f), Line(from, 30.1f, 0.65f)));
                 return ((0.34f + 0.66f * fine) * (1 - 0.95f * gap) * (0.52f + 0.48f * sun) + (gap < 0.3f && Some(cx * 5, cy * 3) > 0.975f ? 0.10f + 0.25f * sun : 0), false);
             }
-            case "belt": // a stream of gold dust on one side, and far below on the other the small world it came from, broken to its core
+            case "belt": // a stream of gold dust on one side, far below on the other the small world it came from (World)
             {
                 float along = u * 0.83f + v * 0.56f, across = u * 0.56f - v * 0.83f, stream = Step(0.05f, -0.62f, across + 0.16f * (Fbm(along * 1.6f + 3, 7, 3) - 0.5f)), lane = 0.6f * Noise(along * 0.5f + 2, across * 9 + 4) + 0.4f * Noise(along * 0.9f + 6, across * 26);
-                float du = u - 0.45f, dv = v + 0.45f, wr = MathF.Sqrt(du * du + dv * dv) / 0.38f, bu = du - 0.06f, bv = dv + 0.03f, wound = MathF.Sqrt(bu * bu + bv * bv) / 0.27f + 0.35f * (Fbm(u * 5 + 1, v * 5, 3) - 0.5f), core = MathF.Sqrt(bu * bu + bv * bv) / 0.135f, day = 0.5f - (du * 0.80f + dv * 0.60f) * 1.05f;
-                if (wr < 1 && !(core >= 1 && du > 0.12f && dv < -0.02f && wound < 1.5f)) return (core < 1 ? 0.16f + 0.46f * Math.Clamp(0.5f - (bu * 0.8f + bv * 0.6f) * 3.4f, 0, 1) : wound < 1 ? 0.05f + 0.20f * Step(0.72f, 1, wound) : 0.07f + 0.48f * Math.Clamp(day, 0, 1) * (0.75f + 0.5f * Fbm(u * 6, v * 6 + 2, 3)), false);
                 float dust = stream * (0.08f + 0.95f * MathF.Pow(Step(0.36f, 0.78f, lane), 1.5f)); if (dust > 0.15f + mix) return (dust * 0.66f + (Some(cx, cy) > 0.985f ? 0.3f : 0), true); return (0.10f + 0.24f * Step(0.44f, 0.8f, Fbm(u * 1.3f + 5, v * 1.9f + 2, 4)) + (Some(cx, cy) > 0.992f ? 0.4f : 0), false);
             }
             case "moon": // only between its halves it is hot; dust to the north-west, and the planet it fell to pieces over, with a dark bruise and rings of cloud where the missing piece came down
@@ -248,6 +271,7 @@ public static partial class SpaceChart
             {
                 float across = u * 0.951f + v * 0.309f, on = u * 0.309f - v * 0.951f, rim = 1.02f - MathF.Sqrt((u + 0.10f) * (u + 0.10f) + (v - 0.40f) * (v - 0.40f)), ash = Fbm(u * 2.6f + 4, v * 2.6f + 8, 5); int step = -1; for (int i = 0; i < Stair.Length; i++) if (across > Stair[i].Across && across < StairWall && on > Stair[i].On) step = i;
                 float off = across - Stair[0].Across, wide = Stair[1].Across - Stair[0].Across, by = on - Stair[0].On - 0.10f; if (off > 0.010f && off < wide - 0.010f && by is > -0.030f and < 0.085f && (by > 0 || off % 0.060f < 0.024f)) return (by < 0 ? 0.52f : by < 0.034f ? off % 0.084f < 0.03f ? 0.36f : 0.60f : 0.80f, true); if (off > -0.03f && off < wide + 0.02f && by is > -0.06f and < 0.115f) return (0.06f, false); // the machine that cuts it, across the uppermost step, its teeth towards the fight
+                float fire = off > -0.05f && off < wide + 0.03f && by <= -0.03f && rim > 0.04f ? MathF.Exp((by + 0.03f) * 4.5f) * Step(-0.05f, 0.03f, off) * Step(wide + 0.03f, wide - 0.04f, off) : 0; if (fire > 0.16f + 0.75f * ash) return (0.45f + 0.55f * fire, true); // what it tears open burns before its teeth
                 if (rim < 0.16f * step + 0.10f && step >= 0 || rim < 0) return (step >= 0 ? 0 : 0.55f * MathF.Exp(rim * 9), false); if (step < 0) return (rim < 0.03f ? 0.75f : 0.05f + 0.34f * Step(0.42f, 0.80f, ash), false);
                 float wall = across - Stair[step].Across; return wall < Math.Max(0.040f, 1.5f * one) ? (0.72f - 0.06f * step, false) : (0.38f - 0.075f * step, false); // each wall lies in the sun, each floor is darker than the one above it
             }
@@ -259,10 +283,10 @@ public static partial class SpaceChart
                 float arm = MathF.Pow(0.5f + 0.5f * MathF.Cos(way * (6 + (int)(own * 3)) + own * 9 + 1.6f * MathF.Sin(near * 9 + own * 5)), 7) * MathF.Exp(-near * 1.9f), lamps = Some(cx * 3 + 2, cy * 5 + 9) < 0.26f * MathF.Exp(-near * 2.6f) ? 0.55f : 0; float light = (0.85f * MathF.Exp(-near * 7) + 0.9f * arm + lamps) * (0.30f + 0.70f * Step(0.55f, 1.15f, MathF.Sqrt(u * u + v * v)));
                 return light > 0.30f + mix ? (0.30f + 0.8f * light, own > 0.4f) : (0.05f + 0.25f * light, false);
             }
-            default: // The Shallows: one great bank on the side of the sun, a dark channel through the middle, shreds beyond it, and the planet
+            default: // The Shallows: one great bank on the side of the sun, a dark channel through the middle, shreds beyond it (and the planet: World)
             {
-                float bend = Fbm(u * 1.3f + 1.7f, v * 1.3f + 9.2f, 5) - 0.5f, folds = Fbm(u * 3.1f + v * 1.2f + bend * 1.7f, v * 4.2f + 4 - bend, 5), sun = -0.80f * u - 0.60f * v, bank = Step(0.02f, 0.62f, sun + 1.5f * bend), shreds = Step(0.34f, 0.95f, -sun + 2.0f * bend) * 0.42f, ball = Ball(u, v, 1.06f, 0.30f, 0.66f);
-                if (ball > 0.10f) return (0.03f + 0.50f * ball + (Ball(u, v, 1.08f, 0.318f, 0.665f) < 0 ? 0.45f * ball : 0), true); return (0.04f + (bank * 0.95f + shreds) * (0.25f + 0.95f * Step(0.30f, 0.75f, folds)), false);
+                float bend = Fbm(u * 1.3f + 1.7f, v * 1.3f + 9.2f, 5) - 0.5f, folds = Fbm(u * 3.1f + v * 1.2f + bend * 1.7f, v * 4.2f + 4 - bend, 5), sun = -0.80f * u - 0.60f * v, bank = Step(0.02f, 0.62f, sun + 1.5f * bend), shreds = Step(0.34f, 0.95f, -sun + 2.0f * bend) * 0.42f;
+                return (0.04f + (bank * 0.95f + shreds) * (0.25f + 0.95f * Step(0.30f, 0.75f, folds)), false);
             }
         }
     }

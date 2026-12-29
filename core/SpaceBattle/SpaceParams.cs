@@ -81,6 +81,8 @@ public sealed record SpaceParams
     public int OneSideOfRocks { get; init; } = 2;
     /// <summary>Big ships that hunt one enemy together come abreast, each at its own place beside the mark; off: all to the one mark. rule: m7-space-battle §35.2 (order 184)</summary>
     public bool HuntsAbreast { get; init; } = true;
+    /// <summary>A small ship that a person sent at an enemy together with a big one covers against him again when the hunt had found nobody and he comes into sight; off: it stays a plain escort. rule: m7-space-battle §35.5 (QA-267)</summary>
+    public bool CoversAgain { get; init; } = true;
 
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
