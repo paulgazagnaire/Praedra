@@ -7,6 +7,7 @@ render_mode blend_disabled, unshaded;
 #include "res://Scripts/Battle/Space/space_gas_colour.gdshaderinc"
 #include "res://Scripts/Battle/Space/space_shade.gdshaderinc"
 #include "res://Scripts/Battle/Space/ring_ground.gdshaderinc"
+#include "res://Scripts/Battle/Space/steps_back.gdshaderinc"
 uniform vec3 eye = vec3(0.0, 200.0, 150.0);   // units
 uniform vec3 ray_0; uniform vec3 ray_x; uniform vec3 ray_y; // the line of sight of the picture's upper left corner, and how it changes to the right and down, for a dot
 uniform sampler2D bands : repeat_disable, filter_linear_mipmap; // the river: how much there is, how light it is, how warm
@@ -20,6 +21,7 @@ uniform vec4 moon = vec4(5.6, 0.0, -0.3, 1.3);  // place and size
 uniform vec3 pale = vec3(0.76, 0.655, 0.530);
 uniform vec3 dim = vec3(0.124, 0.104, 0.100);
 uniform vec3 shine = vec3(0.0030, 0.0046, 0.0090); // the giant's own light on the ring's dark part
+const float BACK_ALL = 0.30, BACK_LIT = 1.1, BACK_MOST = 2.5; // how the ring steps back behind the ships from far away (steps_back.gdshaderinc): the lit streams most, the shade least
 const float SHORE = 90.75;                     // the river's near shore, the one the moon combs
 uniform float grown = 1.0;                     // the wide field is so much larger
 uniform vec4 fords = vec4(-3.15, 1.9, 1.12, 0.62); // where the river is open: two places along it, and half the width of each
@@ -47,6 +49,7 @@ void fragment() {
 	vec3 far_ink = vec3(0.0); far_ink = mix(far_ink, dot(far_ink, vec3(0.3, 0.6, 0.1)) * vec3(0.96, 0.99, 1.07), 1.5 - 1.5 * quiet); float far_all = 0.0;
 	ring_ground(from, d, d_x, d_y, false, far_ink, far_all);
 	far_ink *= mix(1.0 - 0.70 * rg_sun(rg_laid(from + d * ((rg_low - from.y) / d.y))), 1.0, rg_cast((from + d * ((rg_low - from.y) / d.y)).xz, (from + d * ((rg_low - from.y) / d.y)).xz / KM + sun_dir.xz / sun_dir.y * (gas_y - rg_low / KM))); // the long shadows of the moon and the stones lie across the ring
+	far_ink = stepped_back(far_ink, BACK_ALL, BACK_LIT, BACK_MOST);
 	vec3 p = from + d * ((low - from.y) / d.y), q = p - giant; q.y = 0.0; float r = length(q) + inland, x = dot(q, along), s = atan(x, -dot(q, to)) * length(giant); // how far from the giant, how far along the river
 	if (abs(r - 92.0) > 3.0) COLOR = vec4(far_ink, far_all); // the dust of the river is nowhere broader than that: beyond it there is only the ring
 	else {
@@ -102,7 +105,7 @@ void fragment() {
 		}
 		vec3 ball = rg_world.xyz - from; if (length(p - from) > dot(ball, d) && length(ball - d * dot(ball, d)) < rg_world.w) v_cover = 0.0; // the river goes all the way round, and the giant stands before its far side
 		vec3 light = sun_colour * 0.78 * mix(0.13, 1.0, rg_sun(rg_laid(p)));
-		vec3 v_dark = col * (shine * 2.2 + light * 0.16), v_lit = col * (shine * 2.2 + light);
+		vec3 v_dark = stepped_back(col * (shine * 2.2 + light * 0.16), BACK_ALL, BACK_LIT, BACK_MOST), v_lit = stepped_back(col * (shine * 2.2 + light), BACK_ALL, BACK_LIT, BACK_MOST);
 		vec3 fire = field_light(here).rgb; v_dark += col * fire * 0.8; v_lit += col * fire * 0.8;
 		float shade = shade_on_gas(here + sun_dir.xz / sun_dir.y * (gas_y - low / KM));
 		vec3 near_ink = mix(v_dark, v_lit, shade); v_cover = clamp(v_cover, 0.0, 1.0); float all = v_cover + far_all * (1.0 - v_cover);
