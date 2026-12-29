@@ -156,6 +156,25 @@ public class SpaceBrokenTests(Xunit.Abstractions.ITestOutputHelper output)
         if (goes) { Assert.Equal(3, home.Count); Assert.All(home.Values, t => Assert.InRange(t, cap - 2400, cap - 2300)); } else { Assert.Empty(home); Assert.True(b.Ships[3].Gone); }
     }
 
+    // m7-campaign-battles CB60: whoever guards a harvester does not go home because nothing is decided, nor as the weaker one who hits nobody: with its last ship gone the harvester falls. The scenes of T746 and of a lone Warrant
+    // against two, shells that do next to nothing
+    [Theory, InlineData(true, false), InlineData(true, true), InlineData(true, true, 10), InlineData(false, false), InlineData(false, true), InlineData(false, true, 10)]
+    public void TheGuardOfAHarvesterStays(bool stays, bool weak, int hull = 100)
+    {
+        var b = Fight(With(p => p with { Fog = false, ShellDamagePercent = 1 }), 1, Open, weak ? new[] { At("Warrant", 0, -2500, 0), At("Grudge", 0, 2500, 180), At("Grudge", 1000, 2500, 180) }
+            : new[] { At("Warrant", -1000, -2500, 0), At("Warrant", 0, -2500, 0), At("Warrant", 1000, -2500, 0), At("Grudge", 0, 2500, 180) });
+        b.Ships[0].Hull = b.Ships[0].Hull * hull / 100; // with a tenth of it the whole side counts as broken
+        ISpaceCommander head = new ComputerAdmiral(0, AdmiralGrade.Normal, 7) { Stays = stays }, foe = new SimpleEnemy(1); var home = new SortedSet<int>();
+        while (b.Result == null && b.Tick < 8000)
+        {
+            b.Step();
+            foreach (var o in head.Think(b.View(0))) { if (o.Kind == SpaceOrderKind.Retreat) home.Add(o.Ship); b.Submit(o); }
+            foreach (var o in foe.Think(b.View(1))) b.Submit(o);
+        }
+        output.WriteLine($"{b.Tick / 10} s, {b.Result}; {home.Count} go home");
+        if (stays) { Assert.Empty(home); Assert.Null(b.Result); } else Assert.NotEmpty(home);
+    }
+
     // m7-space-battle T788: one big ship is left of two, two Wasps beside it that can do nothing to a big one, against a Warrant and a Writ, with shells that do next to nothing, and it still hurts one of them now and then: all three go home, four
     // minutes after the other big one was lost and not before, when they are not clearly the stronger ones; when they are they fight on, and so does a fleet that never had more than one big ship
     [Theory, InlineData(20, 100, true, true), InlineData(100, 100, true, true), InlineData(100, 30, true, false), InlineData(40, 100, false, false)]

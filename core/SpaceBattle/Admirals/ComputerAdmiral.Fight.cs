@@ -358,6 +358,7 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private bool Hurt(ShipView s)
     {
+        if (Stays) return false; // the guard of a harvester: the others do not hold without it, and with the last of them the harvester falls. rule: m7-campaign-battles §Who runs (CB61)
         int percent = Hand ? _d.HandLeavePercent : _d.CollectiveLeavePercent;
         if (s.CannotLeave != null || _p.View.Trapped != null || Picture.Drifts(s) || s.Class.Small || s.Hull * 100 >= s.Class.HullMilli * percent) return false;
         long others = 0, foes = 0;

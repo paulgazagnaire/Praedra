@@ -75,8 +75,9 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
         head is ComputerAdmiral own && scene.Task == null && scene.HotSide < 0 ? new Withdrawal(side, number, own) : head;
 
     /// <summary>Who leads and never goes home by itself: for the campaign, which has its own rule for that. rule: m7-campaign-battles §Who runs</summary>
-    internal static ISpaceCommander Head(SpaceScene scene, int side, AdmiralGrade grade, ulong number) =>
-        scene.Ground != null ? new ComputerAdmiral(side, grade, number) : side == 1 ? RaidEnemy.Leads(scene) : new SimpleEnemy(side);
+    /// <param name="stays">It guards a harvester, see <see cref="ComputerAdmiral.Stays"/>.</param>
+    internal static ISpaceCommander Head(SpaceScene scene, int side, AdmiralGrade grade, ulong number, bool stays = false) =>
+        scene.Ground != null ? new ComputerAdmiral(side, grade, number) { Stays = stays } : side == 1 ? RaidEnemy.Leads(scene) : new SimpleEnemy(side);
 
     public static ImmutableArray<SpaceFight> All(string designDir)
     {
