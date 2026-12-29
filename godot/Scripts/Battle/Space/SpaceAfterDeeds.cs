@@ -51,12 +51,26 @@ public sealed class SpaceAccount
         long Score(SpaceDeed d) => d.HullDamage + d.Damage / 4 + d.Kills.Sum(k => (long)data[k].Cost) * 25 + d.Fighters * 220L + d.Engines * 260L + d.Shields * 120L; var task = first.Scene.Task; Best = Ships.Where(d => d.Side == (winner < 0 ? side : winner)).MaxBy(Score) /* the ships the task is about too, when they fought (QA-254) */; if (Best == null) return; if (Score(Best) == 0) { Best = null; return; }
         // a place that is taken was taken by the ship that stood there, whatever the others shot meanwhile ("It decided the battle: Jubilee, destroyed a Warrant" stood under "Your Hauler held it for 2 minutes"). rule: m7-space-battle §31.9
         if (second == null && first.Result?.Reason == Rules.SpaceEndReason.Task && task is { Kind: Rules.SpaceTaskKind.Hold, Place: { } place } && winner != task.Side && Ships.Where(d => d.Side == winner).MaxBy(d => first.Ships[d.Id].Holds) is { } stood) { Best = stood; int s = task.Ready / 10; Line = $"stood at the {place.Name} for {(s % 60 == 0 ? $"{s / 60} min" : s < 60 ? $"{s} s" : $"{s / 60} min {s % 60} s")}{(stood.Hull < 0.995f ? $", with {Math.Max(1, (int)(stood.Hull * 100))}% of its hull left" : "")}."; return; }
+        // whoever came for certain ships won by what was done to these: who shot their engines out, else who shot the hull off them, and not who shot most at their guards. rule: m7-space-battle §31.7
+        if (second == null && first.Result?.Reason == Rules.SpaceEndReason.Task && task is { Kind: Rules.SpaceTaskKind.Escort } && winner != task.Side && Caught(first, task) is { } caught) { (Best, Line) = caught; return; }
         string you = Best.Side == side ? "your" : "the", its = Best.Class; var b = Best; string foes = b.Side == side ? "their" : "your";
         // who held the enemy off until the convoy was away has decided it, and all the more when it paid for it. rule: m7-space-battle §31.7
         if (task?.Side == winner && b.Gone && !task.Ships.Contains(b.Id)) { int held = Math.Max(1, (int)(first.Ships[b.Id].Tally.GoneAt * SpaceLog.Tenth - began)); Line = $"held them for {(held < 60 ? $"{held} s" : $"{held / 60} min {held % 60} s")} and is lost."; return; }
         // the biggest thing it did, also when somebody else fired the last shell: "took 92 of 100 of the Homeward's hull and destroyed a Grudge"
         if (b.Broke.OrderByDescending(x => data[x.Class].Cost).ThenByDescending(x => x.Of100).FirstOrDefault() is { Class: not null } most && b.Kills.All(k => data[k].Cost < data[most.Class].Cost)) { Line = $"took {most.Of100} of 100 of the {most.Class}'s hull{(b.Kills.Count > 0 ? $" and destroyed {SpaceDeed.Many(b.Kills)}" : "")}."; return; }
         Line = b.Kills.Count > 0 ? $"destroyed {SpaceDeed.Many(b.Kills)}{(b.Fighters > 1 ? $" and shot down {b.Fighters} squadrons" : "")}." : b.Fighters > 2 ? $"shot down {b.Fighters} squadrons." : b.Engines > 2 ? $"hit {foes} engines {b.Engines} times." : b.Shields > 1 ? $"broke {foes} shields {b.Shields} times." : $"did {b.Damage.ToString("#,0", System.Globalization.CultureInfo.InvariantCulture)} damage, more than any other.";
+    }
+
+    (SpaceDeed, string)? Caught(Rules.SpaceBattle b, Rules.SpaceTask task)
+    {
+        if (task.Ships.Select(i => b.Ships[i]).LastOrDefault(s => s.Fate == Rules.ShipFate.OnField && s.EnginesOut) is { } lame)
+        {
+            // three Wasps and a Rake with an engine each: the Wasps did it, and the picture is that of the last one to hit
+            var hits = b.EnginesShotBy(lame.Id); if (hits.GroupBy(i => b.Ships[i].Class.Name).OrderByDescending(g => g.Count()).ThenByDescending(g => hits.ToList().LastIndexOf(g.Last())).FirstOrDefault() is not { } most || Ships.FirstOrDefault(d => d.Id == most.Last()) is not { } shot) return null;
+            int with = most.Distinct().Count() - 1, all = Rules.Flight.EnginesOut, shots = Math.Min(all, most.Count()); return (shot, $"shot out {(shots == all ? $"all {all}" : $"{shots} of the {all}")} engines of the {lame.Class.Name}{(with == 0 ? "" : $", with {(with == 1 ? $"another {shot.Class}" : $"{with} other {shot.Class}s")}")}.");
+        }
+        if (task.Ships.Length != 1) return null; var prey = b.Ships[task.Ships[0]]; if (Ships.Where(d => d.Side != task.Side).MaxBy(d => Took(b, b.Ships[d.Id], prey)) is not { } best || Took(b, b.Ships[best.Id], prey) is not (> 0 and var took)) return null;
+        return (best, $"took {took} of 100 of the {prey.Class.Name}'s hull{(best.Kills.Contains(prey.Class.Name) ? " and destroyed it" : "")}.");
     }
 
     /// <summary>How many of a hundred of this ship's hull another one took, its squadrons counted with it: one number for the whole card (QA-258: 37 with its guns above, 63 with everything below).</summary>

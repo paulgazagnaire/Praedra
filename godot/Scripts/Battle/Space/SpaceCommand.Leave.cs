@@ -157,6 +157,13 @@ public partial class SpaceCommand
         if (hits >= 4) Put(ship, $"{who}{(who.EndsWith('s') ? "'" : "'s")} engines are dead.", own && big); else Put(ship, $"{who} lost an engine, {4 - hits} of 4 left.", false);
     }
 
+    /// <summary>"The Mandate's jump drive is hit: one more and it cannot jump." Only of the ships that have to get away. rule: m7-space-battle §31.7</summary>
+    void Drive(int ship, int hits)
+    {
+        string whose = $"{(Yours(ship) ? "Your" : "The")} {Which(ship)}{(Which(ship).EndsWith('s') ? "'" : "'s")} jump drive"; int more = Rules.SpaceDamage.Broken - hits; _news.RemoveAll(n => n.Ship == ship && n.Text.StartsWith(whose, StringComparison.Ordinal));
+        Put(ship, more <= 0 ? $"{whose} is broken." : $"{whose} is hit: {(more == 1 ? "one more" : $"{Said(more)} more")} and it cannot jump.", more <= 0 && Yours(ship));
+    }
+
     // two small ones sit within 45 degrees of straight astern and nearer than 2.5 km: from there they shoot the engines out. The line stays until none is left within 60 degrees and 3 km. rule: m7-space-battle §19.7, 67-the-raid D3
     const float BehindDegrees = 45, BehindFar = 2500, LooseDegrees = 60, LooseFar = 3000; readonly Dictionary<int, string> _behind = new();
     /// <summary>"3 Wasps behind your Mandate": it stands in the news until they are gone or dealt with. It is their line: a click goes to the nearest of them, two fingers attack it.</summary>

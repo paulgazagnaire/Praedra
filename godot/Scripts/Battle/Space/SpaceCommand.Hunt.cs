@@ -22,7 +22,7 @@ public partial class SpaceCommand
     void KeepMarks() { foreach (var m in _view.Marks) _marked[m.Id] = (Place(m.Motion), m.Class.LengthMm / 2000f, _real); }
 
     /// <summary>The chosen ships that can shoot go after it, together, at the pace of the slowest, and small ones cover the biggest of them (order 165); null: none of them can, so they only go there.</summary>
-    Rules.SpaceOrder[] HuntOrders(int lost, Rules.AttackManner? how = null) { var those = _chosen.Where(i => _view.Ship(i)?.Class.LongReachMm > 0).ToArray(); return those.Length == 0 ? null : [.. Rules.SpaceBattle.HuntTogether(_view, those, lost, i => how ?? MannerOf(i))]; }
+    Rules.SpaceOrder[] HuntOrders(int lost, Rules.AttackManner? how = null) { var those = _chosen.Where(i => _view.Ship(i)?.Class.LongReachMm > 0).ToArray(); return those.Length == 0 ? null : [.. Rules.SpaceBattle.HuntTogether(_view, those, lost, i => how ?? ClickManner(i, lost))]; }
 
     /// <summary>At the pointer: "Hunt the Ark", and how long the way is.</summary>
     (string, string, bool)? OnMark(int lost, string takes)
