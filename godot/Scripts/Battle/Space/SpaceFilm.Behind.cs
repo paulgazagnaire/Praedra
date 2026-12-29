@@ -21,6 +21,19 @@ public partial class SpaceFilm
         }
         Check("an arrow at the edge within a second", told is >= 0 and <= 1, $"{told:0.0} s"); Check("its words name the ship and say where it comes from, those at the pointer what a click does", ship >= 0 && says.StartsWith(_c.Log.Ships[ship].Class) && says.Contains("out of the Deep |") && says.Contains("Look there"), says); if (clicked) { var at = _c.Log.Arrivals.First(a => a.Ship == ship).Place; Check("a click brings the picture there", _c.Shows(at), $"{_c.Eye.Look} for {at}"); } else Check("and gone when its time is over", last <= SpaceCommand.CameStays + 0.1f, $"{last:0.0} s");
     }
+    /// <summary>`part=joins setup=river-of-stone`: he sends a ship without guns home, and the big one that waited comes: the battle stops once, says so, shows it and has the Admiral say it; the first enemy keeps his own stop, their Admiral his face. With home=0 he keeps them all: nothing stops for a ship that has not come. rule: m7-space-battle §32.2</summary>
+    IEnumerable<int> Joins1()
+    {
+        foreach (int i in Fresh(Opt("setup", "river-of-stone"), (ulong)F("seed", 1), false, true)) yield return i; bool home = F("home", 1) > 0; int side = _c.Side; int goes = Mine().First(i => View.Ship(i).Class.Batteries.IsEmpty); if (home) _c.Host.Give(Rules.SpaceOrder.Retreat(goes)); if (_c.Paused) Hit(Key.Space); yield return 0;
+        int stops = 0, mine = 0, theirs = 0; bool stood = false, shown = false, faced = false, foe = false; string says = "", line = ""; while (View.Result == null && _c.Clock < 110 && theirs == 0)
+        {
+            yield return 0; if (!_c.Paused) { stood = false; continue; } if (stood) continue; stood = true; stops++; int ship = _c.Joins; bool his = _c.WaitsSays.StartsWith("Your ", StringComparison.Ordinal);
+            for (float t = 0; t < 3; t += Dt) { yield return 0; if (_c.FaceNow is { } f) { if (his && f.Side == side) { faced = true; line = f.Line; } if (!his && f.Side != side) foe = true; } } if (his) { mine++; says = _c.WaitsSays; shown = ship >= 0 && _c.InPicture(ship); if (Opt("shots", "") != "") foreach (int i in Keep("joins")) yield return i; } else theirs++; Hit(Key.Space); yield return 0;
+        }
+        if (!home) { Check("he kept them all: no stop for one that has not come", mine == 0, $"{mine} of {stops}"); yield break; }
+        string big = _c.Joins < 0 ? "?" : _c.Log.Ships[_c.Joins].Class; Check("the ship he waited for stops the battle, once", mine == 1 && says == $"Your {big} is here. Space goes on", $"{mine} times: \"{says}\""); Check("it is in the picture", shown, big); Check("his Admiral says it", faced && line == $"The {big} is here.", line); Check("the first enemy has his own stop after it", theirs == 1, $"{theirs}, {_c.Clock:0} s");
+        for (float t = 0; !foe && t < 6 && View.Result == null && _c.Clock < 160; t += _c.FlagOf(1 - side) >= 0 ? Dt : 0) { yield return 0; if (_c.Paused) Hit(Key.Space); foe |= _c.FaceNow is { } f && f.Side != side; } if (_c.FlagOf(1 - side) < 0 && !foe) GD.Print("     their flagship did not come into sight"); else Check("their Admiral's face comes when their flagship is seen", foe, $"{_c.Clock:0} s");
+    }
     /// <summary>`part=bow setup=what-the-hand-left`: what "from behind" is for and what it costs (the Admiral, 28 December, 19:43): the words at the pointer and at the button say it with and without a second big ship before that bow, and advise nothing; small ships have their own.</summary>
     IEnumerable<int> ForEngines()
     {
@@ -38,7 +51,7 @@ public partial class SpaceFilm
     /// <summary>A ship under the panel takes the click; under the list the lines keep theirs. A click while the camera rides means the ship that was under the pointer, and the ride is over. The words at the pointer go after two seconds and come back with the next movement.</summary>
     IEnumerable<int> Behinds()
     {
-        if (Opt("part", "") == "came") { foreach (int i in Came()) yield return i; yield break; } if (Opt("part", "") == "bow") { foreach (int i in ForEngines()) yield return i; yield break; }
+        if (Opt("part", "") == "came") { foreach (int i in Came()) yield return i; yield break; } if (Opt("part", "") == "joins") { foreach (int i in Joins1()) yield return i; yield break; } if (Opt("part", "") == "bow") { foreach (int i in ForEngines()) yield return i; yield break; }
         while (!_c.Raised || _c.Opening) { if (_c.Raised) Hit(Key.Escape); foreach (int i in Wait(0.3f)) yield return i; } for (int k = 0; k < 40 && !Foes().Any(); k++) { if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; } if (!_c.Paused) Hit(Key.Space); yield return 0; string part = Opt("part", ""); bool Does(string p) => part is "" || part == p;
         for (int n = 0; Does("panel") && n < 24 && View.Result == null; n++)
         {
