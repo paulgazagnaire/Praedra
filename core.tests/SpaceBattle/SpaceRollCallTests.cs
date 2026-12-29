@@ -69,7 +69,7 @@ public class SpaceRollCallTests
         var read = SpaceRecord.Of(b.Record.Lines()); Assert.True(read.Task!.OneCount); var again = read.Again(Design, Real); Assert.Null(read.PartsAt); Assert.Equal((b.Tick, b.Result, b.StateHash()), (again.Tick, again.Result, again.StateHash()));
     }
 
-    // m7-space-battle T863: his big ships stand at the wreck and Normal leads the other side: whenever the ship that is counted is shot down while others stand there, the strongest of those begins at nothing in the same tick, and never does another one's
+    // m7-space-battle T863: his whole fleet goes to the wreck with one click and Normal leads the other side: whenever the ship that is counted is shot down while others stand there, the strongest of those begins at nothing in the same tick, and never does another one's
     // count go on for it. Two starts, at least two such losses
     [Fact]
     public void WhenItIsLostTheNextOneBegins()
@@ -77,8 +77,8 @@ public class SpaceRollCallTests
         int lost = 0; string said = "";
         for (ulong seed = 1; seed <= 2; seed++)
         {
-            var start = Fight.Scene(Design, Real, seed); var place = start.Task!.Place!.Value; var b = SB.Create(start, Real, seed); var foe = SpaceFight.Enemy(start, 1 - Fight.Side, AdmiralGrade.Normal, seed); bool There(SpaceShip s) => s.Side == Fight.Side && !s.Class.Small && s.Fate == ShipFate.OnField && place.Has(s.Motion.Xmm, s.Motion.Ymm);
-            foreach (var s in b.Ships.Where(s => s.Side == Fight.Side && !s.Class.Small)) b.Submit(SpaceOrder.Move(s.Id, (place.X, place.Y)));
+            var start = Fight.Scene(Design, Real, seed); var place = start.Task!.Place!.Value; var b = SB.Create(start, Real, seed); var foe = SpaceFight.Enemy(start, 1 - Fight.Side, AdmiralGrade.Normal, seed + 1_000_003); bool There(SpaceShip s) => s.Side == Fight.Side && !s.Class.Small && s.Fate == ShipFate.OnField && place.Has(s.Motion.Xmm, s.Motion.Ymm);
+            var view = b.View(Fight.Side); var own = view.Ships.Where(s => s.Side == Fight.Side).ToList(); var ends = Formation.Around(view, own.Select(s => s.Id).ToList(), own.Select(s => (s.Motion.Xmm, s.Motion.Ymm)).ToList(), (place.X, place.Y)); foreach (var o in Formation.InTurn(view, own.Select((s, i) => SpaceOrder.Move(s.Id, ends[i])).ToList())) b.Submit(o);
             while (b.Result == null && b.Tick < 4000)
             {
                 var had = b.Ships.FirstOrDefault(s => s.Holds > 0); int count = had?.Holds ?? 0; foreach (var o in foe.Think(b.View(1 - Fight.Side))) b.Submit(o); b.Step(); if (had == null || had.Fate != ShipFate.Destroyed || b.Result != null) continue;

@@ -28,7 +28,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("far+", StringComparison.Ordinal)) return new FarField(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
-        if (who.StartsWith("bigat", StringComparison.Ordinal)) { var beside = who[5..].Split('/').Select(long.Parse).ToArray(); return new AllThere(side, big: true, dx: beside[0] * 1000, dy: beside[1] * 1000); } // bigat0/-1300: a heap so many metres beside the middle
+        if (who.StartsWith("bigat", StringComparison.Ordinal) || who.StartsWith("allat", StringComparison.Ordinal)) { var beside = who[5..].Split('/').Select(long.Parse).ToArray(); return new AllThere(side, big: who[0] == 'b', dx: beside[0] * 1000, dy: beside[1] * 1000); } // bigat0/-1500: each big ship by a click of its own so many metres beside the middle; allat: one click there for everybody
         if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
         if (who.StartsWith("ring", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var ring) return new Rings(side, Lead(who[(ring + 1)..], side, seed, data), ring == 4 ? 45 : int.Parse(who[4..ring]));
         if (who.StartsWith("relief", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var rest) return new Relieves(side, Lead(who[(rest + 1)..], side, seed, data)!, rest == 6 ? 0 : int.Parse(who[6..rest]));
@@ -767,7 +767,7 @@ internal static partial class SpaceCmd
         {
             if (_done || v.Scene.Task is not { Kind: SpaceTaskKind.Hold, Place: { } place }) return Array.Empty<SpaceOrder>();
             _done = true; if (big) return v.Ships.Where(s => s.Side == side && !s.Class.Small).Select(s => SpaceOrder.Move(s.Id, (place.X + dx, place.Y + dy))).ToList();
-            var own = v.Ships.Where(s => s.Side == side && (small || !s.Class.Small)).ToList(); var to = Formation.Around(v, own.Select(s => s.Id).ToList(), own.Select(s => (s.Motion.Xmm, s.Motion.Ymm)).ToList(), (place.X, place.Y));
+            var own = v.Ships.Where(s => s.Side == side && (small || !s.Class.Small)).ToList(); var to = Formation.Around(v, own.Select(s => s.Id).ToList(), own.Select(s => (s.Motion.Xmm, s.Motion.Ymm)).ToList(), (place.X + dx, place.Y + dy));
             return Formation.InTurn(v, own.Select((s, i) => SpaceOrder.Move(s.Id, to[i])).ToList());
         }
     }
