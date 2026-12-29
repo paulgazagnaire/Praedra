@@ -25,6 +25,7 @@ internal static partial class SpaceCmd
         if (who.StartsWith("away", StringComparison.Ordinal) && who.IndexOf('+') is > 3 and var plus) return new Escorting(side, Lead(who[(plus + 1)..], side, seed, data), int.Parse(who[4..plus]));
         if (who.StartsWith("slip_", StringComparison.Ordinal) && who.IndexOf('+') is > 5 and var off) { var n = who[5..off].Split('_').Select(long.Parse).ToArray(); return new Slips(side, Lead(who[(off + 1)..], side, seed, data), n[0], n[1], (int)n[2]); }
         if (who.StartsWith("lie_", StringComparison.Ordinal) && who.IndexOf('+') is > 4 and var told) { var n = who[4..told].Split('_').Select(long.Parse).ToArray(); return new Lies(side, Lead(who[(told + 1)..], side, seed, data)!, (n[0], n[1]), (int)n[2], (n[3], n[4]), (int)n[5], n.Length > 6 ? (int)n[6] : 0); }
+        if (who.StartsWith("far+", StringComparison.Ordinal)) return new FarField(side, Lead(who[4..], side, seed, data)!);
         if (who.StartsWith("herd+", StringComparison.Ordinal)) return new Herds(side, Lead(who[5..], side, seed, data));
         if (who.StartsWith("wait+", StringComparison.Ordinal)) return new Waits(side, Lead(who[5..], side, seed, data)!);
         if (who.StartsWith("stand+", StringComparison.Ordinal)) return new Stands(side, Lead(who[6..], side, seed, data));
@@ -699,6 +700,22 @@ internal static partial class SpaceCmd
             bool goes = one.Order is { Kind: SpaceOrderKind.Move } now && !now.Points.IsEmpty && now.Points[^1] == (place.X, place.Y), there = place.Has(one.Motion.Xmm, one.Motion.Ymm) && one.Order is null or { Kind: SpaceOrderKind.Move };
             var rest = orders.Where(o => o.Ship != _who);
             return (goes || there ? rest : rest.Append(SpaceOrder.Move(_who, (place.X, place.Y)))).ToList();
+        }
+    }
+
+    /// <summary>The clever first click where a ship holds the others by a field: before the clock starts it goes to the edge behind its own fleet and stays there. Found by the critic of 2026-12-29. rule: m7-space-battle §21.2, §31.12</summary>
+    private sealed class FarField(int side, ISpaceCommander then) : ISpaceCommander
+    {
+        private int _id = -1; private (long X, long Y) _to;
+        public IReadOnlyList<SpaceOrder> Think(SpaceView v)
+        {
+            var orders = then.Think(v);
+            if (_id < 0 && v.Ships.FirstOrDefault(s => s.Side == side && s.Class.HasField) is { } f)
+            {
+                _id = f.Id; long far = Math.Max(1, SpaceMath.Length(f.Motion.Xmm, f.Motion.Ymm)), at = v.Scene.RadiusMm - 1_200_000; _to = (f.Motion.Xmm * at / far, f.Motion.Ymm * at / far);
+                return orders.Where(o => o.Ship != _id).Append(SpaceOrder.Move(_id, _to)).ToList();
+            }
+            return orders.Where(o => o.Ship != _id).ToList();
         }
     }
 
