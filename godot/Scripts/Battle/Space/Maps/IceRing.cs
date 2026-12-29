@@ -16,6 +16,7 @@ public sealed class IceRing : SpaceMap
     public override bool Stands => true;
     public override SunLook Sun => new() { From = 41.5f, Up = 17, Colour = new(0.95f, 0.985f, 1.02f), Strength = 1.48f, Above = new(0.070f, 0.122f, 0.150f), Below = new(0.018f, 0.038f, 0.048f), Back = new(1.00f, 1.42f, 1.68f) };
     public override GasLook Gas => null;
+    public override float StepsBack => 0.44f;
 
     /// <summary>The ring one fights in: it runs up to the left, its world stands to the right behind it, and the world's shadow falls over it as sharp as a cut.</summary>
     static readonly RingGround Ground = new() { Side = 12, Far = 26, Large = 11.35f, Low = 0.35f, Shade = -29.5f, Soft = 0.25f, Lane = new(1.02f, 3.0f, 0.7f), Bends = 0.22f };
