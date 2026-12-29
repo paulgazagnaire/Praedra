@@ -1349,7 +1349,6 @@ internal sealed partial class Planner
             if (!NoseIsAlong(m.H, style.Astern, route, start)) { _trouble = route.Last - 1; return true; }
         }
         int cost = arrive * margin / 100 + (c.Small || !q.Plain ? 0 : Stands(c, before?.F) / StandPart); // also what it waits for a friend before it sets off (T269)
-        if (s.On is { } on && !s.Rests && !s.Later && passes.Count > 0 && passes[^1] > on.PassedAt(q.PlansTo - 1)) return true; // past the waypoint later than it would come to rest there: no way on is worth that. rule: m7-space-battle §7.7
         if (cost > s.CostsAtMost || !Better(s, cost, burns, slowest, way) || GoesInside(s, before?.F) || ForLittle(s, before?.F, style.Astern, true)) return true;
         if ((s.ForFriend || MindsFriend(s)) && Loops(s, route, before?.F, _frames)) return true;
         if (q.TurnsAtMost > 0 && (s.Target != null || s.Yields) && TurnTicks(c, q.From, (before?.F ?? Enumerable.Empty<Frame>()).Concat(_frames)) > q.TurnsAtMost) return true;
