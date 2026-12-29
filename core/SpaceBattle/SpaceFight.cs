@@ -12,7 +12,7 @@ namespace Praedra.Core.SpaceBattle;
 public sealed partial record SpaceFight(string Id, string Name, string Line, string Ground, int Side, int Attacker, ImmutableArray<SpaceFleet> Fleets, ulong Number)
 {
     public const string File = "space-fights.csv";
-    private const string Then = " then ";
+    private const string Then = " then ", Lamps = "/lamps";
     private static readonly ImmutableArray<ImmutableArray<FleetShip>> Nobody = ImmutableArray.Create(ImmutableArray<FleetShip>.Empty, ImmutableArray<FleetShip>.Empty);
     /// <summary>What it is about, as the file says it: `escort: Bond+Bond II after 210 s`; empty = who holds the field. rule: m7-space-battle §31.7</summary>
     public string Task { get; init; } = "";
@@ -23,6 +23,9 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
 
     /// <summary>`Charge/2` or `Charge/3` in the column undrawn: so rarely does Hard draw the charge here, about every second or third time and not five times of six; 0 = as everywhere. rule: m7-space-battle §31.1, §30.13</summary>
     public int ChargeOneIn { get; init; }
+
+    /// <summary>`hand/lamps` in the column attacker: the Hand comes, and whoever waits there has his lamps on, so it knows from the first second where he lies. rule: m7-space-battle §13.6, §31.1</summary>
+    public bool LampsOn { get; init; }
 
     /// <summary>One ship of the enemy's that comes only when he is Hard; nobody in most fights. The page before the battle shows it, so nobody is cheated. rule: m7-space-battle §31.1 (board, 2026-12-27 17:08)</summary>
     public ImmutableArray<FleetShip> HardAlso { get; init; } = ImmutableArray<FleetShip>.Empty;
@@ -58,7 +61,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
         }
         var scene = SpaceScene.Of(SpaceGround.Load(designDir, Ground), fleets[Side], fleets[1 - Side], Attacker, number ?? Number, data); // the player's fleet at start 0
         foreach (int side in new[] { Side, 1 - Side }) if (!Later[side].IsEmpty) scene = scene.WithReserve(side, Later[side], data);
-        return scene with { Task = SpaceTask.Of(Task, scene, data, Id), Undrawn = Undrawn, ChargeOneIn = ChargeOneIn, EasyGapS = EasyGapS, FleetsGiven = true };
+        return scene with { Task = SpaceTask.Of(Task, scene, data, Id), Undrawn = Undrawn, ChargeOneIn = ChargeOneIn, EasyGapS = EasyGapS, LampsOn = LampsOn, FleetsGiven = true };
     }
 
     /// <summary>
@@ -75,8 +78,9 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
         head is ComputerAdmiral own && scene.Task == null && scene.HotSide < 0 ? new Withdrawal(side, number, own) : head;
 
     /// <summary>Who leads and never goes home by itself: for the campaign, which has its own rule for that. rule: m7-campaign-battles §Who runs</summary>
-    internal static ISpaceCommander Head(SpaceScene scene, int side, AdmiralGrade grade, ulong number) =>
-        scene.Ground != null ? new ComputerAdmiral(side, grade, number) : side == 1 ? RaidEnemy.Leads(scene) : new SimpleEnemy(side);
+    /// <param name="stays">It guards a harvester, see <see cref="ComputerAdmiral.Stays"/>.</param>
+    internal static ISpaceCommander Head(SpaceScene scene, int side, AdmiralGrade grade, ulong number, bool stays = false) =>
+        scene.Ground != null ? new ComputerAdmiral(side, grade, number) { Stays = stays } : side == 1 ? RaidEnemy.Leads(scene) : new SimpleEnemy(side);
 
     public static ImmutableArray<SpaceFight> All(string designDir)
     {
@@ -89,6 +93,7 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             if (id.Length == 0 || all.Exists(f => f.Id == id)) throw new DataLoadException($"{at}: a fight needs an id of its own, not '{id}'.");
             if (hand.Length == 0 != (collective.Length == 0)) throw new DataLoadException($"{at}: '{id}' has only one fleet.");
             if (!ulong.TryParse(t.Get(r, "number"), NumberStyles.None, CultureInfo.InvariantCulture, out ulong number)) throw new DataLoadException($"{at}: '{id}' has no number.");
+            string attacker = t.Get(r, "attacker").Trim(); bool lamps = attacker.EndsWith(Lamps, StringComparison.Ordinal); if (lamps) attacker = attacker[..^Lamps.Length];
             string gap = t.Get(r, "easy_gap_s").Trim(); if (!int.TryParse(gap.Length == 0 ? "0" : gap, NumberStyles.None, CultureInfo.InvariantCulture, out int easyGap) || gap.Length > 0 && easyGap is < SpaceScene.LeastGapS or > SpaceScene.MostGapS) throw new DataLoadException($"{at}: '{gap}' is no time between two ships of a beginner ({SpaceScene.LeastGapS} to {SpaceScene.MostGapS} s).");
             // rule: m7-space-battle §31.11
             // rule: m7-space-battle §31.1, §32: `Mandate+Writ*7 then Writ*2`: the last two come for the first that are lost
@@ -97,8 +102,8 @@ public sealed partial record SpaceFight(string Id, string Name, string Line, str
             string also = t.Get(r, "hard_also").Trim(); var hardAlso = also.Length == 0 ? ImmutableArray<FleetShip>.Empty : SpaceFleet.Parse(also).Ships;
             if (hardAlso.Length > 1 || hardAlso.Length > 0 && fleets.Length == 0) throw new DataLoadException($"{at}: '{also}' is more than one ship for Hard, or '{id}' has no fleets that it could join.");
             var counted = new[] { "counted_easy", "counted", "counted_hard" }.Select(c => int.TryParse(t.Get(r, c), NumberStyles.None, CultureInfo.InvariantCulture, out int won) && won <= 100 ? won : throw new DataLoadException($"{at}: nobody has counted how hard '{id}' is ({c}), 0 to 100.")).ToImmutableArray();
-            all.Add(new SpaceFight(id, t.Get(r, "name").Trim(), t.Get(r, "line").Trim(), t.Get(r, "ground").Trim(), SideOf(t.Get(r, "side").Trim(), at), t.Get(r, "attacker").Trim() is "" ? -1 : SideOf(t.Get(r, "attacker").Trim(), at),
-                fleets.Select(f => f[0]).ToImmutableArray(), number) { Later = fleets.Length == 0 ? Nobody : fleets.Select(f => f.Length < 2 ? ImmutableArray<FleetShip>.Empty : f[1].Ships).ToImmutableArray(), Task = t.Get(r, "task").Trim(), Undrawn = PlansOf(t.Get(r, "undrawn"), at), ChargeOneIn = OneIn(t.Get(r, "undrawn")), HardAlso = hardAlso, EasyGapS = easyGap, Counted = counted, CountedOn = t.Get(r, "counted_on").Trim(), CountedFor = t.Get(r, "counted_for").Trim() });
+            all.Add(new SpaceFight(id, t.Get(r, "name").Trim(), t.Get(r, "line").Trim(), t.Get(r, "ground").Trim(), SideOf(t.Get(r, "side").Trim(), at), attacker.Length == 0 && !lamps ? -1 : SideOf(attacker, at),
+                fleets.Select(f => f[0]).ToImmutableArray(), number) { Later = fleets.Length == 0 ? Nobody : fleets.Select(f => f.Length < 2 ? ImmutableArray<FleetShip>.Empty : f[1].Ships).ToImmutableArray(), Task = t.Get(r, "task").Trim(), Undrawn = PlansOf(t.Get(r, "undrawn"), at), ChargeOneIn = OneIn(t.Get(r, "undrawn")), HardAlso = hardAlso, EasyGapS = easyGap, LampsOn = lamps, Counted = counted, CountedOn = t.Get(r, "counted_on").Trim(), CountedFor = t.Get(r, "counted_for").Trim(), Design = designDir });
         }
         return all.ToImmutableArray();
     }
@@ -124,6 +129,8 @@ public sealed partial record SpaceScene
     public int ChargeOneIn { get; init; }
     /// <summary>See <see cref="SpaceFight.EasyGapS"/>. rule: m7-space-battle §30.12</summary>
     public int EasyGapS { get; init; }
+    /// <summary>See <see cref="SpaceFight.LampsOn"/>. rule: m7-space-battle §13.6, §31.1</summary>
+    public bool LampsOn { get; init; }
     internal const int LeastGapS = 10, MostGapS = 60; // less than what is drawn on top of it would send two at once; more is longer than the last one may wait
 }
 

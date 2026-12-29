@@ -56,12 +56,13 @@ public partial class SpaceCommand
         if (on >= 0 && _chosen.Count == 1 && _chosen[0] == on) on = -1;
         bool lost = on >= 0 && _view.Ship(on) == null; if (_holds) return on >= 0 && !Mine(on) && !lost ? HoldOrders(on) : []; if (on >= 0 && !lost) return Mine(on) ? _chosen.Where(i => i != on).Select(i => Rules.SpaceOrder.Escort(i, on, Bearing(i, on))).ToArray() : Attacks(on, i => ClickManner(i, on)); // whoever holds it goes on holding it: only H lets go
         if (lost && !add && !_backing && look == null && HuntOrders(on) is { } hunt) return hunt; // it is after the ship, not the place (order 143)
-        if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, ClickManner(i, -1))).ToArray();
-        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; var mid = who.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / who.Length; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
+        if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return Rules.SpaceBattle.WhoGoes(Told(), _chosen) is var (go, behind) ? [.. go.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, ClickManner(i, -1))), .. behind] : [];
+        int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
         if (_form is { } form && who.Length > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, who, form, to.X, to.Y, facing)]; }
-        var stand = InsidePlace(who, goal, i => From(i) - mid, _backing || add); var moves = who.Select(i =>
+        var to1 = Rules.Formation.Around(_view, who, [.. who.Select(i => SpaceLog.Mm(From(i)))], SpaceLog.Mm(goal)); // on the place he has to hold every big ship comes to rest inside. rule: m7-space-battle §25.7
+        var moves = who.Select((i, n) =>
         {
-            var at = SpaceLog.Mm(who.Length == 1 ? goal : stand.TryGetValue(i, out var there) ? there : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
+            var at = to1[n]; if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
             var before = add ? Set(i) : []; if (add && Retreats(i)) return Rules.SpaceOrder.Retreat(i, [.. before, at]); return Rules.SpaceOrder.Move(i, [.. before, at]) with { Facing = facing };
         }).ToArray();
         return add ? moves : [.. Rules.Formation.InTurn(_view, moves)]; // one after the other, so that nobody shuts another one in
@@ -69,22 +70,10 @@ public partial class SpaceCommand
         Vector3 From(int i) => add && Set(i) is { IsEmpty: false } left ? SpaceLog.Place(left[^1].X, left[^1].Y) : _s.Ships[i].Flight.Place(_clock);
     }
 
-    const float WellInside = 0.7f, PlaceClick = 0.5f, Between1 = 250; // share of the ring's radius inside which the big ones are to stand, and inside which a click is one on the place itself; metres between two of them
-    /// <summary>
-    /// Several are sent to the place that a big ship has to hold: every big one of them gets a place inside its ring. They keep the places they have to one another, and whoever would come to lie outside comes in as far as it must,
-    /// beside the others and not on them. With one click on the wreck of the Roll Call the Grudge had stopped outside the ring and the Hauler on it: the clock never counted for them (the critic of build 34). A small one counts for nothing there and stays where it is.
-    /// </summary>
-    Dictionary<int, Vector3> InsidePlace(int[] who, Vector3 goal, Func<int, Vector3> off, bool no)
-    {
-        var all = new Dictionary<int, Vector3>(); if (no || who.Length < 2 || DutyIs != Rules.SpaceTaskKind.Hold || Duty.Place is not { } ring) return all; var mid = SpaceLog.Place(ring.X, ring.Y); float most = ring.ReachMm / 1000f * WellInside; if (goal.DistanceTo(mid) > ring.ReachMm / 1000f * PlaceClick) return all;
-        var big = who.Where(i => _view.Ship(i) is { Class.Small: false }).OrderBy(i => i).ToArray(); foreach (int i in big) all[i] = In(goal + off(i) - mid);
-        for (int round = 0; round < 40; round++) { bool near = false; foreach (int i in big) foreach (int j in big) if (i < j && Need(i, j) is var need && all[i].DistanceTo(all[j]) is var far && far < need) { near = true; var way = far > 1 ? (all[j] - all[i]) / far : Vector3.Right.Rotated(Vector3.Up, i); all[i] = In(all[i] - way * (need - far) * 0.55f); all[j] = In(all[j] + way * (need - far) * 0.55f); } if (!near) break; }
-        foreach (int i in big) all[i] += mid; return all;
-        Vector3 In(Vector3 at) { at.Y = 0; return at.LimitLength(most); } float Need(int i, int j) => (_s.Ships[i].Long + _s.Ships[j].Long) / 2 + Between1;
-    }
-
     /// <summary>All the chosen ones go at one enemy: the small ones cover the biggest of them until its shield is down. rule: m7-space-battle §19.6 (order 121)</summary>
-    Rules.SpaceOrder[] Attacks(int on, Func<int, Rules.AttackManner> how) => [.. Rules.SpaceBattle.AttackTogether(_view, _chosen, on, how).Select(o => HoldsBy(o.Ship) == on ? Rules.SpaceOrder.Hold(o.Ship, on) : o)]; // whoever holds it goes on holding it: only H lets go
+    Rules.SpaceOrder[] Attacks(int on, Func<int, Rules.AttackManner> how) => [.. Rules.SpaceBattle.AttackTogether(Told(), _chosen, on, how).Select(o => HoldsBy(o.Ship) == on ? Rules.SpaceOrder.Hold(o.Ship, on) : o)]; // whoever holds it goes on holding it: only H lets go
+    /// <summary>What he sees, with the orders that he has given since the last tick: while the battle is stopped a Bond that has just been told to go home still lies there without one. rule: m7-space-battle §19.6 (order 230)</summary>
+    Rules.SpaceView Told() => _newest.Count == 0 ? _view : _view with { Ships = [.. _view.Ships.Select(s => s.Side == Side ? s with { Order = OrderOf(s.Id) } : s)] };
     bool GoesAt(int ship, int foe) => OrderOf(ship) is { } o && (o.Kind == Rules.SpaceOrderKind.Attack && o.Target == foe || o.Until == foe);
 
     /// <summary>An escort keeps the side of the friend it is on now, counted as the rules count it: from the friend's nearest seen enemy, or from its bow.</summary>
@@ -121,7 +110,7 @@ public partial class SpaceCommand
             _host.Give(o); Given++; if (_grip == Grip.None || _backing) did.Add(o.Kind switch { Rules.SpaceOrderKind.Attack => "attack", Rules.SpaceOrderKind.Escort => "escort", Rules.SpaceOrderKind.Back => "back", Rules.SpaceOrderKind.Move => o.Points.Length > 1 ? "more" : "move", Rules.SpaceOrderKind.Retreat => "retreat", _ => "" }); if (o.Kind == Rules.SpaceOrderKind.Behaviour) { _behaves[o.Ship] = (o.Behaviour, _view.Tick); continue; } if (o.Kind == Rules.SpaceOrderKind.Field) { _switched[o.Ship] = (o.Switch, _view.Tick); continue; } _manner.Remove(o.Ship); _given[o.Ship] = _view.Tick; _newest[o.Ship] = o; _held.Remove(o.Ship); if (_shown?.Ways.FirstOrDefault(w => Same(w.Order, o)) is { Plan: not null } way) _held[o.Ship] = way; else if (o.Kind is Rules.SpaceOrderKind.Move or Rules.SpaceOrderKind.Back && _shown?.Ways.FirstOrDefault(w => w.Order.Ship == o.Ship && w.Order.Kind == o.Kind && w.Order.Points.Length == o.Points.Length && w.Ahead == 0) is { Plan: not null } near) _held[o.Ship] = near with { Order = o, Plan = Bent(near.Plan, SpaceLog.Mm(_flows.TryGetValue(o.Ship, out var flow) ? flow.At : SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y))) }; if (_noses.TryGetValue(o.Ship, out float nose)) _lie[o.Ship] = nose; else _lie.Remove(o.Ship); _tapped.Remove(o.Ship); if (_flows.TryGetValue(o.Ship, out var lay) && _ghosts.Any(g => g.Ship == o.Ship) && Ground(_mouse) is var hand && hand.DistanceTo(lay.Hand) < _s.Ships[o.Ship].Long) _tapped[o.Ship] = (hand + lay.At - lay.Hand, lay.Nose); /* as it lay to the pointer; when the pointer has jumped since the last picture nobody saw it anywhere */ _sent[o.Ship] = _real; if (orders.All(q => q.Ship == o.Ship) && !GetsAway(o)) _alone1[o.Ship] = _real; _toldAt[o.Ship] = _clock; if (GetsAway(o)) _fledAt[o.Ship] = _clock; else if (_fledAt.Remove(o.Ship) && _third.Contains(o.Ship) && _onceMore.Add(o.Ship)) _third.Remove(o.Ship); /* sent back in after it was told to save itself: the battle may ask about it once more (the Admiral, order 176) */ // what was on the screen at the click stays there
             if (!o.Points.IsEmpty) _rings.Add((SpaceLog.Place(o.Points[^1].X, o.Points[^1].Y), _real, false, -1)); else if (LostAt(o.Target) is { } mark) _rings.Add((Place(mark.Motion), _real, true, -1)); else if (o.Target >= 0) _rings.Add((default, _real, o.Kind == Rules.SpaceOrderKind.Attack, o.Target)); _rings.Add((default, _real, false, o.Ship)); // the ship that takes the order answers
         }
-        foreach (string what in did) Did(what); _backing = _turns = _holds = _strikes = false; _barUntil = -99; _gaveAt = _real; Restores(true);
+        if (did.Count > 1) did.Remove("escort"); /* some cover, or stay with a big ship, while the others attack or go and look: he has not learnt to send an escort by that */ foreach (string what in did) Did(what); _backing = _turns = _holds = _strikes = false; _barUntil = -99; _gaveAt = _real; Restores(true);
     }
     /// <summary>How a ship behaves as the player set it last. The battle takes that with its next tick, and while it is stopped there is none.</summary>
     Rules.SpaceBehaviour? BehaviourOf(Rules.ShipView s) => s == null ? null : _behaves.TryGetValue(s.Id, out var b) ? b.Now : s.Behaviour; readonly Dictionary<int, (Rules.SpaceBehaviour Now, int Tick)> _behaves = new();

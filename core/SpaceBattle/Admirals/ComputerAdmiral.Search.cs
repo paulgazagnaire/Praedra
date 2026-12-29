@@ -91,15 +91,19 @@ public sealed partial class ComputerAdmiral
 
     private void LookAround()
     {
-        for (int i = 0; i < _squares.Length; i++)
-            foreach (var s in _p.Own)
-            {
-                long sight = s.Class.SightMm;
-                if (_clouds[i] != 0) sight = (_clouds[i] & GasAt((s.Motion.Xmm, s.Motion.Ymm))) == 0 ? 0 : sight * _p.View.Data.Params.GasSightPercent / 100; // from outside nobody sees into a cloud. rule: m7-space-battle §13.1
-                if (Picture.Far(s.Motion, _squares[i]) * 100 > sight * SightPercent || Behind(s.Motion, _squares[i])) continue;
-                _lookedAt[i] = _p.Tick;
-                break;
-            }
+        for (int i = 0; i < _squares.Length; i++) if (Looked(_squares[i], _clouds[i])) _lookedAt[i] = _p.Tick;
+    }
+
+    /// <summary>One of its ships looks at this place now, which lies in these clouds.</summary>
+    private bool Looked((long X, long Y) q, ulong clouds)
+    {
+        foreach (var s in _p.Own)
+        {
+            long sight = s.Class.SightMm;
+            if (clouds != 0) sight = (clouds & GasAt((s.Motion.Xmm, s.Motion.Ymm))) == 0 ? 0 : sight * _p.View.Data.Params.GasSightPercent / 100; // from outside nobody sees into a cloud. rule: m7-space-battle §13.1
+            if (Picture.Far(s.Motion, q) * 100 <= sight * SightPercent && !Behind(s.Motion, q)) return true;
+        }
+        return false;
     }
 
     /// <summary>A rock lies between the two.</summary>

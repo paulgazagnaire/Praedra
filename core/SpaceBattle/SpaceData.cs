@@ -119,6 +119,9 @@ public sealed class SpaceData
     public IEnumerable<SpaceClass> Classes => _byName.Values;
     public SpaceClass this[string name] => _byName.TryGetValue(name, out var c) ? c : throw new ArgumentException($"{ShipsFile}: no class '{name}'.");
     public bool Has(string name) => _byName.ContainsKey(name);
+    /// <summary>The same numbers with one class changed, for a trial or a test.</summary>
+    internal SpaceData With(string name, Func<SpaceClass, SpaceClass> change)
+        => new(new SortedDictionary<string, SpaceClass>(_byName, StringComparer.Ordinal) { [name] = change(this[name]) }, _weapons, Params) { Admirals = Admirals, Table = Table };
     public IEnumerable<string> Names => _byName.Keys;
 
     public static SpaceData Load(string dataDir) => Load(dataDir, SpaceParams.Load(Path.Combine(dataDir, "design")));
@@ -304,7 +307,7 @@ public sealed partial record SpaceScene(string Name, long RadiusMm, ImmutableArr
         if (Ground != null)
         {
             // a chase stays a chase, and the same ships in the same order have the same task. rule: m7-pursuit §C3, m7-space-battle §31
-            var again = Of(Ground, Starts(FirstSide), Starts(1 - FirstSide), Attacker, n, data, Contact) with { HotSide = HotSide, Task = Task, Undrawn = Undrawn, ChargeOneIn = ChargeOneIn, EasyGapS = EasyGapS };
+            var again = Of(Ground, Starts(FirstSide), Starts(1 - FirstSide), Attacker, n, data, Contact) with { HotSide = HotSide, Task = Task, Undrawn = Undrawn, ChargeOneIn = ChargeOneIn, EasyGapS = EasyGapS, LampsOn = LampsOn };
             SpaceFleet Starts(int side) => Fleet(side, data) with { Ships = Of(side, false, data) };
             foreach (int side in new[] { FirstSide, 1 - FirstSide }) if (Of(side, true, data) is { IsEmpty: false } later) again = again.WithReserve(side, later, data); // rule: m7-space-battle §32.1
             return again;

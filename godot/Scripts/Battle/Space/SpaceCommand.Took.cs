@@ -66,14 +66,42 @@ public partial class SpaceCommand
     /// </summary>
     string ConvoyLost(Rules.SpaceResult r)
     {
-        if (Watching || r.Winner != 1 - Side || r.Reason != Rules.SpaceEndReason.Task || Duty is not { } duty || DutyIs != Rules.SpaceTaskKind.Escort || duty.Side != Side || _host.Mistake is { } known && duty.Ships.Contains(known.Own)) return null;
-        var (at, ship) = _log.Deaths.Where(d => duty.Ships.Contains(d.Ship)).Select(d => (d.At, d.Ship)).DefaultIfEmpty((0, -1)).Last(); if (ship < 0 || Killed(ship) is not ({ } says, var first)) return null; if (first && !says.StartsWith("Torpedoes")) return says; // it says already that nobody had fired at that one
+        if (Watching || r.Winner != 1 - Side || r.Reason != Rules.SpaceEndReason.Task || Duty is not { } duty || DutyIs != Rules.SpaceTaskKind.Escort || duty.Side != Side) return null;
+        var (at, ship) = _log.Deaths.Where(d => duty.Ships.Contains(d.Ship)).Select(d => (d.At, d.Ship)).DefaultIfEmpty((0, -1)).Last(); if (ship < 0) return null; var how = Killed(ship); if (SentOffEarly(_host.Ended.Ships[ship], duty) is { } lit) return how is { Says: { } by } ? $"{WhoOnly(by)} {lit}" : lit; // before everything else: it is his one key, and all the rest came of it
+        if (LeftBeside(ship, at) is { } beside) return how is { Says: { } who } ? $"{WhoOnly(who)} {beside}" : beside; // "do the same to them" helps nobody who has a ship to save
+        if (_host.Mistake is { } known && duty.Ships.Contains(known.Own) || how is not ({ } says, var first)) return null; if (first && !says.StartsWith("Torpedoes")) return says; // it says already that nobody had fired at that one
         int foe = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).OrderByDescending(g => g.Sum(t => t.Value)).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault(-1), died = (int)(at / SpaceLog.Tenth), all = _shotsAt.Values.Sum(s => s.Count(t => t < died));
         // "The guns of two Dodgers took 68 of 100": then the shots at both of them count, and it is "them"
         bool several = foe >= 0 && says.Contains($" {_log.Ships[foe].Class}s took "); int its = foe < 0 ? 0 : (several ? _tookAll[(ship, _log.Ships[foe].Class)].By.ToArray() : [foe]).Sum(f => _shotsAt.GetValueOrDefault(f)?.Count(t => t < died) ?? 0);
         if (foe >= 0 && all > 0 && says.Contains($" {_log.Ships[foe].Class}") && its * 100 / all < FewShots) return $"{says} {(its == 0 ? "None" : $"Only {System.Math.Max(1, its * 100 / all)} of 100")} of your shots had gone at {(several ? "them" : "it")}.";
         var near = _log.Ships.Where(o => Yours(o.Id) && !duty.Ships.Contains(o.Id) && !_log.Deaths.Any(d => d.Ship == o.Id && d.At <= at)).Select(o => _s.Ships[o.Id].Flight.Place(at).DistanceTo(_s.Ships[ship].Flight.Place(at))).DefaultIfEmpty(0).Min(); return near < Afar ? says : $"{says} The nearest of your warships was {near / 1000:0} km away.";
     }
+    /// <summary>Who did it, and no word more: "Hardly anything of yours had fired at that Grudge. It was 1.9 km from your Mandate" was about the Grudge, and one line too long.</summary>
+    static string WhoOnly(string says) => says.IndexOf(". ", System.StringComparison.Ordinal) is > 0 and var end ? says[..(end + 1)] : says;
+    /// <summary>A guarded ship that was told to leave long before its drive was ready, and that they saw by the light of it: that is the mistake, and the player made it with one key. Null: no such thing. rule: m7-space-battle §31.7</summary>
+    static string SentOffEarly(Rules.SpaceShip s, Rules.SpaceTask duty) =>
+        s.LitAt < 0 || s.LitSeen < LitLeast || duty.Ready - s.LitAt < EarlyTicks ? null : $"You told it to leave {(duty.Ready - s.LitAt + 300) / 600} min before its drive was ready, and its light showed it to them.";
+    /// <summary>
+    /// A ship to save that has no gun and was beside one of his big ships when the first shell came for it: their guns go there first, and it follows his big ship into the fight when he chooses it with the others (19.6). ● Normal, two clicks for the fleet, of 100: with the fleet 27 and 43,
+    /// left alone behind 58 and 56 (White Lie, The Convoy). Null: it was alone, or it can shoot. rule: m7-space-battle §31.7
+    /// </summary>
+    string LeftBeside(int ship, float at)
+    {
+        bool Shell(SpaceLog.Shot s) => s.Gun != SpaceLog.Gun.Ciws; Godot.Vector3 Lay(int i, float t) => _s.Ships[i].Flight.Place(t) with { Y = 0 };
+        if (_view.Data[_log.Ships[ship].Class].Batteries.Any(b => b.Gun != Rules.GunKind.Ciws)) return null; var first = _log.Shots.Where(s => s.At == ship && Shell(s)).OrderBy(s => s.Fired).FirstOrDefault(); float came = System.Math.Min(first?.Fired ?? at, at);
+        var big = _log.Ships.Where(o => Yours(o.Id) && o.Id != ship && !_view.Data[o.Class].Small && !_log.Deaths.Any(d => d.Ship == o.Id && d.At <= came)).Select(o => (Far: (float)Lay(o.Id, came).DistanceTo(Lay(ship, came)), o.Id)).OrderBy(o => o.Far).ToArray(); if (big.Length == 0) return null;
+        // the nearest one that they had fired at already: only that one brings guns along. The nearest of all may still have been whole (White Lie, all chosen and one click: the Decree beside the Bond had not a scratch, the Mandate was under fire)
+        if (big.FirstOrDefault(o => o.Far <= BesideM && _log.Shots.Any(s => s.At == o.Id && Shell(s) && s.Fired < came), (Far: 0f, Id: -1)) is { Id: >= 0 } by)
+            // he had left it alone and his own ship flew to it: "leave it behind" is what he did (The Convoy led as its tip says, both behind the rock on the right, one click for the warships)
+            return Lay(ship, 0).DistanceTo(Lay(ship, came)) < StayedM && Lay(by.Id, 0).DistanceTo(Lay(ship, 0)) - by.Far > CameM ? $"Your {Which(by.Id)} came within {by.Far / 1000:0.0} km of it and drew their guns there. Keep the fight away from it."
+                : $"It was {by.Far / 1000:0.0} km from your {Which(by.Id)}. Their guns go there first. Keep it far back.";
+        // nobody had fired at a big ship near it: they came for the Bond, for it was the first thing in their way (White Lie, put beside the ice instead of behind it). At the edge already there is no farther: White Lie led as its tip says, four of
+        // five shot down and the fifth got it at 3:56, and the card told him to put it where he had put it
+        if (first == null || _log.IsCraft(first.From) || _view.Scene.RadiusMm / 1000f - Lay(ship, came).Length() < AtEdgeM) return null;
+        return Lay(ship, came).DistanceTo(Lay(first.From, came)) < Lay(big[0].Id, came).DistanceTo(Lay(first.From, came)) ? "It was nearer to them than your big ships. Put it at the edge, behind a rock." : null;
+    }
+    const float BesideM = 4000, AtEdgeM = 1200, StayedM = 500, CameM = 1000; // metres. DEFAULT
+    const int LitLeast = 100, EarlyTicks = 900; // seen by that light alone for 10 s; told 90 s before its drive is ready: whoever waits for the line under the clock never is
     const float Afar = 5000; // metres: no guard any more
     readonly Dictionary<(int Ship, int By, bool Wing), long> _tookBy = new(); readonly Dictionary<int, List<int>> _shotsAt = new(); const int HardlyPercent = 10; // hull taken from each of his ships by each enemy ship, with its guns or by its squadrons; when something of his fired at each enemy ship, CIWS left out; and of 100 shots so many at one of them are hardly any
     /// <summary>"bombers and the Decree": who took most of its hull, and the next one when that one did at least half as much; empty: nobody knows.</summary>

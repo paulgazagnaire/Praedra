@@ -435,6 +435,14 @@ public class SpaceFightTests(ITestOutputHelper output)
         Assert.Equal(two.Print, (two with { Name = "Three Lamps", Line = "", Number = 9 }).Print);
     }
 
+    // m7-space-battle T759 (§31.11, §28.5): what an Admiral can do makes the guns of a fleet hit harder, so a fight that somebody else leads is another fight, and its number an old one. Read alone, without the file that names them, the list still has its prints
+    [Fact]
+    public void AnotherAdmiralIsAnotherFight()
+    {
+        var led = SpaceFight.Load(Design, "two-lamps"); Assert.NotEqual(led.Print, (led with { Id = "nobody-leads-it" }).Print);
+        Assert.Equal((led with { Id = "nobody-leads-it" }).Print, (led with { Design = Path.Combine(Design, "space-maps") }).Print); Assert.Equal(led.Print, (led with { Name = "Three Lamps" }).Print);
+    }
+
     // m7-space-battle T705 (§30.12, §31.11): no fight is harder on Easy than on Normal, and none harder on Normal than on Hard, as somebody counted them. No Way Out stood at 45 on Easy and 56 on Normal until 2026-12-27
     [Fact]
     public void NoFightIsHarderOnAnEasierGrade() =>

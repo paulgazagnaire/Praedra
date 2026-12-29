@@ -64,7 +64,8 @@ public sealed partial class SpaceBattle
             var own = _ships.Where(x => x.Side == side && !x.Gone).ToList();
             long x = own.Count == 0 ? 0 : own.Sum(s => s.M.Xmm) / own.Count, y = own.Count == 0 ? 0 : own.Sum(s => s.M.Ymm) / own.Count;
             bool shut = own.Count > 0 && _ships.Any(s => s.Side != side && FieldHolds(s)), let = Outrun(side);
-            _outruns[side] = shut && own.All(s => s.LastHit < Tick - 1 && (s.JumpHeld == JumpHold.Field || let && s.Leaving && s.JumpAt >= 0)) ? _outruns[side] + 1 : 0;
+            var free = own.Where(s => !Docked(s)).ToList(); // who lies in its dock cannot leave and keeps nobody here. rule: m7-space-battle §21.8, §31.8
+            _outruns[side] = shut && free.Count > 0 && free.All(s => s.LastHit < Tick - 1 && (s.JumpHeld == JumpHold.Field || let && s.Leaving && s.JumpAt >= 0)) ? _outruns[side] + 1 : 0;
             var by = !shut || Outrun(side) ? null : _ships.Where(s => s.Side != side && FieldHolds(s)).MinBy(s => SpaceMath.Length(s.M.Xmm - x, s.M.Ymm - y));
             // the direction is told anew every ten seconds, so that nobody can take a bearing on the ship from the tick in which it changes
             if (by?.Id == t.By && (by == null || Tick - t.Told < Data.Params.FieldHintTicks)) continue;
@@ -125,6 +126,7 @@ public sealed partial class SpaceBattle
         for (int side = 0; side < 2; side++) if (_helplessHeld[side] > 0) h.Add(_helplessHeld[side]);
         for (int side = 0; side < 2; side++) if (_outruns[side] > 0) h.Add(_outruns[side]);
         foreach (var s in _ships) if (s.Holds > 0) { h.Add(s.Id); h.Add(s.Holds); }
+        foreach (var s in _ships) if (s.AloneTicks > 0) { h.Add(s.Id); h.Add(s.AloneTicks); } // it gives up by this count. rule: m7-space-battle §31.8
         if (AdmiralPercent(0) + AdmiralPercent(1) > 0) { h.Add(_flag[0]); h.Add(_flag[1]); }
         if (_frontFrom >= 0 || _allSeen) { h.Add(_frontFrom); h.Add(_frontIn); h.Add(_allSeen ? 1 : 0); }
     }
