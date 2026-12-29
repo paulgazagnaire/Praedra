@@ -23,7 +23,7 @@ public partial class SpaceFilm
         foreach (var (ship, line) in said)
         {
             var gone = b.Ships.First(s => s.Id == ship); int by = SpaceAccount.Killer(b, gone); string cls = by < 0 ? "nobody" : b.Ships.First(s => s.Id == by).Class.Name; int share = by < 0 ? 0 : SpaceAccount.Took(b, b.Ships.First(s => s.Id == by), gone);
-            long wing = by < 0 ? 0 : b.Fighters.Where(f => f.Carrier == by).Sum(f => b.HullShot(f.Id, ship)), guns = by < 0 ? 0 : b.HullShot(by, ship); string who = wing > guns ? "squadrons" : cls; GD.Print($"     {gone.Class.Name} ({ship}): \"{line}\"; the card counts it for the {cls}{(wing > guns ? "'s squadrons" : "")}, {share} of 100 of its hull; the last shell was from {gone.DestroyedBy}");
+            long wing = by < 0 ? 0 : b.Fighters.Where(f => SpaceAccount.Launched(b, f) == by).Sum(f => b.HullShot(f.Id, ship)), guns = by < 0 ? 0 : b.HullShot(by, ship); string who = wing > guns ? "squadrons" : cls; GD.Print($"     {gone.Class.Name} ({ship}): \"{line}\"; the card counts it for the {cls}{(wing > guns ? "'s squadrons" : "")}, {share} of 100 of its hull; the last shell was from {gone.DestroyedBy}");
             if (line == null || !line.Contains(" to ") || line.Contains("out of sight")) { unseen++; continue; } string to = line[line.IndexOf(" to ", StringComparison.Ordinal)..]; asked++; Check("the news and the card name the same one", to.Contains(who) || wing > guns && to.Contains("bombers"), $"{line} / {who}");
         }
         Check("there were such ships", asked > 0, $"{asked}, {unseen} without a name");

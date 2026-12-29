@@ -75,19 +75,25 @@ public sealed class SpaceAccount
 
     /// <summary>How many of a hundred of this ship's hull another one took, its squadrons counted with it: one number for the whole card (QA-258: 37 with its guns above, 63 with everything below).</summary>
     public static int Took(Rules.SpaceBattle b, Rules.SpaceShip by, Rules.SpaceShip from) => (int)Math.Min(99, 100 * Shot(b, by, from) / Math.Max(1, from.Class.HullMilli));
-    static long Shot(Rules.SpaceBattle b, Rules.SpaceShip by, Rules.SpaceShip from) => b.Fighters.Where(f => f.Carrier == by.Id).Select(f => f.Id).Append(by.Id).Sum(i => b.HullShot(i, from.Id));
+    static long Shot(Rules.SpaceBattle b, Rules.SpaceShip by, Rules.SpaceShip from) => b.Fighters.Where(f => Launched(b, f) == by.Id).Select(f => f.Id).Append(by.Id).Sum(i => b.HullShot(i, from.Id));
+    /// <summary>
+    /// The ship a squadron came with. Not <see cref="Rules.SpaceShip.Carrier"/>: whoever loses his mother ship lands on another one and belongs to that one from then on, and all he had done before went over with him. What the Hand Left, seed 2: the Barricade
+    /// took 54 of 100 of the Edict and the news said so; it fell, its squadrons landed on an Ark, and the card counted the Edict for the Ark (the critic of 29 December).
+    /// </summary>
+    public static int Launched(Rules.SpaceBattle b, Rules.SpaceShip craft) => craft.Id < b.Ships.Count ? craft.Id : _starts.GetValue(b, b => [.. b.Scene.AllSquadrons.Select(q => q.Carrier)]) is var from && craft.Id - b.Ships.Count is var i && i < from.Length && from[i] >= 0 ? from[i] : craft.Carrier;
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Rules.SpaceBattle, int[]> _starts = new(); // the list is sorted anew whenever it is asked for
     /// <summary>
     /// Who destroyed this ship: whoever took the most of its hull, its squadrons counted with it, as the news says it, and not whose shell was the last one: "Your Rake: lost to the Decree" stood in the news and "Mandate, destroyed a Rake" on the card (QA-264).
     /// Of two that took as much the one with the last shell; one whose hull nobody took goes to the last shell too.
     /// </summary>
     public static int Killer(Rules.SpaceBattle b, Rules.SpaceShip dead)
     {
-        int last = dead.DestroyedBy < b.Ships.Count ? dead.DestroyedBy : b.Fighters.FirstOrDefault(f => f.Id == dead.DestroyedBy)?.Carrier ?? -1; var by = b.Ships.Where(s => s.Side != dead.Side).Select(s => (s.Id, Of: Shot(b, s, dead))).OrderByDescending(s => s.Of).ThenByDescending(s => s.Id == last).ThenBy(s => s.Id).FirstOrDefault((Id: -1, Of: 0)); return by.Of > 0 ? by.Id : last;
+        int last = dead.DestroyedBy < b.Ships.Count ? dead.DestroyedBy : b.Fighters.FirstOrDefault(f => f.Id == dead.DestroyedBy) is { } craft ? Launched(b, craft) : -1; var by = b.Ships.Where(s => s.Side != dead.Side).Select(s => (s.Id, Of: Shot(b, s, dead))).OrderByDescending(s => s.Of).ThenByDescending(s => s.Id == last).ThenBy(s => s.Id).FirstOrDefault((Id: -1, Of: 0)); return by.Of > 0 ? by.Id : last;
     }
 
     static SpaceDeed Of(Rules.SpaceBattle b, Rules.SpaceShip s)
     {
-        var own = b.Fighters.Where(f => f.Carrier == s.Id).ToArray(); var ids = own.Select(f => f.Id).Append(s.Id).ToHashSet(); var d = new SpaceDeed { Class = s.Class.Name, Side = s.Side, Id = s.Id, Fate = s.Fate, Armoured = s.Class.Armoured, Hull = Math.Max(0, s.Hull) / (float)Math.Max(1, s.Class.HullMilli), Wings = own.Length, WingsLeft = own.Count(f => f.Fate != Rules.ShipFate.Destroyed) };
+        var own = b.Fighters.Where(f => Launched(b, f) == s.Id).ToArray(); var ids = own.Select(f => f.Id).Append(s.Id).ToHashSet(); var d = new SpaceDeed { Class = s.Class.Name, Side = s.Side, Id = s.Id, Fate = s.Fate, Armoured = s.Class.Armoured, Hull = Math.Max(0, s.Hull) / (float)Math.Max(1, s.Class.HullMilli), Wings = own.Length, WingsLeft = own.Count(f => f.Fate != Rules.ShipFate.Destroyed) };
         foreach (var x in own.Append(s)) { d.Damage += (x.Tally.HullDone + x.Tally.ShieldDone) / 1000; d.HullDamage += x.Tally.HullDone / 1000; d.Engines += x.Tally.EngineHits; d.Shields += x.Tally.ShieldsBroken; }
         d.Fighters = b.Fighters.Count(f => f.Side != s.Side && ids.Contains(f.DestroyedBy)); var fell = b.Ships.Where(o => o.Side != s.Side && o.Fate == Rules.ShipFate.Destroyed).Select(o => (Ship: o, By: Killer(b, o))).ToArray(); d.Kills.AddRange(fell.Where(f => f.By == s.Id).Select(f => f.Ship.Class.Name));
         foreach (var (dead, by) in fell) if (by != s.Id && Took(b, s, dead) is >= 50 and var share) d.Broke.Add((dead.Class.Name, share));
