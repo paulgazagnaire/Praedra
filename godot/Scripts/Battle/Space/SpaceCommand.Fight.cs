@@ -34,8 +34,10 @@ public partial class SpaceCommand
     /// <summary>In every picture of the running battle. A search tries one width a picture, so it costs nothing that could be seen; on a computer that draws slowly it tries as many as a quick one would have in the same time, else the view follows late just where the fight is heaviest. The camera rests while a button is held and while the pointer moves: nothing slides away under a hand that is about to give an order.</summary>
     void KeepClose(float dt)
     {
-        if (Chased) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; for (int n = ByHand > 0 ? 1 : Math.Clamp((int)(GetProcessDeltaTime() * Smooth), 1, MostTries); n > 0; n--) { Seek(); if (_width <= 0) break; } _eye.Drift(_left || _right || _real - _movedAt < _screen.CameraRestsMs / 1000f ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
+        if (Chased) { GoAlong(dt); return; } if (!_ours || _wreck >= 0 || Over || Opening || _host.Paused || dt <= 0) return; for (int n = ByHand > 0 ? 1 : Math.Clamp((int)(GetProcessDeltaTime() * Smooth), 1, MostTries); n > 0; n--) { Seek(); if (_width <= 0) break; } _eye.Drift(UnderHisHand ? null : _goal, TwoThirds * 1000 / _screen.CameraDriftMs, _screen.CameraFastestPercent / 100f, dt);
     }
+    /// <summary>His hand is on something: a button is down, the pointer moved a moment ago, or it rests on a ship or on the place a way would lead to (order 233: "never while he holds a ship or a way under the pointer"). A pointer that has lain there for some seconds is a hand that has let go: else a mouse left on a ship would stop the view for the whole battle.</summary>
+    public bool UnderHisHand => _left || _right || _real - _movedAt is var still && still < (_under >= 0 || _want.Length > 0 && !_overPanel ? _screen.CameraHoldsMs : _screen.CameraRestsMs) / 1000f;
     const float Smooth = 60; const int MostTries = 15; // pictures a second of a quick computer; the most tries in one picture
     const float TwoThirds = 2.29f; // a move that is soft at both ends has come two thirds of the way when time times quickness is this
 
