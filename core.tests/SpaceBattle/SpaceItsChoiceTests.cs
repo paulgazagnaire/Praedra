@@ -25,7 +25,7 @@ public class SpaceItsChoiceTests(ITestOutputHelper output)
         Assert.True(later * 4 >= beforeLater * 3, $"later {later} of {beforeLater}");
     }
 
-    // m7-space-battle T860: the same four with four Writs, 24 starts. While a bigger one waits to ask a big friend it asks the small ones once, not in every tick (a critic found it: up to 51 ticks running, and no Writ could finish looking)
+    // m7-space-battle T865: the same four with four Writs, 24 starts. While a bigger one waits to ask a big friend it asks the small ones once, not in every tick (a critic found it: up to 51 ticks running, and no Writ could finish looking)
     [Fact]
     public void TheSmallOnesAreAskedOnce()
     {
