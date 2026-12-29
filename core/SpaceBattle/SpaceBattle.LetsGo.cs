@@ -24,7 +24,7 @@ public sealed partial class SpaceBattle
         if (by <= 0) { s.OutOf = -1; return null; }
         if (s.OutOf != at) (s.OutOf, s.OutSince, s.OutBy) = (at, Tick, by);
         int looked = Tick - s.OutSince;
-        if (looked < Data.Params.LetsGoTicks) return null;
+        if (looked < Data.Params.LetsGoTicks || Tick < s.LetGoTill) return null; // once in ten seconds at most, so that nobody dithers
         if (by * looked <= (s.OutBy - by) * SoonTicks) { (s.OutSince, s.OutBy) = (Tick, by); return null; } // it gains on it, and has it in reach within twenty seconds
         bool Other(SpaceShip x) => x.Id != at && InReach(s, x, 0) && (s.Class.Small || !x.Class.Small || _ships[at].Class.Small); // a big ship does not leave a big enemy for a small one: it would turn back to the first big one in reach (order 147)
         return (OneForAll(s) is { } one && Other(one) ? one : s.Class.Small ? Nearest(s, Other) : Worst(s, 0, Other)) ?? (FiresAtAFriend(s) is { } foe && foe.Id != at ? foe : null);
