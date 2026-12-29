@@ -80,7 +80,7 @@ public partial class SpaceCommand
         if (OnWard(ship, true) is not { Length: > 0 } by) { if (!_wardTold && !_wardAsked && OnWard(ship, false) is { Length: > 0 } white) { _wardTold = true; Put(ship, WardHit(ship, white) + (_view.Ship(ship).Shield > 0 && _atWard.All(h => h.Gun == Rules.GunKind.Ciws) ? ": only CIWS, its shield holds." : ": no harm done yet."), true); } return; }
         if (_wardAsked || !StopsAtContact || !_stopsSight || _left || _right || MenuUp || HalfOrder && _real - _halfAt < 3 || _meets >= 0 || _clock - _sightStop < (_view.Ship(ship).Shield > 0 ? NotJustNow : 1) /* without a shield every second counts */ || _dyingStops > 0 && _clock - _dyingAt < NotJustNow) return; // it has only just stopped, or a hand is in the middle of an order: as long as they go on shooting it comes a moment later
         _wardAsked = true; _sightStop = _clock; _stoppedAt = _real; _host.Paused = true; _stopFor = _wardWords = WardHit(ship, by) + ". "; int[] seen = [.. by.Where(b => b >= 0 && _view.Ship(b) != null)]; foreach (int b in seen) _closing[b] = -1; _restsAt = _mouse; _arrives = _real + SpaceEye.Takes * 0.8f;
-        if (ShowWard(ship, seen) is { } to) _eye.Go(look: to.Look, across: to.Across); if (!Chased) _ours = !_eye.Follows; _goal = null; _width = 0;
+        if (ShowWard(ship, seen) is { } to) StopShows(to); if (!Chased) _ours = !_eye.Follows && _wasWith == null; _goal = null; _width = 0;
     }
     /// <summary>It and whoever shoots at it, and as many of his other ships as there is room for, the nearest first.</summary>
     (Vector3 Look, float Across)? ShowWard(int ship, int[] by)
