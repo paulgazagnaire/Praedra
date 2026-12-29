@@ -95,13 +95,19 @@ public sealed partial class ComputerAdmiral
     private void Hunt()
     {
         _hunters.Clear();
-        if (Beginner) return; // each of them takes whoever is nearest. rule: m7-space-battle §30.12
-        if (Cause is not { Kind: not SpaceTaskKind.Hold } task || Guards(task) && _p.View.Trapped == null || !InTouch()) return;
+        if (Cause is not { Kind: not SpaceTaskKind.Hold } task || Guards(task) && _p.View.Trapped == null) return;
+        bool near = InTouch();
         var prey = _p.Foes.Where(f => Decides(task, f)).ToList();
+        if (!Guards(task) && task.Kind == SpaceTaskKind.Escort)
+        {
+            Traces(task);
+            Look(task, prey);
+        }
+        if (Beginner || !near) return; // on Easy each of them takes whoever is nearest. rule: m7-space-battle §30.12
         if (prey.Count == 0 && _stage != Stage.Fight) return; // on the way in they are the eyes of the others
         foreach (var s in _p.Small)
         {
-            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat || task.Ships.Contains(s.Id)) continue;
+            if (Picture.Drifts(s) || s.Order?.Kind == SpaceOrderKind.Retreat || task.Ships.Contains(s.Id) || _hunters.Contains(s.Id)) continue;
             var at = prey.OrderBy(f => Picture.Far(s.Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault();
             if ((at is { } known ? (known.M.Xmm, known.M.Ymm) : _p.View.Trapped is { } trap ? Along(s, trap) : BehindTheLine(s)) is not { } there) continue;
             _hunters.Add(s.Id); _orders.RemoveAll(o => o.Ship == s.Id);
