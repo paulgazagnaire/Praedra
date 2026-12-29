@@ -429,7 +429,7 @@ public sealed partial class SpaceBattle
                 else MakePlan(s, PlanReason.Blocked);
             }
             else if (s.ShutBy >= 0 && s.Plan == null && s.RetryAt < 0) { if (Tick % LookTicks == 0) AskForWay(s, s.ShutBy); }
-            else if (Tick % LingerTicks == 0 && Lingers(s) && Tick - s.ShownAt >= LingerTicks && !AsShown(s)) LookForSooner(s); // the way that was shown is flown first. rule: m7-space-battle §10.11
+            else if (Tick % LingerTicks == 0 && (Lingers(s) || LingersOn(s)) && Tick - s.ShownAt >= LingerTicks && !AsShown(s)) LookForSooner(s); // the way that was shown is flown first. rule: m7-space-battle §10.11
             else if (Tick % LingerTicks == 0 && LingersAside(s))
             {
                 s.Search = BeginYield(s, s.Order!, PlanReason.Blocked, onlyClear: true);
@@ -806,6 +806,13 @@ public sealed partial class SpaceBattle
     private bool Lingers(SpaceShip s) => s.YieldsTo < 0 && (s.Order is { Goes: true } && s.PlannedTo == s.Leg || LooksForTarget(s) && HasWay(s))
         && s.Plan is { } p && (p.Kind != PlanKind.Normal && !p.Bold || p.Anew && s.FoeMet) && p.Arrive - Tick > 2 * SoonerTicks;
 
+    /// <summary>
+    /// The same when its way is laid out past the next waypoint already: a Grudge that had let a Shiv pass crept on at a quarter of its speed for a minute, though the gap was free after 20 s, because its way on had been added in the meantime.
+    /// rule: m7-space-battle §7.5
+    /// </summary>
+    private bool LingersOn(SpaceShip s) => s.YieldsTo < 0 && s.Order is { Goes: true } && s.PlannedTo > s.Leg
+        && s.Plan is { } p && p.Kind != PlanKind.Normal && !p.Bold && p.PassedAt(s.Leg) - Tick > 2 * SoonerTicks;
+
     /// <summary>It attacks somebody it does not see, and flies to the place where it looks for him. rule: m7-space-battle §10.5, §35</summary>
     private static bool LooksForTarget(SpaceShip s) => s.Order is { Kind: SpaceOrderKind.Attack } && s.Attack.Lost;
 
@@ -850,7 +857,7 @@ public sealed partial class SpaceBattle
     {
         var q = Request(s, s.Order!, sooner: true);
         s.Search = LooksForTarget(s) ? _planner.Look(q, PlanReason.Blocked, onlyClear: true) : _planner.Begin(q, PlanReason.Blocked, onlyClear: true);
-        s.Search.Sooner = true; s.Search.NotAfter = s.Plan!.Arrive - SoonerTicks; s.Search.BowFirst = plain; s.Search.NoLonger = plain && s.Plan.Kind != PlanKind.LastWay;
+        s.Search.Sooner = true; s.Search.NotAfter = (s.PlannedTo > s.Leg ? s.Plan!.PassedAt(s.Leg) : s.Plan!.Arrive) - SoonerTicks; s.Search.BowFirst = plain; s.Search.NoLonger = plain && s.Plan.Kind != PlanKind.LastWay;
     }
 
     /// <summary>The way to the first waypoint comes first and ends at rest there. While the ship flies it, it looks for the way on, waypoint by waypoint, up to three minutes ahead.</summary>
