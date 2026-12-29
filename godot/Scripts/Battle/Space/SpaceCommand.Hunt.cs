@@ -16,13 +16,13 @@ public partial class SpaceCommand
     /// <summary>The enemy whose mark lies under this point, or whose words do ("Ark, seen 50 s ago"); -1: none. It may have come into sight in this very moment.</summary>
     int MarkAt(Vector2 p)
     {
-        if (_asPlace || Watching || Over || Nobody || _backing || _turns || _puts >= 0) return -1; float least = float.MaxValue; int best = -1; foreach (var (ship, (at, half, when)) in _marked) { if (_real - when > MarkMeant || Yours(ship) || LostAt(ship) == null && _view.Ship(ship) == null /* its place has been seen empty */) continue; float off = Screen(at).DistanceTo(p); if (off < Math.Max(16 * Tall, half / Pixel()) && off < least) (least, best) = (off, ship); }
-        if (best >= 0) return best; foreach (var (ships, _, box) in _lost) if (box.HasPoint(p) && ships.Where(s => LostAt(s) != null).OrderByDescending(s => _log.Ships[s].Length).ThenBy(s => s).Select(s => (int?)s).FirstOrDefault() is int said) return said; return -1; // words for several of them mean the biggest
+        if (_asPlace || Watching || Over || Nobody || _backing || _turns || _puts >= 0) return -1; foreach (var (ship, icon) in _markIcons) if (icon.HasPoint(p) && LostAt(ship) != null) return ship; /* the icon beside the outline is the ship too: under it stood "Move" (the critic of 28 December) */ float least = float.MaxValue; int best = -1; foreach (var (ship, (at, half, when)) in _marked) { if (_real - when > MarkMeant || Yours(ship) || LostAt(ship) == null && _view.Ship(ship) == null /* its place has been seen empty */) continue; float off = Screen(at).DistanceTo(p); if (off < Math.Max(16 * Tall, half / Pixel()) && off < least) (least, best) = (off, ship); }
+        if (best >= 0) return best; foreach (var (ship, icon) in _markIcons) if (icon.Grow(4).HasPoint(p) && LostAt(ship) != null) return ship; foreach (var (ships, _, box) in _lost) if (box.HasPoint(p) && ships.Where(s => LostAt(s) != null).OrderByDescending(s => _log.Ships[s].Length).ThenBy(s => s).Select(s => (int?)s).FirstOrDefault() is int said) return said; return -1; // words for several of them mean the biggest
     }
     void KeepMarks() { foreach (var m in _view.Marks) _marked[m.Id] = (Place(m.Motion), m.Class.LengthMm / 2000f, _real); }
 
     /// <summary>The chosen ships that can shoot go after it, together, at the pace of the slowest, and small ones cover the biggest of them (order 165); null: none of them can, so they only go there.</summary>
-    Rules.SpaceOrder[] HuntOrders(int lost, Rules.AttackManner? how = null) { var those = _chosen.Where(i => _view.Ship(i)?.Class.LongReachMm > 0).ToArray(); return those.Length == 0 ? null : [.. Rules.SpaceBattle.HuntTogether(_view, those, lost, i => how ?? MannerOf(i))]; }
+    Rules.SpaceOrder[] HuntOrders(int lost, Rules.AttackManner? how = null) { var those = _chosen.Where(i => _view.Ship(i)?.Class.LongReachMm > 0).ToArray(); return those.Length == 0 ? null : [.. Rules.SpaceBattle.HuntTogether(_view, those, lost, i => how ?? ClickManner(i, lost))]; }
 
     /// <summary>At the pointer: "Hunt the Ark", and how long the way is.</summary>
     (string, string, bool)? OnMark(int lost, string takes)

@@ -98,7 +98,7 @@ public sealed partial class SpaceHome : Node
     void Show(Kept k)
     {
         _mat.Put("ground", k.Ground); _mat.Put("cover", k.Cover); if (k.Ring != null) _mat.Put("ring_map", k.Ring);
-        _mat.Put("bright", _planet.Bright * MathF.Pow(0.20f / Math.Clamp(k.Mean, 0.02f, 1), 0.75f)); // a world of ice may be lighter than one of soot, but not ten times
+        float own = MathF.Pow(0.20f / Math.Clamp(k.Mean, 0.02f, 1), 0.75f); _mat.Put("bright", _planet.Bright * own); if (_planet.Blown != null) _mat.Put("sand_light", 1 / own); /* the place's dust is as light over one world as over another */ // a world of ice may be lighter than one of soot, but not ten times
     }
     /// <summary>How light its day side is on the whole, from a very small copy of its pictures.</summary>
     float Mean(Image ground, Image cover)

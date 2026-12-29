@@ -92,10 +92,11 @@ public sealed partial class SpaceBattle
     /// <summary>
     /// A big ship means to hit this one: the target of its attack, or without an attack whoever its main guns fire at. What the other guns and the CIWS take on the way is no choice of anybody's,
     /// nor what a ship without a shield fires at while it is told to get away, nor whom it shoots at by itself in the moment after its order is done, before it is told who is next; and small ships break
-    /// no shield. rule: m7-space-battle §15.7 (Swarmed)
+    /// no shield. Nor whom a ship takes by itself when its enemy is gone: six ships sent at one Writ went on to two Decrees of their own will, and the card told the player off for shooting at two (order 223).
+    /// rule: m7-space-battle §15.7 (Swarmed)
     /// </summary>
     private bool Aims(SpaceShip by, SpaceShip t, GunKind gun) =>
-        by.Squadron == null && !by.Class.Small && !((by.OwnWill || by.Order == null) && Tick - _freeAt.GetValueOrDefault(by.Id, -NextTicks) < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
+        by.Squadron == null && !by.Class.Small && !by.OwnWill && !(by.Order == null && Tick - _freeAt.GetValueOrDefault(by.Id, -NextTicks) < NextTicks) && (by.Order is { Kind: SpaceOrderKind.Attack } o ? o.Target == t.Id : gun != GunKind.Ciws && !Saved(by));
 
     /// <summary>It does what it was told, and flies away from this enemy: home, or to a place that is further from it. A ship that was sent at it is not being saved: whether it goes there alone, or with
     /// its weak side to the guns, is its player's doing. rule: m7-space-battle §15.7 (order 179)</summary>
@@ -148,6 +149,9 @@ public sealed partial class SpaceBattle
 
     private void NoteEngineHit(SpaceShip by, SpaceShip t) => _engineHits.Add((by.Id, t.Id, IsKept(t), (by.Squadron != null || by.Class.Small) && ArcTo(t.Fighting, t.M, by.Fighting, by.M) == GunArc.Stern));
 
+    /// <summary>Whose guns broke the engines of this ship, hit by hit as they came, a carrier for its squadrons. For the card. rule: m7-space-battle §31.7</summary>
+    public IReadOnlyList<int> EnginesShotBy(int ship) => _engineHits.Where(h => h.At == ship).Select(h => Ship(h.By)).Where(by => by >= 0).ToList();
+
     /// <summary>A ship was told to leave the enemy it had been told to attack. Next: whom it was told to attack instead, -1 = nobody. Open: a big ship, that enemy in its reach and without a shield.</summary>
     private readonly record struct LetGo(int Tick, int Ship, int Enemy, int Next, bool Open);
     private readonly List<LetGo> _letGo = new();
@@ -186,7 +190,11 @@ public sealed partial class SpaceBattle
     internal long Lost(int side) => _blows.Where(b => _units[b.At].Side == side).Sum(b => Worth(b)) + _swept.Where(s => _units[s.At].Side == side).Sum(s => Worth(s.At, s.Hull));
 
     /// <summary>The mistake this side paid most for, a missing escort before all others; null when none of them is worth a sentence. rule: m7-space-battle §15.7</summary>
-    public SpaceStory? MistakeOf(int side) => Best(Unguarded(side), Lost(side)) ?? Best(MistakesOf(side), Lost(side));
+    public SpaceStory? MistakeOf(int side) => StoppedAt(side) ?? Best(Unguarded(side), Lost(side)) ?? Best(MistakesOf(side), Lost(side));
+
+    /// <summary>The ship this side had to get away lies there with dead engines: then it is about these, whatever else cost more hull. Null: no such end, or no small ship shot them out. rule: m7-space-battle §31.7 (order 224)</summary>
+    private SpaceStory? StoppedAt(int side) => Result is { Reason: SpaceEndReason.Task } r && r.Winner == 1 - side && Scene.Task is { Kind: SpaceTaskKind.Escort } t && t.Side == side
+        ? Lamed(side).FirstOrDefault(s => t.Ships.Contains(s.Own) && _ships[s.Own] is { EnginesOut: true, Fate: ShipFate.OnField }) is { } told ? told with { Percent = (int)Math.Min(100, 100 * told.Worth / Math.Max(1, Lost(side))) } : null : null;
 
     /// <summary>All of them, dear or not. Each one is something that side did or left undone, and that its ships could have done: the card blames nobody for what was not in their hands. rule: m7-space-battle §15.7 (order 179)</summary>
     internal IEnumerable<SpaceStory> MistakesOf(int side) =>
@@ -196,7 +204,9 @@ public sealed partial class SpaceBattle
     public SpaceStory? GoodMoveOf(int side)
     {
         long lost = Lost(1 - side);
-        return Best(Together(side).Concat(Kept(side)).Concat(Struck(side)).Concat(Outgunned(1 - side, true)), lost);
+        // whoever came for certain ships is praised for what he did to these, and not for the guards he shot on the way: they are what kept him from it. rule: m7-space-battle §15.7, §31.7 (order 224)
+        var prey = Scene.Task is { Kind: SpaceTaskKind.Escort } t && t.Side != side ? t : null;
+        return Best(Together(side).Concat(Kept(side)).Concat(Struck(side)).Concat(Outgunned(1 - side, true)).Where(s => prey == null || s.Kind == StoryKind.Kept || prey.Ships.Contains(s.Enemy) && s is not { Kind: StoryKind.WhereFewGuns, Behind: true } /* a big ship that goes round behind it is late: that wins 46 of 96 and not 59 */), lost);
     }
 
     /// <summary>The dearest one; of two that cost the same the one that comes first.</summary>

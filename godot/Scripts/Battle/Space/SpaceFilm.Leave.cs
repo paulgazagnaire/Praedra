@@ -41,7 +41,7 @@ public partial class SpaceFilm
 
     IEnumerable<int> Leaving()
     {
-        string part = Opt("part", ""); if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i; if (part is "named") foreach (int i in Named()) yield return i; if (part is "escort") foreach (int i in NoEscorts()) yield return i;
+        string part = Opt("part", ""); if (part == "lost") { foreach (int i in LostOnes()) yield return i; yield break; } if (part is "" or "own") foreach (int i in Own1()) yield return i; if (part is "" or "theirs") foreach (int i in Theirs()) yield return i; if (part is "" or "count") foreach (int i in Counted()) yield return i; if (part is "" or "behind") foreach (int i in Astern()) yield return i; if (part is "" or "lame") foreach (int i in Lamed()) yield return i; if (part is "" or "why") foreach (int i in Told1()) yield return i; if (part is "late") foreach (int i in Lates()) yield return i; if (part is "title") foreach (int i in Titles()) yield return i; if (part is "named") foreach (int i in Named()) yield return i; if (part is "escort") foreach (int i in NoEscorts()) yield return i;
     }
 
     /// <summary>A fight about one ship calls it by its name from the first word to the card, never a convoy, and a ship without guns has none that can be hit (the critic of build 33): a whole battle, `setup=white-lie seed=`. When its drive is ready it is sent off with the very key that the line names.</summary>
@@ -51,11 +51,27 @@ public partial class SpaceFilm
         void Hears() { foreach (string line in _c.Corner.Append(_c.TaskSays)) if (line != "") said.Add(System.Text.RegularExpressions.Regex.Replace(line, "[0-9]+", "0")); }
         Hears(); foreach (int i in Keep("named-start")) yield return i; while (!_c.Ended && _c.Clock < 900)
         {
-            if (_c.Paused) Hit(Key.Space); yield return 0; Hears(); if (ready || !_c.TaskSays.Contains("can jump now")) continue; ready = true; GD.Print($"     seed {_c.Seed}: at {_c.Clock:0} s \"{_c.TaskSays}\""); Check("when it can jump the line names the ship and the key", _c.TaskSays.Contains(name) && _c.TaskSays.Contains("press R"), _c.TaskSays); foreach (int i in Keep("named-ready")) yield return i;
+            if (_c.Paused) Hit(Key.Space); yield return 0; Hears(); if (ready || !_c.TaskSays.Contains("press R")) continue; ready = true; GD.Print($"     seed {_c.Seed}: at {_c.Clock:0} s \"{_c.TaskSays}\""); Check("when waiting begins to cost time the line names the ship and the key", _c.TaskSays.Contains(name) && _c.TaskSays.Contains("press R"), _c.TaskSays); foreach (int i in Keep("named-ready")) yield return i;
             _c.Led = false; if (!_c.Paused) Hit(Key.Space); foreach (int i in Choose(ship)) yield return i; Hit(Key.R); yield return 0; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(1)) yield return i; Check("the key does what the line says", View.Ship(ship) is null or { Leaving: true }, $"{View.Ship(ship)?.Order?.Kind}"); Check("then the line is gone", !_c.TaskSays.Contains("press R"), _c.TaskSays); _c.Led = true;
         }
         foreach (int i in Wait(2)) yield return i; string card = _c.CardSays; GD.Print($"     seed {_c.Seed}: {View.Result?.Reason}, {card}"); foreach (string line in said) GD.Print("       " + line); foreach (int i in Keep("named-card")) yield return i;
         Check("nobody speaks of a convoy", !card.Contains("onvoy") && !said.Any(l => l.Contains("onvoy")), string.Join(" | ", said.Append(card).Where(l => l.Contains("onvoy")))); Check("the card names it", card.Contains(name), card); if (bare) Check("no word about guns that it does not have", !said.Any(l => l.Contains(name) && l.Contains("guns")), string.Join(" | ", said.Where(l => l.Contains("guns"))));
+    }
+
+    /// <summary>`part=lost setup=white-lie seeds=1,2,3` (a list): battles that somebody else leads, without pictures; of each lost convoy the card says who took it, not what a warship had to suffer (QA-259), and the same number for the same two ships above and below (QA-258).</summary>
+    IEnumerable<int> LostOnes()
+    {
+        string setup = Opt("setup", "white-lie"); int lost = 0; foreach (int seed in Opt("seeds", "1,2,3").Split(',').Select(int.Parse))
+        {
+            foreach (int i in Fresh(setup, (ulong)seed, true, true)) yield return i; Draws(false); while (View.Result == null) { if (_c.Paused) Hit(Key.Space); yield return 0; } for (int i = 0; i < 40 / Dt && !_c.CardStands; i++) yield return 0; yield return 0; bool mine = View.Result.Winner == 1 - View.Side; string more = _c.Card.More; GD.Print($"     {setup}, seed {seed}: {View.Result.Reason}, {_c.Card.Title} | {_c.Card.Why} | {more} | {_c.Card.Account.Best?.Class} {_c.Card.Account.Line}"); Check("one number for the same two ships", SameNumbers(), more);
+            if (!mine || View.Result.Reason != Rules.SpaceEndReason.Task) continue; lost++; var names = View.Scene.Task.Ships.Select(i => _c.Log.Ships[i].Class).ToArray(); Check("a lost convoy: the reason is about the convoy", names.Any(n => more.Contains(n)), more); if (lost == 1) { Draws(true); for (int i = 0; i < 1 / Dt; i++) yield return 0; foreach (int i in Keep($"lost-{setup}-{seed}")) yield return i; }
+        }
+        Check("a convoy was lost", lost > 0, $"{lost}");
+    }
+    /// <summary>"The Barricade with its squadrons took 63 of 100 of your Edict" above, "Took 63 of 100 of the Edict's hull" below.</summary>
+    bool SameNumbers()
+    {
+        var above = System.Text.RegularExpressions.Regex.Match(_c.Card.More, @"(?:[Tt]he|[Oo]ne) (\w+(?: I+)?)(?: with its squadrons)? took (\d+) of 100 of your (\w+(?: I+)?)"); var below = System.Text.RegularExpressions.Regex.Match(_c.Card.Account.Line, @"^took (\d+) of 100 of the (\w+(?: I+)?)'s hull"); return !above.Success || !below.Success || above.Groups[1].Value != _c.Card.Account.Best.Class || above.Groups[3].Value != below.Groups[2].Value || above.Groups[2].Value == below.Groups[1].Value;
     }
 
     /// <summary>The card names what decided the battle: after a defeat the dearest mistake, after a victory the best move, and is silent when nothing stands out (order 85b). `each=N` battles, `seed=`; the sentences stand in the log to be read.</summary>

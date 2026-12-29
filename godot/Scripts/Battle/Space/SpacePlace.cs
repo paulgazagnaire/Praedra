@@ -23,8 +23,10 @@ public sealed record SpacePlace
     /// <summary>The player sees it from another side: so many degrees it is turned to the right for its system (0, 90, 180, 270). Rocks, clouds and gas are drawn as ever and he comes from the other side; but sun, planets, far sky and
     /// everything else that lies behind the field goes with him, so that the light and the planet are for every player what they were made for. rule: 78-the-campaign-fights §The rules 11</summary>
     public int Lies { get; init; }
+    /// <summary>So far its sky goes round with him.</summary>
+    public int SkyLies => Map.Stands ? 0 : Lies;
     /// <summary>From the sky as a place describes it to the sky as it hangs here.</summary>
-    public Basis Sky => new(Vector3.Up, Mathf.DegToRad(Lies));
+    public Basis Sky => new(Vector3.Up, Mathf.DegToRad(SkyLies));
     /// <summary>Null: no gas sheet.</summary>
     public GasLook Gas { get; init; } = new();
     /// <summary>The other twelve ships of the heaviest battle have room here (the light test).</summary>
@@ -40,7 +42,7 @@ public sealed record SpacePlace
     /// <summary>A place as its class describes it.</summary>
     public static SpacePlace Field(string map = null, bool wide = false, int lies = 0, string over = null)
     {
-        var m = SpaceMap.Of(map); return new SpacePlace { Map = m, Over = over, Rocks = m.Rocks, Sun = m.Sun.Over(lies), Lies = lies, Gas = m.Gas, Crowd = m.Id == SpaceMap.First, Target = m.Id == SpaceMap.First }.Drawn(wide);
+        var m = SpaceMap.Of(map); return new SpacePlace { Map = m, Over = over, Rocks = m.Rocks, Sun = m.Sun.Over(m.Stands ? 0 : lies), Lies = lies, Gas = m.Gas, Crowd = m.Id == SpaceMap.First, Target = m.Id == SpaceMap.First }.Drawn(wide);
     }
 
     /// <summary>How high a stone of the rules stands over the height of the ships, metres: the highest point of whatever is drawn within its circles.</summary>
@@ -58,7 +60,7 @@ public sealed record SpacePlace
     /// <summary>With the things of its class, all of them farther apart in a wide field.</summary>
     SpacePlace Drawn(bool wide)
     {
-        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var bodies = Map.Bodies().ToArray(); var sky = Sky; var strewn = Map.Strewn().Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); var dye = Dye; float sunny = PlanetLook.Of(Over) is { } world ? Map.Sunny(world) : 0; var clouds = Map.Clouds().Select(c => c.Dyed(dye, sunny)).ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
+        const float P = SpaceMap.WidePlaces, S = SpaceMap.WideSizes; var dye = Dye; var bodies = Map.Bodies().Select(b => b.Dyed(dye)).ToArray(); var sky = Sky; var strewn = Map.Strewn().Select(s => s.InSky && Lies != 0 ? s with { At = s.At.Select(t => new Transform3D(sky * t.Basis, sky * t.Origin)).ToArray() } : s).ToArray(); float sunny = PlanetLook.Of(Over) is { } world ? Map.Sunny(world) : 0; var clouds = Map.Clouds().Select(c => c.Dyed(dye, sunny)).ToArray(); if (clouds.Length > 8) throw new ArgumentException($"{Map.Id} has {clouds.Length} thick clouds, the picture draws 8 at most");
         if (!wide) return this with { Sun = Sun.Dyed(dye), Bodies = bodies, Strewn = strewn, Clouds = clouds }; Vector3 Out(Vector3 v) => new(v.X * P, v.Y * S, v.Z * P);
         return this with
         {
@@ -76,7 +78,7 @@ public sealed record SpacePlace
     /// <summary>The place of a battle log: every rock fills its circle as well as a rock can and never reaches out of it, every cloud covers its circles. A place with bodies of its own is drawn by its class.</summary>
     public static SpacePlace Of(SpaceLog log)
     {
-        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun.Over(SpaceLog.Lies), Lies = SpaceLog.Lies, Gas = map.Gas, Target = false, Over = map.KeepsWorld || string.IsNullOrEmpty(log.Home) ? null : log.Home }.Drawn(log.Wide) with { Radius = log.Radius, Wrecks = log.Wrecks };
+        const float U = SpaceLook.Unit; var rocks = new List<SpaceRocks.Rock>(); int n = 0; var map = SpaceMap.Of(log.Map); var place = new SpacePlace { Map = map, Sun = map.Sun.Over(map.Stands ? 0 : SpaceLog.Lies), Lies = SpaceLog.Lies, Gas = map.Gas, Target = false, Over = map.KeepsWorld || string.IsNullOrEmpty(log.Home) ? null : log.Home }.Drawn(log.Wide) with { Radius = log.Radius, Wrecks = log.Wrecks };
         if (log.Gas.Count > 8) throw new System.IO.InvalidDataException($"this battle has {log.Gas.Count} thick clouds and the picture can only draw 8: a cloud nobody sees would hide ships without a sign");
         if (map.Id != SpaceMap.First) return place;
         foreach (var (size, round, look) in log.Rocks)
