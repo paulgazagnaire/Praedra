@@ -7,7 +7,7 @@ using Rules = Praedra.Core.SpaceBattle;
 namespace PraedraViewer.Battle.Space;
 
 // The view goes with a chase (order 114). Both fleets fly off over the field, so from the first moment on the nearest of those who run and the nearest of those who hunt stay in the middle of the picture, as near as that allows. The last seconds of a ship, before it jumps or breaks, belong to it:
-// it is seen to go. The first slide, pinch or turn takes the view for good; "Follow" under the clock, or its key, gives it back.
+// it is seen to go. The first slide, pinch or turn takes the view for good; "Follow" under the clock, or its key, gives it back. The same in every other battle, where it says "To the fight", and there a second press of 0 does it too.
 public partial class SpaceCommand
 {
     const float InMiddle = 0.66f, LastWide = 9000; // share of the picture both stay inside, a little less than the 70 of 100 that were ordered, for the view comes a moment later; metres across at the most while it belongs to one that jumps
@@ -16,7 +16,7 @@ public partial class SpaceCommand
     int _runner = -1, _hunter = -1; float _pairAt = -99, _runnerSeen = -99;
 
     /// <summary>The view goes with the chase by itself; the player has taken it and may give it back.</summary>
-    public bool GoesAlong => Chased && !Watching && _ours; public bool CanFollow => Chased && !Watching && !_ours && !Over && !Opening;
+    public bool GoesAlong => Chased && !Watching && _ours; public bool CanFollow => GivesBack && (Chased || _fightsOutside); bool GivesBack => !Watching && !_ours && !Over && !Opening; // he has the view, and could give it back
     /// <summary>For the check: whom it keeps in the picture.</summary>
     public (int Runner, int Hunter) Pair => (_runner, _hunter); public (bool Both, bool Clear, float Across) AlongCan => _alongCan; (bool Both, bool Clear, float Across) _alongCan; /* one picture can hold both, and clear of what is written; how wide it wants to be */ public bool LastsNow => _runner >= 0 && (float.IsFinite(JumpsIn(_runner)) || _clock > _runnerSeen); // it jumps, or is gone: the picture is the runner's alone
 
@@ -26,7 +26,21 @@ public partial class SpaceCommand
         if (!_ours || _wreck >= 0 || Over || Opening || dt <= 0) return; bool held = _left || _right, moves = _real - _movedAt < _screen.CameraRestsMs / 1000f; Pairs(held || moves); _eye.Drift(held ? null : AlongView(), AlongQuick, moves ? UnderHand : AlongFastest, dt);
     }
     /// <summary>The player gives the view back: it goes there at once, also while the battle stands.</summary>
-    void FollowAgain() { if (!CanFollow) return; Sends(); _ours = true; Pairs(false); if (AlongView() is { } to) _eye.Go(look: to.Look, across: to.Across); }
+    void FollowAgain()
+    {
+        if (!GivesBack) return; Sends(); _ours = true; _fightsOutside = false; _outside = 0; if (Chased) { Pairs(false); if (AlongView() is { } to) _eye.Go(look: to.Look, across: to.Across); return; }
+        _goal = null; _width = 0; _soughtAt = -99; var those = Fighters(); if (those.Length == 0) { those = [.. Own().Select(s => s.Id)]; _coming = -1; _reaches = _screen.CameraWidest; if (those.Length > 0) _first = those[0]; } if (those.Length == 0) { _eye.Free(); return; } // nobody is near yet: back to his own ships. The whole field stayed, and the second 0 was a key that does nothing (its critic, before the start and until the first contact)
+        var all = Held(those); var blocks = Blocks(); var from = (_eye.Look, _screen.CameraNearest); /* as near as all of it allows, and not the picture there is because they are all in it somewhere */ if ((Frame(all, from, _reaches, blocks) ?? Frame(all, from, _screen.CameraWidestBig, blocks)) is { } fight) _eye.Go(look: fight.Look, across: fight.Across); else _eye.Go(look: Known(_first), across: _reaches); // at once, also while the battle stands: a key that does nothing is pressed again
+    }
+    bool _fightsOutside; float _outside; const float OutFor = 3; // seconds, on the clock on the wall
+    /// <summary>In every picture: he has the view, and somebody who shoots is not in it. River of Stone as a stranger: one press of 0, and for almost four minutes the view followed nobody, the enemy he was shooting at lay under the ship's card and then outside, and nothing said how to hand it back.</summary>
+    void LooksOutside(float dt)
+    {
+        if (!GivesBack || Chased || _eye.Rides || !_begun) { _outside = 0; _fightsOutside = false; return; }
+        var shoot = _view.Ships.Where(s => Fires(s.Id)).Select(s => s.Id).ToArray(); bool outside = _eye.Follows ? shoot.Length > 0 && !shoot.Any(InPicture) /* he went to this ship himself (its number twice): only when nobody at all who shoots is beside it. A Statute and a Writ died outside the picture, and no button told him how to get there (its critic) */
+            : shoot.Any(i => !InPicture(i)) || _chosen.Any(i => OrderOf(i) is { Kind: Rules.SpaceOrderKind.Attack } o && _view.Ship(o.Target) != null && !InPicture(o.Target));
+        _outside = Math.Clamp(_outside + (outside ? dt : -dt), 0, OutFor); if (_outside >= OutFor) _fightsOutside = true; else if (_outside <= 0) _fightsOutside = false;
+    }
 
     /// <summary>Seconds until this ship jumps, if they belong to it already.</summary>
     float JumpsIn(int ship) => Goes(ship) is { Kept: false } g && g.Seconds <= LastSeconds ? g.Seconds : float.PositiveInfinity;
@@ -102,11 +116,11 @@ public partial class SpaceCommand
     }
 
     const float FollowWide = 84, FollowHigh = 24; /// <summary>The key that gives the view back, unless a chosen ship has a field, which has the same one.</summary>
-    bool FollowKey => Chased && !Watching && !_chosen.Any(i => _view.Ship(i)?.Class.HasField == true);
-    /// <summary>Under the clock, as long as the view stands where the player has left it; returns how much room it took.</summary>
+    bool FollowKey => (Chased || GivesBack) && !Watching && !_chosen.Any(i => _view.Ship(i)?.Class.HasField == true);
+    /// <summary>Under the clock, as long as the view stands where the player has left it, in a chase always, else when somebody who shoots is not in it; returns how much room it took.</summary>
     float WriteFollow(SpacePane p, float mid, float y)
     {
-        if (!CanFollow) return 0; var box = new Rect2(mid - FollowWide / 2, y + 2, FollowWide, FollowHigh); bool on = box.HasPoint(Pointer), key = FollowKey; if (on) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, 0.25f)); p.Frame(box, on ? Ui.You : Look.Line);
-        float wide = SpacePane.Wide("Follow"), all = wide + (key ? 10 + SpacePane.Wide("F") : 0), x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, "Follow", on ? Bright : Look.Text); if (key) p.Words(x + wide + 10, box.Position.Y + 2, "F", Look.Muted); p.Spots.Add(new(box, "follow", 0)); return FollowHigh + 6;
+        if (!CanFollow) return 0; bool key = FollowKey; string says = Chased ? "Follow" : "To the fight"; float wide = SpacePane.Wide(says), all = wide + (key ? 10 + SpacePane.Wide("F") : 0), broad = Math.Max(FollowWide, all + 24); var box = new Rect2(MathF.Round(mid - broad / 2), y + 2, MathF.Round(broad), FollowHigh); bool on = box.HasPoint(Pointer); if (on) p.Fill(box.Position.X, box.Position.Y, box.Size.X, box.Size.Y, new Color(Ui.You, 0.25f)); p.Frame(box, on ? Ui.You : Look.Line);
+        float x = MathF.Round(mid - all / 2); p.Words(x, box.Position.Y + 2, says, on ? Bright : Look.Text); if (key) p.Words(x + wide + 10, box.Position.Y + 2, "F", Look.Muted); p.Spots.Add(new(box, "follow", 0)); return FollowHigh + 6;
     }
 }

@@ -57,6 +57,18 @@ public partial class SpaceCommand
         var late = _chosen.Where(i => _tooLate.Contains(i) && !Retreats(i)).ToArray(); if (late.Length == 0) return ""; return _chosen.Count == 1 ? "It will hardly live that long." : late.Length == _chosen.Count ? "They will hardly live that long." : late.Length == 1 ? $"The {_log.Ships[late[0]].Class} will hardly live that long." : $"{late.Length} of them will hardly live that long.";
     }
 
+    readonly Dictionary<int, int> _lateHome = new(); float _lateHomeAt = -9; System.Threading.Tasks.Task<(int, bool)[]> _lateHomeAsk; const float LateAgain = 2; const int LateStays = 3; // seconds of the battle; so many times in a row the forecast must say that it lives after all
+    /// <summary>The same for one that has been sent off: whoever pressed R read "Leaving, 81 s" over a ship that was dead 15 s later (River of Stone as a stranger). Asked every two seconds while it is on its way and hurt; said at the first yes and taken back after the third no in a row. Counted over 84 battles (records/leaving-too-late.txt): two yeses warned later and were no surer, and with a shorter memory the words came and went over the same ship.</summary>
+    void AskLateHome()
+    {
+        bool stands = _host.Paused; if (_lateHomeAsk is { IsCompleted: true } told) { _lateHomeAsk = null; if (told.IsCompletedSuccessfully) Take(told.Result); }
+        if (Over || Watching || _lateHomeAsk != null) return; var view = _view; int[] ships = Own().Where(s => s.CannotLeave == null && s.HeldBy == null && Hurt(s) && Retreats(s.Id)).Select(s => s.Id).ToArray(); foreach (int gone in _lateHome.Keys.Except(ships).ToArray()) _lateHome.Remove(gone);
+        bool fresh = ships.Any(i => !_lateHome.ContainsKey(i)); if (ships.Length == 0 || !fresh && (stands || Math.Abs(_clock - _lateHomeAt) < LateAgain)) return; _lateHomeAt = _clock; if (stands) ships = [.. ships.Where(i => !_lateHome.ContainsKey(i))]; /* while the battle stands the answer stays the same: once for each. "It will hardly live that long" stood on the button before R, and "Leaving, 46 s" as long as he looked at it afterwards (its critic) */ (int, bool)[] Asks() => [.. ships.Select(i => (i, Rules.WayOut.TooLate(view, i)))]; if (ByHand > 0) Take(Asks()); else _lateHomeAsk = System.Threading.Tasks.Task.Run(Asks);
+        void Take((int Ship, bool Late)[] all) { foreach (var (ship, late) in all) _lateHome[ship] = late ? LateStays : Math.Max(0, _lateHome.GetValueOrDefault(ship) - 1); }
+    }
+    /// <summary>This one is on its way out and will hardly live so long.</summary>
+    public bool HardlyHome(int ship) => _lateHome.GetValueOrDefault(ship) > 0 && Retreats(ship);
+
     // ---------------------------------------------------------------- who is leaving
 
     /// <summary>A ship that leaves. Seconds: until it is gone; NaN: nobody can say. Counts: its jump drive counts them; else they are the rules' own forecast (Sure) or what the player could measure himself.</summary>
@@ -123,7 +135,7 @@ public partial class SpaceCommand
             // it looks out from behind a panel, or others crowd it: the nearest room there is, on a name before nowhere
             Vector2? Near(Func<Vector2, bool> good) => Enumerable.Range(16, 20 * 16).Select(i => mid + Vector2.FromAngle(i % 16 * Mathf.Pi / 8) * (i / 16 * 20 * k)).Where(good).Select(p => (Vector2?)p).FirstOrDefault();
             if ((n >= 0 ? places[n] : Near(Free) ?? Near(Fits)) is not { } there) continue;
-            Say(there, text, call != null ? Red : held != null || going.Kept ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
+            Say(there, text, call != null || s.You && held == null && HardlyHome(v.Id) ? Red : held != null || going.Kept ? s.You ? Orange : Blue : s.You && !byEdge ? Blue : Orange); _leaveAt[v.Id] = Covers(there, text, true);
         }
     }
     /// <summary>The end of its way out is so near in this picture that words there would lie on the ship.</summary>
