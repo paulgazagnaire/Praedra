@@ -182,6 +182,8 @@ public sealed record SpaceView(int Tick, int? Side, SpaceData Data, SpaceScene S
     public bool MayLetGo { get; init; }
     /// <summary>So many of the ships that the battle is about are still on the field; -1 without a task. Both sides know it. rule: m7-space-battle §31.7</summary>
     public int TaskLeft { get; init; } = -1;
+    /// <summary>How fast the fastest of them is in millimetres a second, 0 without a ship: which classes the battle is about stands on its page, both sides know it. rule: m7-space-battle §30.9, §31.7</summary>
+    public long TaskPace => Scene.Task is { Ships.IsEmpty: false } task ? task.Ships.Max(i => Data[Scene.Ships[i].Class].TopSpeed) : 0;
     /// <summary>The ship that has stood longest at the place that the battle is about, and since how many ticks; (-1, 0) = nobody stands there. Both sides know it. rule: m7-space-battle §31.9</summary>
     public (int Ship, int Ticks) TaskHeld { get; init; } = (-1, 0);
     /// <summary>How many big ships stand there, that one too: each has its own clock, so when it is gone the others go on with theirs. rule: m7-space-battle §31.9</summary>
