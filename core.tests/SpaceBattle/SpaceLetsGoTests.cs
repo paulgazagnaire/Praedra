@@ -163,8 +163,8 @@ public class SpaceLetsGoTests
     public void AFriendUnderFireComesFirst(int by, int at)
     {
         var g = new Stage(p => p, "Decree", "Hauler", "Ark", "Ark", "Decree II"); g.Out[2] = -200; g.Out[4] = -500; g.Takes(2);
-        g.Out[2] = 900; g.Out[3] = 900; g.Friend = 4; g.By = by; g.Go(60, () => g.Out[2] -= 6);
-        Assert.Equal(at, g.At);
+        g.Out[2] = 900; g.Out[3] = 900; g.Friend = 4; g.By = by; var all = g.Go(60, () => g.Out[2] -= 6);
+        Assert.Equal((at, at == 2 ? 0 : 1), (g.At, all.Count)); // and no order in between
     }
 
     // m7-space-battle T849: whom it does not let go of, although he runs and another one is within its reach: what the player came for in this battle, and the one it goes back to because the player had named him
