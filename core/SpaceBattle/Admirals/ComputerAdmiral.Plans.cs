@@ -18,7 +18,7 @@ public sealed partial class ComputerAdmiral
     private const long ScoutAheadMm = 3_000_000, ScoutBesideMm = 2_200_000;
     private const int Scouts = 2;
     private const long FlankAsideMm = 4_000_000;   // so far beside the straight way the whole fleet stands. DEFAULT. rule: m7-space-battle §30.3 (Flank)
-    private const long BendAsideMm = 3_000_000;    // so far beside it their way bends when nobody stands there: with 4 km whoever lies still waited longer for the first shell. DEFAULT. rule: m7-space-battle §30.3 (All at once)
+    private static readonly ImmutableArray<int> BendsM = ImmutableArray.Create(3_000, 2_500, 3_500); // so far beside it their way bends when nobody stands there, the first of these with a corner for all of them: with 4 km whoever lies still waited longer for the first shell. DEFAULT. rule: m7-space-battle §30.3 (All at once)
     private static readonly ImmutableArray<int> BendsAt = ImmutableArray.Create(45, 42, 48, 39, 51, 36, 54, 33, 30, 27); // of the way: there it bends, the first of these with room for all of them. At 35 the turn is so sharp that the innermost ship stands for half a minute, so the near ones come last. DEFAULT
     private static readonly ImmutableArray<int> SidesM = ImmutableArray.Create(2_500, 2_000, 1_500); // so far to one side they come: the first of these with room for all of them. With 3.5 km whoever leads his ships simply lost two of three battles. DEFAULT. rule: m7-space-battle §30.3 (From one side)
     private const int WaitsAsideM = 1_500;         // who waits stands no further aside: they would sail past him and show him their flank. DEFAULT. rule: m7-space-battle §30.3 (From one side)
@@ -49,7 +49,7 @@ public sealed partial class ComputerAdmiral
     private const int AtHome = 75;                 // who defends has no reason to fly out: the others have to come (Admiral, 2026-12-26). Above everything else but a strike of many bombers. rule: m7-space-battle §30.3
     private const int ChargeAhead = 25;            // where a charge makes sense it has so many points more than the best of the others: it is taken about five times of six. DEFAULT. rule: m7-space-battle §30.13
     private const int ChargeBehind = 11;          // in a fight whose row says `Charge/3` so many less than the best of the others: with one other plan, and a whim of 0 to 60 for each, it is taken every third time (49 x 50 / 2 of 61 x 61). DEFAULT. rule: m7-space-battle §31.1
-    private const long ChargeAsideMm = 3_000_000;  // so far aside. DEFAULT. rule: m7-space-battle §30.13
+    private static readonly ImmutableArray<int> ChargesM = ImmutableArray.Create(3_000, 2_500, 2_000); // so far aside, the first of these at which they arrive as one. DEFAULT. rule: m7-space-battle §30.13
     private const int SplitTicks = 250;            // between the first and the last of them, as reckoned: with more it is no charge from that side. In the open it is 8 to 21 s, round the ice of No Way Out 43 to 113. DEFAULT. rule: m7-space-battle §30.13
     private const int WornPercent = 95;            // of hull and shield of all of them: with less somebody shells them from further off than they reach, and lying still is over. DEFAULT. rule: m7-space-battle §30.13
     private const int AlikePercent = 120;          // the fastest of its big ships is no faster than so many percent of the slowest: then they arrive together without a line. DEFAULT
@@ -58,7 +58,7 @@ public sealed partial class ComputerAdmiral
     private (long X, long Y) _home, _theirs;       // the middle of its ships at the start, and of theirs
     private long _way;                             // from one to the other
     private int _axis;                             // and the heading
-    private int _planAt, _round, _bendAt = BendsAt[0]; // since when; Flank stands to starboard (+1) or to port (-1); its way bends there, percent
+    private int _planAt, _round, _bendAt = BendsAt[0], _bendM = BendsM[0]; // since when; Flank stands to starboard (+1) or to port (-1); its way bends there, percent
     private bool _blocked;                         // on neither side is there room for all of them where their way would bend: nobody goes round
     private bool _changed;                         // this is no longer its first plan
     private readonly SortedDictionary<int, (long X, long Y)> _sentTo = new();
@@ -222,21 +222,14 @@ public sealed partial class ComputerAdmiral
         if (_rng.NextInt(0, 1) == 0) return;
         if (AllAtOnce)
         {
-            int had = _bendAt; long most = Math.Max(SplitTicks, Spread(Bends(_round), true));
-            // the way with the little more room may turn up to SwingAtWorst here: with 80 degrees for both he came round the same side 34 times of 34 in What the Hand Left. rule: m7-space-battle §30.3 (From one side)
-            foreach (int at in BendsAt)
+            var had = (_bendAt, _bendM);
+            foreach (var (m, at) in BendsToTry)
             {
-                _bendAt = at;
-                if (Roomy(-_round) && Bends(-_round) is var bends && bends.TrueForAll(c => Swing(c.Ship, c.At, c.On, false) <= SwingMost && Swing(c.Ship, c.At, c.On, true) <= SwingAtWorst) && Spread(bends, true) <= most) { _round = -_round; return; }
+                (_bendAt, _bendM) = (at, m);
+                if (Flows(-_round)) { _round = -_round; return; }
             }
-            _bendAt = had;
+            (_bendAt, _bendM) = had;
             return;
-
-            List<(ShipView Ship, (long X, long Y) At, (long X, long Y) On)> Bends(int side)
-            {
-                var (line, bend, look) = Corner(side);
-                return line.Select((s, i) => (s, Spot(s, Beside(bend, look, i, line.Count)), _theirs)).ToList();
-            }
         }
         var line = _p.Big.Where(s => !Picture.Drifts(s)).ToList();
         if (Enumerable.Range(0, line.Count).All(i => Room(line[i], Off(FlankAlong, -_round * FlankAsideMm + (2 * i - line.Count + 1) * BesideMm / 2)))) _round = -_round;
@@ -349,7 +342,7 @@ public sealed partial class ComputerAdmiral
     private int Slant()
     {
         int side = _rng.NextInt(-1, 1);
-        return side == 0 || AsOne(side) ? side : AsOne(-side) ? -side : 0;
+        return side == 0 ? 0 : new[] { side, -side }.FirstOrDefault(to => ChargesM.Any(m => { _slantM = m; return AsOne(to); }));
 
         bool AsOne(int to)
         {
@@ -366,8 +359,9 @@ public sealed partial class ComputerAdmiral
     }
 
     /// <summary>Where a big ship turns in when the charge comes from this side.</summary>
-    private (long X, long Y) Aside(ShipView s, int to) => Spot(s, Off(_way * SlantPercent / 100, Where((s.Motion.Xmm, s.Motion.Ymm)).Aside + to * ChargeAsideMm));
+    private (long X, long Y) Aside(ShipView s, int to) => Spot(s, Off(_way * SlantPercent / 100, Where((s.Motion.Xmm, s.Motion.Ymm)).Aside + to * _slantM * 1000L));
 
+    private int _slantM = ChargesM[0];             // so far aside, metres
     private int? _slant;                           // the side from which a charge comes: -1 port, 0 straight, 1 starboard
     private readonly HashSet<int> _slanted = new(); // the ships that have been told so; asked, never walked through
 
@@ -560,7 +554,7 @@ public sealed partial class ComputerAdmiral
     /// <summary>Where the way round this side bends, the heading from there, and the big ships from port to starboard of it.</summary>
     private (List<ShipView> Line, (long X, long Y) At, int Look) Corner(int side)
     {
-        var bend = Off(Math.Max(FormsAt, _way * _bendAt / 100), side * BendAsideMm);
+        var bend = Off(Math.Max(FormsAt, _way * _bendAt / 100), side * _bendM * 1000L);
         int look = SpaceMath.Direction(_theirs.X - bend.X, _theirs.Y - bend.Y); long sin = SpaceMath.Sin(look), cos = SpaceMath.Cos(look);
         return (_p.Big.Where(s => !Picture.Drifts(s)).OrderBy(s => SpaceMath.Scale(s.Motion.Xmm - _home.X, cos) - SpaceMath.Scale(s.Motion.Ymm - _home.Y, sin)).ThenBy(s => s.Id).ToList(), bend, look);
     }
@@ -578,20 +572,33 @@ public sealed partial class ComputerAdmiral
     /// </summary>
     private void FindCorner()
     {
-        foreach (int at in BendsAt)
+        foreach (var (m, at) in BendsToTry)
             foreach (int side in new[] { _round, -_round })
             {
-                _bendAt = at;
-                if (Roomy(side)) { _round = side; return; }
+                (_bendAt, _bendM) = (at, m);
+                if (Flows(side)) { _round = side; return; }
             }
         _blocked = true;
     }
 
-    /// <summary>There is room at that corner for every one of them where it belongs in the line. rule: m7-space-battle §30.3 (All at once)</summary>
+    /// <summary>All the corners there are, in the order in which they are looked at.</summary>
+    private static IEnumerable<(int M, int At)> BendsToTry => BendsM.SelectMany(m => BendsAt.Select(at => (m, at)));
+
+    /// <summary>There is room at that corner for every one of them where it belongs in the line, or so near that the line is still a line. rule: m7-space-battle §30.3 (All at once)</summary>
     private bool Roomy(int side)
     {
         var (line, bend, look) = Corner(side);
-        return Enumerable.Range(0, line.Count).All(i => Free(line[i].Class, Beside(bend, look, i, line.Count)));
+        return Enumerable.Range(0, line.Count).All(i => Room(line[i], Beside(bend, look, i, line.Count)));
+    }
+
+    /// <summary>There is room for all of them at that corner, none of them turns sharply there, and the last one is not there long after the first. Between the Floes had one corner with room, of 145 degrees and only to port:
+    /// they came round that side 92 times of 92, and in one battle of four one of them was there 45 s after the others or later. The way with the little more room may turn up to SwingAtWorst: with 80 degrees for both it was the same side 34 times of 34 in What the Hand Left. rule: m7-space-battle §30.3 (All at once, From one side)</summary>
+    private bool Flows(int side)
+    {
+        if (!Roomy(side)) return false;
+        var (line, bend, look) = Corner(side);
+        var bends = line.Select((s, i) => (Ship: s, At: Spot(s, Beside(bend, look, i, line.Count)), On: _theirs)).ToList();
+        return bends.TrueForAll(c => Swing(c.Ship, c.At, c.On, false) <= SwingMost && Swing(c.Ship, c.At, c.On, true) <= SwingAtWorst) && Spread(bends, true) <= Math.Max(SplitTicks, Spread(bends, false));
     }
 
     /// <summary>To starboard or to port of the straight way: where more rocks and clouds hide the ships. rule: m7-space-battle §30.3 (Flank)</summary>

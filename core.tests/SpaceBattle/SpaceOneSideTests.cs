@@ -93,6 +93,23 @@ public class SpaceOneSideTests(ITestOutputHelper output)
         Assert.True(round.Sum() >= 24 && round.Min() * 4 >= round.Sum(), $"to port {round[0]}, to starboard {round[1]}");
     }
 
+    // m7-space-battle T800: 384 numbers (96 alone give 50 to 22 by chance) of the fights with the most rocks in the way: of the times when he comes, or waits, to one side, neither side has more than two of three. Before, of 96, Between the Floes had 60 to port and 22 to starboard
+    // on Normal (round the side 92 times of 92 to port, by a corner of 145 degrees), River of Stone 54 to starboard and 23 on Hard, Burn the Books on Hard 54 and 18
+    [Theory, InlineData("between-the-floes", AdmiralGrade.Normal), InlineData("river-of-stone", AdmiralGrade.Normal), InlineData("river-of-stone", AdmiralGrade.Hard), InlineData("burn-the-books", AdmiralGrade.Hard),
+        InlineData("no-way-out", AdmiralGrade.Normal), InlineData("no-way-out", AdmiralGrade.Hard)]
+    public void NoSideTwiceAsOftenAsTheOther(string id, AdmiralGrade grade)
+    {
+        var fight = SpaceFight.All(Design).Single(f => f.Id == id).On(grade); int side = 1 - fight.Side, port = 0, starboard = 0;
+        for (ulong n = 1; n <= 384; n++)
+        {
+            var scene = fight.Scene(Design, Real, n); var b = SB.Create(scene, Real, n, false, true); var foe = (ComputerAdmiral)SpaceFight.Head(scene, side, grade, n);
+            b.Step(); foe.Think(b.View(side));
+            if (foe.Way.Side < 0) port++; else if (foe.Way.Side > 0) starboard++;
+        }
+        output.WriteLine($"{id}, {grade}: to port {port}, to starboard {starboard}");
+        Assert.True(port + starboard >= 192 && Math.Max(port, starboard) * 3 <= (port + starboard) * 2, $"to port {port}, to starboard {starboard}");
+    }
+
     // m7-space-battle T707: a hundred numbers of each fight on Normal and on Hard: it knows three ways to come, or to wait, at least, and takes none of them more often than 60 times. A way is a plan and a side. Before the rule eleven of the sixteen
     // fights had one way on Normal that it took 96 times of 100 and more; on Hard it lay at home on the straight way 75 to 82 times in three
     [Theory, InlineData(AdmiralGrade.Normal), InlineData(AdmiralGrade.Hard)]
