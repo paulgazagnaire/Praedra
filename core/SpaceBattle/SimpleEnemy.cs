@@ -35,10 +35,9 @@ public sealed class SimpleEnemy : ISpaceCommander
     {
         var orders = new List<SpaceOrder>();
         if (v.Helpless == _side) { if (!_leaves) Leave(v, orders); _leaves = true; return orders; }
-        if (GetsNowhere(v)) { if (!_gaveUp) Leave(v, orders, true); _gaveUp = true; }
         _leaves = false;
         if (v.Tick % ThinkTicks != 0) return orders;
-        var own = v.Ships.Where(s => s.Side == _side && Armed(s) && !s.Docked && (!_gaveUp || s.CannotLeave != null)).ToList(); // that one lies in its dock; and once the others go home, whoever cannot fights on. rule: m7-space-battle §31.8, §18.8
+        var own = v.Ships.Where(s => s.Side == _side && Armed(s) && !s.Docked).ToList(); // that one lies in its dock. rule: m7-space-battle §31.8
         var enemies = v.Ships.Where(s => s.Side != _side).ToList();
         if (enemies.Count > 0) _seen = v.Tick;
         var big = own.Where(s => Heavy(s.Class)).ToList();
@@ -46,42 +45,17 @@ public sealed class SimpleEnemy : ISpaceCommander
         var small = own.Where(s => !Heavy(s.Class)).ToList();
         if (_side == 0 || v.Tick >= v.Scene.SmallWaitTicks) // rule: m7-space-battle §18.7
             for (int i = 0; i < small.Count; i++) Follow(v, small[i], i, small.Count, big, enemies, orders);
-        if (!_gaveUp) _wings.Think(v, orders);
+        _wings.Think(v, orders);
         return orders;
     }
 
     /// <summary>
     /// Nothing it has left can hurt an enemy: every ship that can still fly leaves, at once and all together, so that everybody sees what they are doing. rule: m7-space-battle §15.3, §18.6, §19.5
     /// </summary>
-    private void Leave(SpaceView v, List<SpaceOrder> orders, bool canOnly = false)
+    private void Leave(SpaceView v, List<SpaceOrder> orders)
     {
-        foreach (var s in v.Ships.Where(s => s.Side == _side && !Drifts(s) && !s.Docked && (!canOnly || s.CannotLeave == null))) orders.Add(Away(v, s));
+        foreach (var s in v.Ships.Where(s => s.Side == _side && !Drifts(s) && !s.Docked)) orders.Add(Away(v, s));
     }
-
-    /// <summary>
-    /// It came to burn ships in their dock and has lost more than it may: now it wins only when nobody of the guard is left. When there is just time enough to get home it asks whether that comes before the end at the pace since
-    /// four minutes before; if not, it goes. A Snare alone, one shell every 20 s, fired at a Tender in its dock until the time was over. rule: m7-space-battle §18.8, §31.8
-    /// </summary>
-    private bool GetsNowhere(SpaceView v)
-    {
-        if (_gaveUp) return true;
-        if (v.Scene.Task is not { Kind: SpaceTaskKind.Raid } task || task.Side == _side) return false;
-        foreach (var s in v.Ships) if (s.Side != _side) _left[s.Id] = (long)s.Hull + s.Shield;
-        int end = v.Data.Params.TickCap;
-        if (v.Tick < end - HomeTicks - PaceTicks) return false;
-        long foes = v.Ships.Where(s => s.Side != _side).Select(s => (s.Id, s.Class)).Union(v.Marks.Select(m => (m.Id, m.Class))).Sum(e => _left.GetValueOrDefault(e.Id, (long)e.Class.HullMilli + e.Class.ShieldMilli));
-        if (_paceAt < 0) (_paceAt, _foes) = (v.Tick, foes);
-        return v.Tick >= end - HomeTicks && RaidLost(v, task) && foes * (v.Tick - _paceAt) > (_foes - foes) * (end - v.Tick);
-    }
-    private const int HomeTicks = 3000, PaceTicks = 2400; // the way home took 3:14 (Night Shift, start 406), whoever sets out later is still on it when the time is over; and a shield alone takes two minutes. DEFAULT
-    private readonly Dictionary<int, long> _left = new(); // hull and shield of each enemy it has seen, as it saw them last
-    private int _paceAt = -1;                     // from when on the pace counts
-    private long _foes;                           // and what the enemies had left then
-    private bool _gaveUp;
-
-    /// <summary>Less of what came is alive than the task asks for. rule: m7-space-battle §31.8</summary>
-    private bool RaidLost(SpaceView v, SpaceTask task) =>
-        v.Ships.Where(s => s.Side == _side).Sum(s => (long)s.Class.Cost) * 100 < v.Scene.Ships.Select(s => v.Data[s.Class]).Where(c => c.Side == _side).Sum(c => (long)c.Cost) * task.Home;
 
     /// <summary>The order to leave by the edge of the field that the ship reaches first, its turn counted, and that does not lie past its nearest enemy. rule: m7-space-battle §18.6, §19.5</summary>
     internal static SpaceOrder Away(SpaceView v, ShipView s) => Ways(v, s).MinBy(w => w.Far).Order;
