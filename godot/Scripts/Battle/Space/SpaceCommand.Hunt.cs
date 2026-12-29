@@ -27,7 +27,7 @@ public partial class SpaceCommand
     /// <summary>At the pointer: "Hunt the Ark", and how long the way is.</summary>
     (string, string, bool)? OnMark(int lost, string takes)
     {
-        if (_view.Ship(lost) is { } seen) return OnFoe(seen); string name = _log.Ships[lost].Class; if (HuntOrders(lost) == null) return ("Move", takes, false); return (Armed().All(c => Hunts(c) == lost || OrderOf(c)?.Until == lost) ? $"Hunting the {name}" : $"Hunt the {name}", And(takes, Unarmed()), false);
+        if (_view.Ship(lost) is { } seen) return OnFoe(seen); string name = _log.Ships[lost].Class; if (HuntOrders(lost) == null) return ("Move", takes, false); return (Armed().All(c => Hunts(c) == lost || OrderOf(c)?.Until == lost) ? $"Hunting the {name}" : $"Hunt the {name}", And(takes, Aside()), false);
     }
     /// <summary>The enemy out of sight that this ship is after, -1: none.</summary>
     int Hunts(int ship) => OrderOf(ship) is { } o && o.Target >= 0 && (o.Kind == Rules.SpaceOrderKind.Attack || o.HuntsOn) && _view.Ship(o.Target) == null ? o.Target : -1;

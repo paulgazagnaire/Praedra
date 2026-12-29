@@ -103,6 +103,8 @@ public sealed record ShipView(int Id, SpaceClass Class, Motion Motion, Thrust Th
     /// <summary>One of its guns still fires; false for every enemy, whose guns nobody sees. rule: m7-space-battle §8</summary>
     public bool Armed => Guns.Any(g => g.ShellsLeft > 0);
     public Fighting Fighting => new(Class, Hull, Shield, Systems[(int)SpaceSystem.Weapons]);
+    /// <summary>The fight is about getting this ship home: a click for several leaves it out. rule: m7-space-battle §19.6 (order 230)</summary>
+    public bool ComesHome { get; init; }
 }
 
 /// <summary>
@@ -218,7 +220,7 @@ public sealed partial class SpaceBattle
         var ships = _ships.Where(s => side is int k ? Seen(k, s) : !s.Gone).Select(s =>
         {
             var v = new ShipView(s.Id, s.Class, s.M, s.Thrust, s.Hull, s.Shield, s.SeenBy, s.State, s.Systems.ToImmutableArray()) 
-                { Flagship = _flag[s.Side] == s.Id, Uncovered = Uncovered(s, side), Leaving = s.Leaving, LeavesAt = s.JumpHeld != JumpHold.None ? -1 : Exposed(s) && Retreats(s) && CannotLeave(s) == null ? LeavesAt(s) : s.JumpAt, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
+                { Flagship = _flag[s.Side] == s.Id, ComesHome = ComesHome(s), Uncovered = Uncovered(s, side), Leaving = s.Leaving, LeavesAt = s.JumpHeld != JumpHold.None ? -1 : Exposed(s) && Retreats(s) && CannotLeave(s) == null ? LeavesAt(s) : s.JumpAt, JumpHeld = s.JumpHeld, JumpLeft = s.JumpAt >= 0 ? s.JumpAt - Tick : s.JumpHeld != JumpHold.None ? Data.Params.JumpTicks : -1, Field = FieldOf(s, side == null || s.Side == side), Beam = BeamOf(s, side == null || s.Side == side), HeldBy = s.Caught ? s.CaughtBy : null };
             return side == null || s.Side == side
                 ? v with { Order = s.Said, Plan = s.Plan, Leg = s.Leg, InStep = InStep(s), FrontAt = FrontAt(s), WayAhead = Ahead(s), WaitsFor = HeldUp(s), Turning = TurnsOnTheSpot(s), Nose = NoseOf(s), Waits = s.Waiting, GoesRound = s.Order?.Manner == AttackManner.FromBehind && !s.Waiting && s.Attack.Post.Kind == PostKind.Waiting, GuardsStern = s.Order?.Kind == SpaceOrderKind.Escort && s.Attack.Post.Kind == PostKind.Guard, MakesWayFor = s.YieldsTo >= 0 ? s.YieldsTo : null, TooSlow = TooSlow(s, s.Order), ShieldBackAt = ShieldBackAt(s), LeavesAt = LeavesAt(s), CannotLeave = CannotLeave(s), Behaviour = s.Behaviour, StaysQuiet = s.StaysQuiet, Showing = ShowingOf(s, IsQuiet(s), Burns(s)), Guns = s.Guns.Select((g, i) => GunOf(s, i, g)).ToImmutableArray(), FriendInTheWay = SilencedBy(s), Waiting = WaitingTurrets(s) } : v;
         });

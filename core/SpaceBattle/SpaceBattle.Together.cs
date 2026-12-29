@@ -29,17 +29,18 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>
-    /// Those of these units that a click on an enemy is for, and what the others do meanwhile. A ship that has no gun, or none left, never attacks: one tap for everybody sent the Bond that he had to bring home beside the biggest ship, and when
-    /// the enemy's shield fell alone at the enemy. It flies along with a big ship, on the side away from the enemy. One that escorts a friend already, is on its way home or cannot fly keeps what it has. With no armed ship among them
+    /// Those of these units that a click on an enemy is for, and what the others do meanwhile. A ship that has no gun, or none left, never attacks, and one that has to come home does not when others are sent with it: one tap for everybody sent
+    /// the Bond that he had to bring home beside the biggest ship, and when the enemy's shield fell alone at the enemy. It flies along with a big ship, on the side away from the enemy. One that escorts a friend already, is on its way home or cannot fly keeps what it has. With no armed ship among them
     /// the order goes to all: then the refusal says why. rule: m7-space-battle §19.6 (order 230)
     /// </summary>
     public static (ImmutableArray<int> Go, ImmutableArray<SpaceOrder> Behind) WhoGoes(SpaceView view, IEnumerable<int> units)
     {
-        var all = units.Distinct().ToList(); var go = all.Where(i => view.Ship(i) is not { } s || s.Armed).ToImmutableArray(); var behind = new List<SpaceOrder>();
-        if (go.IsEmpty) return ([.. all], []);
+        var all = units.Distinct().ToList(); var can = all.Where(i => view.Ship(i) is not { } s || s.Armed).ToImmutableArray(); var behind = new List<SpaceOrder>();
+        if (can.IsEmpty) return ([.. all], []);
+        var go = can.RemoveAll(i => view.Ship(i) is { ComesHome: true }); if (go.IsEmpty) go = can; // it alone was sent
         foreach (var s in all.Except(go).Select(view.Ship).OfType<ShipView>().Where(s => s.Systems[(int)SpaceSystem.Engines] < Flight.EnginesOut && s.Order is not ({ Kind: SpaceOrderKind.Retreat } or { Kind: SpaceOrderKind.Escort, Until: < 0 })))
         {
-            int? big = StaysWith(s.Motion, view.Ships.Where(f => f.Side == s.Side && !f.Class.Small && f.Armed && f.Order?.Kind != SpaceOrderKind.Retreat).Select(f => (f.Id, f.Class, f.Motion, f.Systems[(int)SpaceSystem.Engines] >= Flight.EnginesOut)),
+            int? big = StaysWith(s.Motion, view.Ships.Where(f => f.Id != s.Id && f.Side == s.Side && !f.Class.Small && f.Armed && f.Order?.Kind != SpaceOrderKind.Retreat).Select(f => (f.Id, f.Class, f.Motion, f.Systems[(int)SpaceSystem.Engines] >= Flight.EnginesOut)),
                 view.Ships.Where(e => e.Side != s.Side).Select(e => e.Motion).ToList());
             if (big is int friend) behind.Add(SpaceOrder.Escort(s.Id, friend, FreePlace(PlacesAt(friend, behind))));
         }
@@ -47,7 +48,7 @@ public sealed partial class SpaceBattle
     }
 
     /// <summary>
-    /// The big friend that a ship without a gun stays with: the biggest, and of two as big the nearer one; but none that cannot fly, and none with an enemy in sight between them (nearer to each of the two than they are to each other), for the way
+    /// The big friend that a ship which does not attack stays with: the biggest, and of two as big the nearer one; but none that cannot fly, and none with an enemy in sight between them (nearer to each of the two than they are to each other), for the way
     /// there leads past his guns. When all of them are such ones, the nearest. rule: m7-space-battle §19.6 (order 230)
     /// </summary>
     private static int? StaysWith(Motion at, IEnumerable<(int Id, SpaceClass Class, Motion M, bool Lame)> friends, IReadOnlyList<Motion> foes)

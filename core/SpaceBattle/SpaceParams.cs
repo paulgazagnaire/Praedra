@@ -84,6 +84,9 @@ public sealed record SpaceParams
     /// <summary>A small ship that a person sent at an enemy together with a big one covers against him again when the hunt had found nobody and he comes into sight; off: it stays a plain escort. rule: m7-space-battle §35.5 (QA-267)</summary>
     public bool CoversAgain { get; init; } = true;
 
+    /// <summary>Of big ships that get their orders to go somewhere in the same tick, the smaller gives up its flight for the bigger one's only when that one has done looking; off: each time it finds a better way. rule: m7-space-battle §7.10</summary>
+    public bool WaitsForItsChoice { get; init; } = true;
+
     /// <summary>The work on plans in one tick, in ticks flown ahead, the ships of one side together; the rest of a search goes on in the next tick. Admiral (33). rule: m7-space-battle §7.4</summary>
     public int PlanStepsPerTick { get; init; } = 6000;
 
@@ -187,6 +190,8 @@ public sealed record SpaceParams
     public bool Fog { get; init; } = true;
     /// <summary>A ship in gas sees this share of its range. Paul, brief (audit 10). rule: m7-space-battle §13.1</summary>
     public int GasSightPercent { get; init; } = 25;
+    /// <summary>An attack flies round a cloud only when that way is no longer than so many percent of the way through it; 0 = however long it is. Admiral (order 234). rule: m7-space-battle §10.9</summary>
+    public int RoundGasPercent { get; init; } = 110;
     /// <summary>A ship that fires, and one that is held back by a ship it does not see, is shown for this long after. Brief (audit 10); fire from anywhere: Admiral (42, ruling 3). rule: m7-space-battle §13.5, §6.5</summary>
     public int RevealTicks { get; init; } = 100;
 
