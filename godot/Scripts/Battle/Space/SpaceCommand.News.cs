@@ -14,7 +14,7 @@ public partial class SpaceCommand
     /// <summary>One side has nothing left (or the rules engine has ended the battle otherwise): the picture goes on, orders are over.</summary>
     bool Over => _view.Result != null;
     /// <summary>For the checks: the lines that stand at the top now, and whether the card is there.</summary>
-    public string[] News => _news.Select(n => n.Text).ToArray(); public bool Ended => _card is { Visible: true };
+    public string[] News => _news.Select(n => n.Text).ToArray(); public string NewsOf(int ship) => _news.LastOrDefault(n => n.Ship == ship && n.Lost).Text; public bool Ended => _card is { Visible: true };
 
     /// <summary>Called for every event of a tick: which of them is news.</summary>
     void Tell(Rules.SpaceEvent e)
