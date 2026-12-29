@@ -264,6 +264,7 @@ public sealed partial class SpaceCommand
         string why = $"{(away.Length == 0 ? "" : $"{Listed(away)} got away. ")}{(all ? "" : $"{Listed(dead)} {(dead.Length == 1 ? "is" : "are")} {(OnGuard && !Watching ? "lost" : "destroyed")}. ")}{(stuck.Length == 0 ? "" : $"{Listed(stuck)} cannot leave any more.")}".Trim();
         if (AllOrNone && !through && dead.Concat(stuck).ToArray() is { Length: > 0 } gone)
         {
+            away = [.. away.Where(i => _host.Ended?.Ships[i].Fate is Rules.ShipFate.Left or Rules.ShipFate.GotAway)]; // the others are still there: "the Bond II got away" stood over one that lay beside the Mandate
             string lost = $"{Listed(gone)} {(gone.Length == 1 ? "is" : "are")} lost", rule = away.Length == 0 ? $"{Everyone} had to get away." : $"{Listed(away)} got away, but {Lowered(Everyone)} had to."; // one of them decides it: the others are still there, and nothing has happened to them
             return Watching ? (lost, r.Winner == 0 ? Ui.You : Orange, rule) : OnGuard ? (lost, Orange, rule) : ($"You stopped {Lowered(Listed(gone))}", Ui.You, "One of them was enough.");
         }
