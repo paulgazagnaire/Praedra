@@ -66,14 +66,19 @@ public partial class SpaceCommand
     /// </summary>
     string ConvoyLost(Rules.SpaceResult r)
     {
-        if (Watching || r.Winner != 1 - Side || r.Reason != Rules.SpaceEndReason.Task || Duty is not { } duty || DutyIs != Rules.SpaceTaskKind.Escort || duty.Side != Side || _host.Mistake is { } known && duty.Ships.Contains(known.Own)) return null;
-        var (at, ship) = _log.Deaths.Where(d => duty.Ships.Contains(d.Ship)).Select(d => (d.At, d.Ship)).DefaultIfEmpty((0, -1)).Last(); if (ship < 0 || Killed(ship) is not ({ } says, var first)) return null; if (first && !says.StartsWith("Torpedoes")) return says; // it says already that nobody had fired at that one
+        if (Watching || r.Winner != 1 - Side || r.Reason != Rules.SpaceEndReason.Task || Duty is not { } duty || DutyIs != Rules.SpaceTaskKind.Escort || duty.Side != Side) return null;
+        var (at, ship) = _log.Deaths.Where(d => duty.Ships.Contains(d.Ship)).Select(d => (d.At, d.Ship)).DefaultIfEmpty((0, -1)).Last(); if (ship < 0) return null; var how = Killed(ship); if (SentOffEarly(_host.Ended.Ships[ship], duty) is { } lit) return how is { Says: { } by } ? $"{by} {lit}" : lit; // before everything else: it is his one key, and all the rest came of it
+        if (_host.Mistake is { } known && duty.Ships.Contains(known.Own) || how is not ({ } says, var first)) return null; if (first && !says.StartsWith("Torpedoes")) return says; // it says already that nobody had fired at that one
         int foe = _tookBy.Where(t => t.Key.Ship == ship).GroupBy(t => t.Key.By).OrderByDescending(g => g.Sum(t => t.Value)).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault(-1), died = (int)(at / SpaceLog.Tenth), all = _shotsAt.Values.Sum(s => s.Count(t => t < died));
         // "The guns of two Dodgers took 68 of 100": then the shots at both of them count, and it is "them"
         bool several = foe >= 0 && says.Contains($" {_log.Ships[foe].Class}s took "); int its = foe < 0 ? 0 : (several ? _tookAll[(ship, _log.Ships[foe].Class)].By.ToArray() : [foe]).Sum(f => _shotsAt.GetValueOrDefault(f)?.Count(t => t < died) ?? 0);
         if (foe >= 0 && all > 0 && says.Contains($" {_log.Ships[foe].Class}") && its * 100 / all < FewShots) return $"{says} {(its == 0 ? "None" : $"Only {System.Math.Max(1, its * 100 / all)} of 100")} of your shots had gone at {(several ? "them" : "it")}.";
         var near = _log.Ships.Where(o => Yours(o.Id) && !duty.Ships.Contains(o.Id) && !_log.Deaths.Any(d => d.Ship == o.Id && d.At <= at)).Select(o => _s.Ships[o.Id].Flight.Place(at).DistanceTo(_s.Ships[ship].Flight.Place(at))).DefaultIfEmpty(0).Min(); return near < Afar ? says : $"{says} The nearest of your warships was {near / 1000:0} km away.";
     }
+    /// <summary>A guarded ship that was told to leave long before its drive was ready, and that they saw by the light of it: that is the mistake, and the player made it with one key. Null: no such thing. rule: m7-space-battle §31.7</summary>
+    static string SentOffEarly(Rules.SpaceShip s, Rules.SpaceTask duty) =>
+        s.LitAt < 0 || s.LitSeen < LitLeast || duty.Ready - s.LitAt < EarlyTicks ? null : $"You told it to leave {(duty.Ready - s.LitAt + 300) / 600} min before its drive was ready, and its light showed it to them.";
+    const int LitLeast = 100, EarlyTicks = 900; // seen by that light alone for 10 s; told 90 s before its drive is ready: whoever waits for the line under the clock never is
     const float Afar = 5000; // metres: no guard any more
     readonly Dictionary<(int Ship, int By, bool Wing), long> _tookBy = new(); readonly Dictionary<int, List<int>> _shotsAt = new(); const int HardlyPercent = 10; // hull taken from each of his ships by each enemy ship, with its guns or by its squadrons; when something of his fired at each enemy ship, CIWS left out; and of 100 shots so many at one of them are hardly any
     /// <summary>"bombers and the Decree": who took most of its hull, and the next one when that one did at least half as much; empty: nobody knows.</summary>
