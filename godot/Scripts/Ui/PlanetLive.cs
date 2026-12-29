@@ -89,6 +89,8 @@ public partial class PlanetLive : SubViewport
     static bool HasSea(string k) => k is "terran" or "ocean" or "swamp" or "city" or "ice" or "locked" or "ring";
     static bool ElevOk(string k) => k != "gas" && k != "locked" && !IsMega(k);
     static int KindType(string k) => k == "gas" ? 1 : k == "locked" ? 2 : IsMega(k) ? 3 : 0;
+    /// <summary>Whether the shader paints belts (PM_GAS) and no ground: type 1.</summary>
+    internal static bool IsGas(string k) => KindType(k) == 1;
     static readonly string[] FStyles = { "domes", "great", "equator", "rafts", "refinery" };
     static readonly string[] Centres = { "star", "lamp", "core" };
     static readonly string[] MoonTypes = { "rock", "dirty", "ice", "volcanic", "hazy", "frozen", "asteroid", "living", "industrial" };
@@ -152,7 +154,7 @@ public partial class PlanetLive : SubViewport
         bool mega = IsMega(p.Kind), orb = !mega && (p.OOn || (p.EOn && ElevOk(p.Kind)));
         double clouds = p.Kind == "rock" ? 0 : p.Clouds;
         return (p.Kind != "gas" && clouds > 0.01 ? "C" : "") + (Quality == 1 ? "H" : "") + (MoonCount(p) > 0 ? "M" : "") + (p.R.On && !mega ? "R" : "")
-            + (mega ? "G" : "") + (orb ? "O" : "") + "D" + (_harvested ? "X" : "");
+            + (mega ? "G" : "") + (IsGas(p.Kind) ? "A" : "") + (orb ? "O" : "") + "D" + (_harvested ? "X" : "");
     }
 
     /// <summary>The Planet Maker's shader as text, without switches.</summary>
@@ -166,7 +168,7 @@ public partial class PlanetLive : SubViewport
         var defs = string.Concat(key.Select(c => c switch
         {
             'C' => "#define PM_CLOUDS\n", 'H' => "#define PM_HIQ\n", 'M' => "#define PM_MOONS\n", 'R' => "#define PM_RINGS\n",
-            'G' => "#define PM_MEGA\n", 'O' => "#define PM_ORB\n", 'D' => "#define PM_DITHER\n", 'X' => "#define PM_HARV\n", _ => "",
+            'G' => "#define PM_MEGA\n", 'A' => "#define PM_GAS\n", 'O' => "#define PM_ORB\n", 'D' => "#define PM_DITHER\n", 'X' => "#define PM_HARV\n", _ => "",
         }));
         const string mark = "render_mode unshaded, blend_disabled;\n";
         int at = Code.IndexOf(mark, StringComparison.Ordinal);
