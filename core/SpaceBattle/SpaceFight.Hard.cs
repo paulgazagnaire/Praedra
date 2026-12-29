@@ -36,13 +36,13 @@ public sealed partial record SpaceFight
         }
     }
 
-    /// <summary>Eight letters that change when the place, a fleet, who comes later, the player's side, who attacks, the task, the plans of the enemy, who comes on Hard or what an Admiral can do changes. rule: m7-space-battle §31.11</summary>
+    /// <summary>Eight letters that change when the place, a fleet, who comes later, the player's side, who attacks and whether the other one has his lamps on, the task, the plans of the enemy, who comes on Hard or what an Admiral can do changes. rule: m7-space-battle §31.11</summary>
     public string Print
     {
         get
         {
             uint h = 2166136261; // FNV-1a, 32 bits
-            foreach (char c in $"{Ground}|{Side}|{Attacker}|{string.Join("/", Fleets.Select((f, i) => f.Line + (Later[i].IsEmpty ? "" : Then + new SpaceFleet(Later[i]).Line)))}|{Task}{(Undrawn.IsEmpty ? "" : $"|{string.Join("+", Undrawn)}")}{(ChargeOneIn == 0 ? "" : $"|charge 1 in {ChargeOneIn}")}{(EasyGapS == 0 ? "" : $"|gap {EasyGapS}")}{(HardAlso.IsEmpty ? "" : $"|hard also {new SpaceFleet(HardAlso).Line}")}{Led}") h = unchecked((h ^ c) * 16777619);
+            foreach (char c in $"{Ground}|{Side}|{Attacker}{(LampsOn ? Lamps : "")}|{string.Join("/", Fleets.Select((f, i) => f.Line + (Later[i].IsEmpty ? "" : Then + new SpaceFleet(Later[i]).Line)))}|{Task}{(Undrawn.IsEmpty ? "" : $"|{string.Join("+", Undrawn)}")}{(ChargeOneIn == 0 ? "" : $"|charge 1 in {ChargeOneIn}")}{(EasyGapS == 0 ? "" : $"|gap {EasyGapS}")}{(HardAlso.IsEmpty ? "" : $"|hard also {new SpaceFleet(HardAlso).Line}")}{Led}") h = unchecked((h ^ c) * 16777619);
             return h.ToString("x8", CultureInfo.InvariantCulture);
         }
     }
