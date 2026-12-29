@@ -6,12 +6,12 @@ using Rules = Praedra.Core.SpaceBattle;
 
 namespace PraedraViewer.Battle.Space;
 
-// The ring round a ship is found over any ground, also when its shield is gone (order 240). It reads the picture, so it needs a screen. --space-trial circle [place=yard] [fleet=Rake*4] [shots=DIR]
+// The ring round a ship is found over any ground, also when its shield is gone (order 240). It reads the picture, so it needs a screen. --space-trial circle [place=yard] [fleet=Rake*4] [across=15500] [shots=DIR]
 public partial class SpaceFilm
 {
     IEnumerable<int> Circles()
     {
-        foreach (int i in Stage(Opt("fleet", "Rake*4"), Rules.SpaceFleet.Parse(Opt("foe", "Warrant")))) yield return i; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(2)) yield return i; var said = new List<string>(); float least = 1;
+        foreach (int i in Stage(Opt("fleet", "Rake*4"), Rules.SpaceFleet.Parse(Opt("foe", "Warrant")))) yield return i; if (_c.Paused) Hit(Key.Space); foreach (int i in Wait(2)) yield return i; if (F("across", 0) is > 0 and var across) { Over(Middle(), across, 0); yield return 0; } var said = new List<string>(); float least = 1;
         foreach (float full in new[] { 1f, 0.5f, 0f })
         {
             _c.Scene.Rings(_ => full); Draws(true); for (int i = 0; i < 3; i++) yield return 0; var shot = GetViewport().GetTexture().GetImage(); if (Opt("shots", "") is { Length: > 0 } dir) shot.SavePng($"{dir}/{Opt("place", "yard")}-{full * 100:000}.png"); var bounds = new Rect2I(Vector2I.Zero, shot.GetSize()); float per = shot.GetWidth() / Size.X;
