@@ -59,14 +59,28 @@ public partial class SpaceCommand
         if (!lost && !add && !_backing && look == null && Unknown(p) is { } heard) return _chosen.Select(i => Rules.SpaceOrder.Towards(i, heard.Number, ClickManner(i, -1))).ToArray();
         int? hides = null; var goal = lost ? Known(on) with { Y = 0 } /* an enemy nobody sees: to where it was seen last. rule: 69-the-big-night board, order 128 */ : _chosen.Count == 1 ? Snug(_chosen[0], Ground(p), out hides) : Ground(p); int[] who = [.. Free(_chosen)]; var mid = who.Select(From).Aggregate(Vector3.Zero, (a, b) => a + b) / who.Length; int? facing = look is Vector2 l ? Facing(goal, Ground(l)) : hides;
         if (_form is { } form && who.Length > 1 && !_backing && !add) { var to = SpaceLog.Mm(goal); return [.. Rules.Formation.Orders(_view, who, form, to.X, to.Y, facing)]; }
-        var moves = who.Select(i =>
+        var stand = InsidePlace(who, goal, i => From(i) - mid, _backing || add); var moves = who.Select(i =>
         {
-            var at = SpaceLog.Mm(who.Length == 1 ? goal : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
+            var at = SpaceLog.Mm(who.Length == 1 ? goal : stand.TryGetValue(i, out var there) ? there : goal + From(i) - mid); if (_backing) return Rules.SpaceOrder.Back(i, at.X, at.Y) with { Facing = facing };
             var before = add ? Set(i) : []; if (add && Retreats(i)) return Rules.SpaceOrder.Retreat(i, [.. before, at]); return Rules.SpaceOrder.Move(i, [.. before, at]) with { Facing = facing };
         }).ToArray();
         return add ? moves : [.. Rules.Formation.InTurn(_view, moves)]; // one after the other, so that nobody shuts another one in
         // several ships keep the places they have to one another; added waypoints count from the ends of their ways
         Vector3 From(int i) => add && Set(i) is { IsEmpty: false } left ? SpaceLog.Place(left[^1].X, left[^1].Y) : _s.Ships[i].Flight.Place(_clock);
+    }
+
+    const float WellInside = 0.7f, PlaceClick = 0.5f, Between1 = 250; // share of the ring's radius inside which the big ones are to stand, and inside which a click is one on the place itself; metres between two of them
+    /// <summary>
+    /// Several are sent to the place that a big ship has to hold: every big one of them gets a place inside its ring. They keep the places they have to one another, and whoever would come to lie outside comes in as far as it must,
+    /// beside the others and not on them. With one click on the wreck of the Roll Call the Grudge had stopped outside the ring and the Hauler on it: the clock never counted for them (the critic of build 34). A small one counts for nothing there and stays where it is.
+    /// </summary>
+    Dictionary<int, Vector3> InsidePlace(int[] who, Vector3 goal, Func<int, Vector3> off, bool no)
+    {
+        var all = new Dictionary<int, Vector3>(); if (no || who.Length < 2 || DutyIs != Rules.SpaceTaskKind.Hold || Duty.Place is not { } ring) return all; var mid = SpaceLog.Place(ring.X, ring.Y); float most = ring.ReachMm / 1000f * WellInside; if (goal.DistanceTo(mid) > ring.ReachMm / 1000f * PlaceClick) return all;
+        var big = who.Where(i => _view.Ship(i) is { Class.Small: false }).OrderBy(i => i).ToArray(); foreach (int i in big) all[i] = In(goal + off(i) - mid);
+        for (int round = 0; round < 40; round++) { bool near = false; foreach (int i in big) foreach (int j in big) if (i < j && Need(i, j) is var need && all[i].DistanceTo(all[j]) is var far && far < need) { near = true; var way = far > 1 ? (all[j] - all[i]) / far : Vector3.Right.Rotated(Vector3.Up, i); all[i] = In(all[i] - way * (need - far) * 0.55f); all[j] = In(all[j] + way * (need - far) * 0.55f); } if (!near) break; }
+        foreach (int i in big) all[i] += mid; return all;
+        Vector3 In(Vector3 at) { at.Y = 0; return at.LimitLength(most); } float Need(int i, int j) => (_s.Ships[i].Long + _s.Ships[j].Long) / 2 + Between1;
     }
 
     /// <summary>All the chosen ones go at one enemy: the small ones cover the biggest of them until its shield is down. rule: m7-space-battle §19.6 (order 121)</summary>
@@ -181,7 +195,7 @@ public partial class SpaceCommand
     /// <summary>What the player is doing decides what is bright: placing a move, its way, the ship's outline and the lines of fire; pointing at an enemy, that enemy's guns and the lines to it; neither, only the thin ways of the player's ships.</summary>
     void DrawOrders()
     {
-        float scale = GetWindow().Size.X / 1920f * _s.Parts.Sharp, pixel = Pixel(); _ink.Begin(scale, pixel); _over.Begin(scale, pixel); _texts.Clear(); _lying.Clear(); _nameBoxes = NameBoxes(); if (Over || _page != null || _films) { if (_films && _called != null && !Over && _page == null && _view.TaskHeld.Ship >= 0) DrawPlace(); /* the dead are read out in the film too: their lamps burn there */ _ink.End(); _over.End(); return; } bool still = _host.Paused; int aim = Aim; bool places = aim < 0 && _want.Length > 0 && !SpaceHost.Aside(_want[0]), kept = still && !places && aim < 0 && Kept(_mouse); var asked = _want.Select(o => o.Ship).ToHashSet();
+        float scale = GetWindow().Size.X / 1920f * _s.Parts.Sharp, pixel = Pixel(); _ink.Begin(scale, pixel); _over.Begin(scale, pixel); _texts.Clear(); _lying.Clear(); _whens.Clear(); _nameBoxes = NameBoxes(); if (Over || _page != null || _films) { if (_films && _called != null && !Over && _page == null && _view.TaskHeld.Ship >= 0) DrawPlace(); /* the dead are read out in the film too: their lamps burn there */ _ink.End(); _over.End(); return; } bool still = _host.Paused; int aim = Aim; bool places = aim < 0 && _want.Length > 0 && !SpaceHost.Aside(_want[0]), kept = still && !places && aim < 0 && Kept(_mouse); var asked = _want.Select(o => o.Ship).ToHashSet();
         bool all = Shows1; _aimed.Clear(); foreach (var s in _view.Ships.Where(s => s.Side == Side || Watching)) { bool chosen = _chosen.Contains(s.Id); _theirs = s.Side != Side; if (chosen || still || all) Told(s.Id, chosen, asked.Contains(s.Id), places || aim >= 0 ? Back : chosen ? kept ? 1 : 0.75f : 0.45f); } _theirs = false; Aimed1();
         if (_shown != null) foreach (var w in _shown.Ways) if (w.Plan != null) { float lit = places ? _lit : Back * _lit; Flows(w.Plan, w.Order.Ship, lit, w.Ahead == 0); if (places && _shown.Ways.Length == 1 && w.Order.Kind != Rules.SpaceOrderKind.Retreat) Aids(w, lit); }
         else foreach (var (ship, _, _) in _ghosts) if (_flows.TryGetValue(ship, out var f) && f.Laid && f.Of != null) Flows(f.Of, ship, (places ? 1 : Back) * _lit, true);
@@ -339,8 +353,14 @@ public partial class SpaceCommand
     {
         _lying.Add((ship, at)); var hull = SpaceOutline.Of(_s.Ships[ship].Kind, Pose(at, nose), Towards(at)); _over.Line(hull, Way * strong, full ? 1.8f : 1.4f, true); if (!full) return;
         var tip = Chevron(ship, (at, nose)); var f = Ahead(nose) * (10 * Pixel()); var side = new Vector3(-f.Z, 0, f.X); Span<Vector3> v = [tip - f + side, tip + f * 0.4f, tip - f - side]; _over.Line(v, White * 0.9f, 2.6f);
-        if (when != null) { float low = 0, high = 1e9f; foreach (var p in hull) { low = Math.Max(low, Screen(p).Y); high = Math.Min(high, Screen(p).Y); } var mid = Screen(at); float below = Math.Max(low + 24 * Tall, mid.Y + 36 * Tall); if (Under(new Vector2(mid.X, below - 6 * Tall)) >= 0) below = high - 12 * Tall; if (Under(new Vector2(mid.X, below - 6 * Tall)) < 0) Say(new Vector2(mid.X, below), when, HardlyHome(ship) ? Red : Blue); } // never on a ship: above the outline then, or not at all, the list has it too
+        if (when == null) return; float low = 0, high = 1e9f; foreach (var p in hull) { low = Math.Max(low, Screen(p).Y); high = Math.Min(high, Screen(p).Y); } var mid = Screen(at); float below = Math.Max(low + 24 * Tall, mid.Y + 36 * Tall), above = high - 12 * Tall, line = 28 * Tall;
+        foreach (float y in new[] { below, above, below + line, above - line, below + 2 * line, above - 2 * line }) // never on a ship, nor on the seconds of a friend that leaves beside it (two Bonds sent home at once, the Admiral, 29 December): under the outline, above it, one line further off, or not at all, the list has it too
+        {
+            var spot = new Vector2(mid.X, y); var box = Covers(spot, when, true); if (Under(spot + new Vector2(0, -6 * Tall)) >= 0 || _whens.Values.Any(o => o.Intersects(box))) continue; Say(spot, when, HardlyHome(ship) ? Red : Blue); _whens[ship] = box; return;
+        }
     }
+    readonly Dictionary<int, Rect2> _whens = new(); /// <summary>For the checks: where the seconds stand at the end of a ship's way in this picture.</summary>
+    public IReadOnlyDictionary<int, Rect2> WhenBoxes => _whens;
 
     /// <summary>The numbered waypoints, and thin straight lines to those the ship has not laid out its way to yet.</summary>
     void Points(ImmutableArray<(long X, long Y)> points, int ship, bool full, int far, int least = 2)

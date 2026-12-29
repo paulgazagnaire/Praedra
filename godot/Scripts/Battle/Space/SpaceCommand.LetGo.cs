@@ -9,14 +9,18 @@ namespace PraedraViewer.Battle.Space;
 // "Let them go" (order of 28 December, 18:27): when all that is left of theirs runs, one key or one click under the clock ends the battle there and then, with the ships he has left. It stands there as long as it is so: no stop, no window. Under it, if there is one, which of his ships can still destroy one of them: that is what he gives up with the key. rule: m7-space-battle §19.11
 public partial class SpaceCommand
 {
-    float _runsAll = -1, _lookedAt = -1; (int Ship, int Foe)? _stillGets; const float LetGoWide = 132, StaysSo = 2; // seconds that they all run before it stands there, so that it does not flash
+    /// <summary>Who of his can still destroy one that runs: one ship, or as few as it takes together, the one that does the most first.</summary>
+    public sealed record Doers(int[] Ships, int Foe); float _runsAll = -1, _lookedAt = -1; Doers _stillGets; const float LetGoWide = 132, StaysSo = 2; // seconds that they all run before it stands there, so that it does not flash
     /// <summary>He may let them go, and it stands under the clock.</summary>
     public bool CanLetGo => _runsAll >= 0 && _clock - _runsAll >= StaysSo && !Watching && !Over && !Opening;
     /// <summary>In every picture: since when they all run, and twice a second who of his can still destroy one.</summary>
     void MindRunners()
     {
         if (!_view.MayLetGo || Watching || Over) { _runsAll = -1; _stillGets = null; return; } if (_runsAll < 0) _runsAll = _clock; if (!CanLetGo || _clock - _lookedAt is >= 0 and < 0.5f) return; _lookedAt = _clock;
-        if (_stillGets is { } it && _view.Ship(it.Ship) is { } mine && Hunts(mine) && _view.Ship(it.Foe) is { } foe && Gets(mine, foe) >= StillEnough * Enough(foe)) return; var best = Own().Where(Hunts).SelectMany(s => _view.Ships.Where(f => f.Side != Side && f.Leaving).Select(f => (Pair: (s.Id, f.Id), Share: Gets(s, f) / Enough(f)))).Where(p => p.Share >= 1).OrderByDescending(p => _view.Ship(p.Pair.Item2).Class.Worth).ThenByDescending(p => p.Share).FirstOrDefault(); _stillGets = best.Share >= 1 ? best.Pair : null; // the dearest one that he can have, not the easiest
+        float Share(int ship, int foe) => _view.Ship(ship) is { } mine && Hunts(mine) && _view.Ship(foe) is { } its ? Gets(mine, its) / Enough(its) : 0; if (_stillGets is { } it && it.Ships.Sum(s => Share(s, it.Foe)) >= StillEnough) return;
+        // the dearest one that he can have, not the easiest; and only when nobody can do it alone the fewest who can together. It was silent then, as if there were nothing to win (the Admiral, 29 December). Counted, those sent together: records/let-them-go-together.txt
+        var all = _view.Ships.Where(f => f.Side != Side && f.Leaving).OrderByDescending(f => f.Class.Worth).Select(f => (Foe: f.Id, By: Own().Where(Hunts).Select(s => (s.Id, Share: Share(s.Id, f.Id))).Where(p => p.Share > 0).OrderByDescending(p => p.Share).ToArray())).Where(p => p.By.Sum(b => b.Share) >= 1).ToArray(); _stillGets = null;
+        if (all.FirstOrDefault(p => p.By[0].Share >= 1) is { By: not null } alone) _stillGets = new([alone.By[0].Id], alone.Foe); else if (all.Length > 0) { int n = 0; float sum = 0; while (sum < 1) sum += all[0].By[n++].Share; _stillGets = new([.. all[0].By.Take(n).Select(b => b.Id)], all[0].Foe); }
     }
     /// <summary>It can still go after somebody: it does not run itself, it has guns, and it is not dying. "Your Decree II can still destroy the Wasp" stood over one with 9 of its hull left, and four pictures later it was gone (its own check, 28 December). Dying as the stop has it (SpaceCommand.Dying.cs).</summary>
     bool Hunts(Rules.ShipView s) => !Retreats(s.Id) && s.Guns.Any(g => g.Gun != Rules.GunKind.Ciws) && s.Hull * 100 >= s.Class.HullMilli * _screen.DyingPercent && !(s.Hull * 100 < s.Class.HullMilli * _screen.DyingBelowPercent && StillFor(s.Id) <= _screen.DyingSeconds);
@@ -32,10 +36,10 @@ public partial class SpaceCommand
 
     int Runners => _log.Ships.Count(s => !s.Hand /* the log's blue side is always his */ && !_away.Contains(s.Id) && !StillWaits(s.Id) && _log.Deaths.All(d => d.Ship != s.Id));
     /// <summary>For the check: where it stands, and what stands under it.</summary>
-    public Rect2 LetGoBox => _balance.Named("letgo")?.Box ?? default; public (int Ship, int Foe)? StillGets => CanLetGo ? _stillGets : null;
-    public string LetGoWords => Runners == 1 ? "Let it go" : "Let them go"; public string StillSays => StillGets is { } it ? $"Your {Which(it.Ship)} can still destroy the {_log.Ships[it.Foe].Class}" : "";
+    public Rect2 LetGoBox => _balance.Named("letgo")?.Box ?? default; public Doers StillGets => CanLetGo ? _stillGets : null;
+    public string LetGoWords => Runners == 1 ? "Let it go" : "Let them go"; public string StillSays => StillGets is not { } it ? "" : $"{it.Ships.Length switch { 1 => $"Your {Which(it.Ships[0])}", 2 => $"Together your {Which(it.Ships[0])} and {Which(it.Ships[1])}", var n => $"{Capital(Few(n))} of your ships together" }} can still destroy the {_log.Ships[it.Foe].Class}";
     /// <summary>A click on that line is like one on a line of news: the ship is chosen and the picture goes to the one it can have. The order he gives himself.</summary>
-    void ShowStill() { if (StillGets is not { } it) return; Choose([it.Ship]); Did("edge"); Sends(); _eye.Go(look: Known(it.Foe)); }
+    void ShowStill() { if (StillGets is not { } it) return; Choose(it.Ships); Did("edge"); Sends(); _eye.Go(look: Known(it.Foe)); }
     float LetGoHigh => _runsAll < 0 || Watching || Over || Opening ? 0 : FollowHigh + 6 + High1; // from the moment on in which they run: no ship's word lies there when it comes, and nothing below it moves when the second line does
     void LetThemGo() { if (!CanLetGo || Own().FirstOrDefault() is not { } any) return; _host.Give(Rules.SpaceOrder.LetGo(any.Id)); if (_host.Paused) TogglePause(); }
     /// <summary>He let them go, so they go: one after the other they jump, those in sight. On the card stood "2 Arks got away" and behind it one of them still hung in the picture (played, 28 December).</summary>
