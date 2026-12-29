@@ -8,6 +8,8 @@ public sealed partial class ComputerAdmiral
     private const long BehindMm = 2_500_000;      // nobody has seen them yet: they are looked for so far behind the enemy's big ship that is nearest. DEFAULT. rule: m7-space-battle §30.9
     private const long OutMm = 4_500_000;        // a guarded big ship lies so far behind the biggest of its guards, seen from the nearest big enemy. DEFAULT. rule: m7-space-battle §30.9
     private const int ClearWays = 16;            // so many ways it looks at when it has been got round. DEFAULT
+    private const long SafeMm = 7_000_000;       // so far from every big enemy it is safe, farther is no better. DEFAULT
+    private const int WaySteps = 8;               // at so many places on a way it looks how near they are. DEFAULT
     private const long AnewMm = 1_500_000;       // and goes to another place when that one has moved so far. DEFAULT
     private const long TrapMm = 6_000_000;        // and a ship whose field holds them so far in the direction that they are told
     private const int AnewTicks = 300;            // so often they take a new bearing on it while they see nobody
@@ -115,25 +117,35 @@ public sealed partial class ComputerAdmiral
     private (long, long)? OutOfReach(ShipView s, ShipView guard)
     {
         if (_p.Foes.Where(f => !f.Class.Small).OrderBy(f => Picture.Far(guard.Motion, f.M)).ThenBy(f => f.Id).FirstOrDefault() is not { } gun) return null;
-        if (_p.Foes.Exists(f => !f.Class.Small && Picture.Far(s.Motion, f.M) < Picture.Far(guard.Motion, f.M))) return Clear(s); // it has been got round: its place behind the guard may lie on the other side of those guns
         long dx = guard.Motion.Xmm - gun.M.Xmm, dy = guard.Motion.Ymm - gun.M.Ymm, d = Math.Max(1, SpaceMath.Length(dx, dy));
-        return Reach(s, guard.Motion.Xmm, guard.Motion.Ymm, dx, dy, d, OutMm);
+        var behind = Reach(s, guard.Motion.Xmm, guard.Motion.Ymm, dx, dy, d, OutMm);
+        return behind is { } p && Unhurt(s, p, SpaceMath.Length(p.Item1 - Goes(s).X, p.Item2 - Goes(s).Y) <= AnewMm ? 9 : 10) ? p : Clear(s, guard) ?? behind; // the way there may lead past those guns: then it goes where it can
     }
 
-    /// <summary>Of the ways around it the one that keeps it farthest from every big enemy that is known, all the way. rule: m7-space-battle §30.9 (T782)</summary>
-    private (long, long)? Clear(ShipView s)
+    /// <summary>Where it flies to, or lies.</summary>
+    private static (long X, long Y) Goes(ShipView s) => s.Order is { Kind: SpaceOrderKind.Move } m ? (m.Points[^1].X, m.Points[^1].Y) : (s.Motion.Xmm, s.Motion.Ymm);
+
+    /// <summary>Whether no big enemy that is known comes nearer to it on the straight way there than it is now, so many tenths of that, or has it in reach at all. rule: m7-space-battle §30.9 (T782)</summary>
+    private bool Unhurt(ShipView s, (long X, long Y) p, int tenths) => !_p.Foes.Exists(f => !f.Class.Small && LeastOn(s, p, f) < Math.Min(Picture.Far(s.Motion, f.M) / 10 * tenths, f.Class.LongReachMm + ContactSpareMm));
+
+    private static long LeastOn(ShipView s, (long X, long Y) p, Known f) => Enumerable.Range(1, WaySteps).Min(k => Picture.Far(f.M, (s.Motion.Xmm + (p.X - s.Motion.Xmm) * k / WaySteps, s.Motion.Ymm + (p.Y - s.Motion.Ymm) * k / WaySteps)));
+
+    /// <summary>
+    /// Of the ways around it that bring it nearer to nobody the one that ends farthest from every big enemy, up to `SafeMm`, and as near to a guard as that allows: it flees towards help, not to the edge. When every way brings it nearer, the
+    /// one that keeps it farthest from them all the way. It keeps to the way it is on until another is clearly better: a ship that changes its mind turns on the spot and gets nowhere. rule: m7-space-battle §30.9 (T782)
+    /// </summary>
+    private (long, long)? Clear(ShipView s, ShipView guard)
     {
-        (long, long)? best = null; long most = -1;
+        (bool, long) Worth((long X, long Y) p) => Unhurt(s, p, 9) ? (true, 2 * Math.Min(SafeMm, _p.Foes.Where(f => !f.Class.Small).Min(f => Picture.Far(f.M, p))) - Picture.Far(guard.Motion, p)) : (false, _p.Foes.Where(f => !f.Class.Small).Min(f => LeastOn(s, p, f)));
+        (long, long)? best = null; (bool, long) most = (false, -1);
         for (int w = 0; w < ClearWays; w++)
         {
             int h = w * (SpaceMath.Turn / ClearWays);
             if (Reach(s, s.Motion.Xmm, s.Motion.Ymm, SpaceMath.Scale(OutMm, SpaceMath.Sin(h)), SpaceMath.Scale(OutMm, SpaceMath.Cos(h)), OutMm, OutMm) is not { } p) continue;
-            long least = long.MaxValue;
-            foreach (var f in _p.Foes)
-                for (int k = 1; !f.Class.Small && k <= 4; k++) least = Math.Min(least, Picture.Far(f.M, (s.Motion.Xmm + (p.Item1 - s.Motion.Xmm) * k / 4, s.Motion.Ymm + (p.Item2 - s.Motion.Ymm) * k / 4)));
-            if (least > most) (most, best) = (least, p);
+            if (Worth(p) is var worth && worth.CompareTo(most) > 0) (most, best) = (worth, p);
         }
-        return best;
+        bool shot = Picture.Far(s.Motion, Goes(s)) <= DoneMm && _p.Foes.Exists(f => !f.Class.Small && Picture.Far(s.Motion, f.M) < f.Class.LongReachMm + ContactSpareMm); // it lies there and they have it in reach: it does not wait for the end
+        return !shot && s.Order is { Kind: SpaceOrderKind.Move } && Worth(Goes(s)) is var old && old.Item1 == most.Item1 && old.Item2 + AnewMm > most.Item2 ? Goes(s) : best;
     }
 
     private (long, long)? BehindTheLine(ShipView s)
