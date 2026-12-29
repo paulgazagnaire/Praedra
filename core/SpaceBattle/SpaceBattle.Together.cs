@@ -99,8 +99,23 @@ public sealed partial class SpaceBattle
             else if (!Marked(s.Side, t.Id) && _ships[o.Target].Order?.Target != t.Id)
             {
                 StaysBeside(s, o); // the hunt found nobody. rule: m7-space-battle §35.5
+                if (Data.Params.CoversAgain && s.Side == Scene.Person) (s.Covered, s.CoveredTill) = (t.Id, Tick + Data.Params.LostTargetTicks);
             }
         }
+        else if (o is { Kind: SpaceOrderKind.Escort } && s.Covered >= 0) CoversAgain(s, o);
+    }
+
+    /// <summary>
+    /// A person sent it at this enemy together with a big ship, the hunt found nobody, and since then it was a plain escort. Now he is in sight again: it covers its big friend against him as it was told, and goes in when his
+    /// shield is down. For as long as a big ship remembers whom it hunted; after that only when its friend attacks him, for nobody is led across the field by his own ships. rule: m7-space-battle §35.5 (QA-267)
+    /// </summary>
+    private void CoversAgain(SpaceShip s, SpaceOrder o)
+    {
+        var t = _ships[s.Covered];
+        bool friendIsAtHim = _ships[o.Target].Order is { Kind: SpaceOrderKind.Attack } his && his.Target == t.Id;
+        if (t.Gone || !s.Armed || !Seen(s.Side, t) || Tick > s.CoveredTill && !friendIsAtHim) return;
+        s.Covered = -1; s.Order = o with { Until = t.Id, Manner = s.Habit };
+        if (s.PlanFor == o) s.PlanFor = s.Order;
     }
 
     /// <summary>
