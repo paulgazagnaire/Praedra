@@ -17,6 +17,7 @@ public sealed class Harvested : SpaceMap
     public override SunLook Sun { get; } = new() { From = 62, Up = 20, Colour = new(1.0f, 0.90f, 0.62f), Strength = 2.5f, Above = new(0.062f, 0.060f, 0.056f), Below = new(0.085f, 0.064f, 0.030f) };
     public override GasLook Gas { get; } = new() { Deep = new(0.0040f, 0.0037f, 0.0034f), Middle = new(0.0165f, 0.0148f, 0.0112f), Bright = new(0.118f, 0.104f, 0.066f), Amount = 0.35f, Open = 0.92f, Banks = 0.75f, Shore = 0.18f, Seed = 47, Veils = 0 };
 
+    public override float Quieter => 0.5f; // the machine, its lamps and the sunlit steps under it: once the ships have their names, a ship that fights before them wins
     static readonly Vector3 World = new(-5000, -50000, -3000); const float Radius = 32000;
     /// <summary>What the machine has taken: like a quarry, flat floors, sheer walls and hard corners, never anything round. The compass a cut goes on by, how far its floors lean that way (degrees; so far that the cut runs out through the horizon), and the steps of its stair: across, how deep, where along the cut each begins, and where the steep side stands opposite (kilometres from the plane through the middle of the ball). The stair goes down towards the sun, so that its light lies on every step; the steep side stands opposite, in its own shadow, stepped too: one plane through a ball ends in an arc. The largest has gone out through the horizon that the player sees as a fight begins.</summary>
     static readonly (float Goes, float Leans, (float Across, float Deep, float On, float Wall)[] Steps)[] Cuts =
