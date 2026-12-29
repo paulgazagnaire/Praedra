@@ -10,9 +10,9 @@ dotnet build "$root/godot" ${NUPKGS:+-p:RestoreAdditionalProjectSources=$NUPKGS}
 cp -r "$root/godot" "$root/core" "$root/data" "$work/"
 screen() { if command -v xvfb-run > /dev/null && [ -z "${DISPLAY:-}" ]; then xvfb-run -a -s "-screen 0 ${XRES:-1280x720}x24" "$@"; else "$@"; fi; }
 # trial NAME options...: one run, its log in $work/NAME.log. Without a screen nothing is drawn, and it takes one to three minutes instead of six; words, places and who has the view are reckoned all the same.
-# Only `back` reads the finished picture, and `real` and `live` measure what it costs. PICTURES=DIR draws all of them and keeps their pictures there.
+# Only `back` and `circle` read the finished picture, and `real` and `live` measure what it costs. PICTURES=DIR draws all of them and keeps their pictures there.
 trial() {
-  local name=$1; shift; if [ -z "${PICTURES:-}" ] && [[ " back real live " != *" $1 "* ]]; then ahead "$name" "$@"; return; fi
+  local name=$1; shift; if [ -z "${PICTURES:-}" ] && [[ " back real live circle " != *" $1 "* ]]; then ahead "$name" "$@"; return; fi
   [ -z "${PICTURES:-}" ] || mkdir -p "$PICTURES/$name"
   (cd "$work/godot" && screen timeout 1800 "$godot" --path . --rendering-method mobile --resolution 1280x720 -- --space-trial "$@" ${PICTURES:+"shots=$PICTURES/$name"} > "$work/$name.log" 2>&1; echo "left with $?" >> "$work/$name.log")
 }
