@@ -31,6 +31,8 @@ public sealed class SpaceHost : IDisposable
     /// <summary>A computer that leads the player's ships too, for the checks: null as long as the player leads them.</summary>
     public ISpaceCommander Mine { get => Volatile.Read(ref _mine); set => Volatile.Write(ref _mine, value); } ISpaceCommander _mine;
     public SpaceView First { get; }
+    /// <summary>He is hunted, and nothing he has can hurt anybody: he can only run. rule: m7-pursuit §C7</summary>
+    public bool OnlyFlees { get; }
     /// <summary>Known when the battle has ended: what the player's side paid most for, and what brought it most; null: nothing that stands out.</summary>
     public SpaceStory Mistake { get; private set; } public SpaceStory GoodMove { get; private set; }
     /// <summary>The longest step and the longest answer so far (milliseconds).</summary>
@@ -53,7 +55,7 @@ public sealed class SpaceHost : IDisposable
     /// <remarks>past: the battle has begun already. It fights it again up to where it was left and calls back after every tick; all of them come to the screen first. battle is then the same one before its first tick.</remarks>
     public SpaceHost(SpaceBattle battle, int side, ISpaceCommander foe, bool byHand = false, bool all = false, Func<Action<SpaceBattle>, SpaceBattle> past = null)
     {
-        _b = battle; _side = side; _sees = all ? null : side; _foe = foe; First = battle.View(_sees); battle.DrainEvents(_sees); if (past != null) _b = past(b => _tocks.Enqueue(new Tock(b.View(_sees), b.DrainEvents(_sees), 0)));
+        _b = battle; _side = side; _sees = all ? null : side; _foe = foe; First = battle.View(_sees); OnlyFlees = battle.OnlyFlees(side); battle.DrainEvents(_sees); if (past != null) _b = past(b => _tocks.Enqueue(new Tock(b.View(_sees), b.DrainEvents(_sees), 0)));
         if (!byHand) { _thread = new Thread(Run) { IsBackground = true, Name = "space battle" }; _thread.Start(); }
     }
 
