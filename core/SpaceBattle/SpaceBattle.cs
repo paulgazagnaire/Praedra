@@ -677,6 +677,7 @@ public sealed partial class SpaceBattle
         {
             s.FightsOn = true;
             if (why == "lost" && (order.Hunts || order.HuntsOn)) (s.Hunted, s.HuntedTill) = (order.Target, Tick + Data.Params.LostTargetTicks); // rule: m7-space-battle §35.5
+            if (why == "lost" && order.Covers) Remembers(s, _ships[order.Target]);
             s.Guarded = order.Kind == SpaceOrderKind.Escort ? order.Bearing : null;
         }
         Tell(new OrderEnded(Tick, order, why), Own(s));

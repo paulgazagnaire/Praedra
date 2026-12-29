@@ -99,23 +99,29 @@ public sealed partial class SpaceBattle
             else if (!Marked(s.Side, t.Id) && _ships[o.Target].Order?.Target != t.Id)
             {
                 StaysBeside(s, o); // the hunt found nobody. rule: m7-space-battle §35.5
-                if (Data.Params.CoversAgain && s.Side == Scene.Person) (s.Covered, s.CoveredTill) = (t.Id, Tick + Data.Params.LostTargetTicks);
+                Remembers(s, t);
+                if (s.Covered >= 0 && s.Behaviour != SpaceBehaviour.Passive) s.OwnWill = s.FightsOn = s.Returned = true; // until he is seen again it strikes from beside its friend at whoever is bare near by. rule: m7-space-battle §9
             }
         }
-        else if (o is { Kind: SpaceOrderKind.Escort } && s.Covered >= 0) CoversAgain(s, o);
+        else if (s.Covered >= 0) CoversAgain(s, o);
     }
 
+    /// <summary>A person sent it at this enemy together with a big ship, and he was lost. For as long as a ship looks for a lost target it is his order again as soon as somebody sees him. rule: m7-space-battle §35.5 (QA-267)</summary>
+    private void Remembers(SpaceShip s, SpaceShip t) { if (Data.Params.CoversAgain && s.Side == Scene.Person) (s.Covered, s.CoveredTill) = (t.Id, Tick + Data.Params.LostTargetTicks); }
+
     /// <summary>
-    /// A person sent it at this enemy together with a big ship, the hunt found nobody, and since then it was a plain escort. Now he is in sight again: it covers its big friend against him as it was told, and goes in when his
-    /// shield is down. For as long as a big ship remembers whom it hunted; after that only when its friend attacks him, for nobody is led across the field by his own ships. rule: m7-space-battle §35.5 (QA-267)
+    /// Now he is in sight: it leaves whom it took by itself meanwhile and covers its big friend against him as it was told, in the manner it was told, until his shield is down. Later than that only when a big friend attacks him,
+    /// the biggest of those, for nobody is led across the field by his own ships. It is the order of the person again, not its own choice. rule: m7-space-battle §35.5 (QA-267)
     /// </summary>
     private void CoversAgain(SpaceShip s, SpaceOrder o)
     {
         var t = _ships[s.Covered];
-        bool friendIsAtHim = _ships[o.Target].Order is { Kind: SpaceOrderKind.Attack } his && his.Target == t.Id;
-        if (t.Gone || !s.Armed || !Seen(s.Side, t) || Tick > s.CoveredTill && !friendIsAtHim) return;
-        s.Covered = -1; s.Order = o with { Until = t.Id, Manner = s.Habit };
-        if (s.PlanFor == o) s.PlanFor = s.Order;
+        if (t.Gone || !s.Armed || !Seen(s.Side, t)) return;
+        if ((BiggestAt(s, t.Id) ?? (Tick > s.CoveredTill ? null : o.Kind == SpaceOrderKind.Escort ? _ships[o.Target] : NextFriend(s))) is not { } friend) return;
+        s.Covered = -1;
+        if (o.Kind == SpaceOrderKind.Escort && friend.Id == o.Target) { s.Order = o with { Until = t.Id, Manner = s.Habit }; if (s.PlanFor == o) s.PlanFor = s.Order; }
+        else Take(s, SpaceOrder.Cover(s.Id, friend.Id, t.Id, PlaceBeside(s, friend)) with { Manner = s.Habit }, true);
+        s.OwnWill = s.FightsOn = s.Returned = false;
     }
 
     /// <summary>
