@@ -133,6 +133,46 @@ public class SpaceGasTests
         Assert.True(Away(s.Motion, b.Ships[it].Motion) < s.Class.LongReachMm + b.Ships[it].Class.LengthMm / 2, $"{Away(s.Motion, b.Ships[it].Motion) / M} m off, it reaches {s.Class.LongReachMm / M}");
     }
 
+    // m7-space-battle T838: two ships that attack each other from both sides of a cloud, 24 starts each: the target flies in and out again, and whoever is in there without it comes out: at the most it stops, turns once and goes. A Mandate crept in there for more
+    // than 10 s in 10 of 24 fights, because it was not allowed to turn its bow away from its enemy
+    [Theory]
+    [InlineData("Mandate", "Rake")]
+    [InlineData("Decree", "Rake")]
+    public void WhoeverIsInACloudWithoutHisTargetComesOut(string ship, string target)
+    {
+        var slow = new int[24];
+        Parallel.For(0, slow.Length, k =>
+        {
+            var r = new Random(k * 104729 + 77); long rad = r.NextInt64(900, 1800);
+            var gas = ImmutableArray.Create(new Circle(0, 0, rad * M), new Circle(rad * M, r.NextInt64(-500, 500) * M, rad * M * 3 / 4), new Circle(-rad * M, r.NextInt64(-500, 500) * M, rad * M * 3 / 4));
+            var b = Fight(Real, (ulong)k + 1, Open with { Gas = [new SpaceShape(0, "", gas)] }, At(ship, r.NextInt64(-1000, 1000), -rad - r.NextInt64(500, 2500), 0), At("Writ", 4500, 2500, 270), At(target, r.NextInt64(-1000, 1000), rad + r.NextInt64(500, 1500), 180));
+            var (s, t) = (b.Ships.Single(x => x.Class.Name == ship), b.Ships.Single(x => x.Class.Name == target)); b.Step(); b.Submit(SpaceOrder.Behave(b.Ships.Single(x => x.Class.Name == "Writ").Id, SpaceBehaviour.Passive));
+            while (b.Tick < 2400 && b.Result == null && !s.Gone && !t.Gone)
+            {
+                foreach (var (a, e) in new[] { (s, t), (t, s) })
+                    if (a.Order is not { Kind: SpaceOrderKind.Attack } && b.View(a.Side) is var v) { if (v.Ship(e.Id) != null) b.Submit(SpaceOrder.Attack(a.Id, e.Id)); else if (v.Marks.Any(m => m.Id == e.Id)) foreach (var o in SB.HuntTogether(v, [a.Id], e.Id, _ => AttackManner.Close)) b.Submit(o); }
+                b.Step(); if (s.InGas && !t.InGas && s.Motion.Speed * 4 < s.Class.TopSpeed) slow[k]++;
+            }
+        });
+        Assert.True(slow.Count(n => n > 100) <= 4 && slow.Max() <= 250, $"seconds slow in the gas without the target: {string.Join(' ', slow.Select(n => n / 10))}");
+    }
+
+    // m7-space-battle T838: the place where the enemy was last seen turns out to be empty while the ship is in the cloud on its way there: it comes out before it lies still
+    [Fact]
+    public void AHuntThatEndsInTheGasComesOut()
+    {
+        var b = Fight(Quiet, 1, Bank(-1500, 900), At("Mandate", 0, -5500, 0), At("Writ", 6500, 3500, 270), At("Rake", 0, 4500, 270)); b.Step(); var (s, t) = (b.Ships[0], b.Ships.Single(x => x.Class.Name == "Rake"));
+        b.Submit(SpaceOrder.Move(t.Id, (-6500 * M, 3500 * M)));
+        foreach (var o in SB.HuntTogether(b.View(0), [0], t.Id, _ => AttackManner.Close)) b.Submit(o);
+        bool inside = false, lost = false;
+        for (int k = 0; k < 1200; k++)
+        {
+            if (k == 150) b.Submit(SpaceOrder.Move(b.Ships.Single(x => x.Class.Name == "Writ").Id, (3500 * M, 3500 * M))); // it looks at the place when the Mandate has just flown in
+            bool marked = b.View(0).Marks.Any(m => m.Id == t.Id); b.Step(); inside |= marked && !b.View(0).Marks.Any(m => m.Id == t.Id) && s.InGas && s.Motion.Ymm < -1500 * M; lost |= b.DrainEvents().OfType<OrderEnded>().Any(e => e.Order.Ship == 0 && e.Why == "lost");
+        }
+        Assert.True(inside && lost, $"told in the first half of the bank {inside}, given up {lost}"); Assert.False(s.InGas, $"it lies in the gas at {s.Motion.Ymm / M} m");
+    }
+
     // m7-space-battle T839: rocks right behind a cloud have to be flown round anyway: the way round both is no longer than the one through the cloud and round the rocks, so the ship stays clear of the gas
     [Fact]
     public void WhereRocksForceTheWayRoundItStaysOutOfTheCloud()

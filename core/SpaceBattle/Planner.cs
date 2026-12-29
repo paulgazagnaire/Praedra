@@ -180,7 +180,7 @@ internal sealed partial class Planner
     /// <summary>The ship has flown on since the last trials: the next ones start where it is now.</summary>
     public void Renew(Search s, PlanRequest q)
     {
-        s.Q = s.AsMove ? AsMove(q) : q; s.Fresh = false;
+        s.Q = s.AsMove ? AsMove(q) : s.TurnsAway ? q with { Attacks = false } : q; s.Fresh = false;
         if (s.Target is { } t) s.Target = q.To(t.Id);
         LayRooms(s);
         if (q.Threat != null || s.Attack.Threat != null) s.Attack.Threat = q.Threat;

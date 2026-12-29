@@ -384,6 +384,8 @@ internal sealed class Search
     public bool Kept { get; set; }
     /// <summary>An attack with no place in reach: it looks for its way as a move does. rule: m7-space-battle §10.12</summary>
     public bool AsMove { get; set; }
+    /// <summary>It flies out of a cloud: for that a bow-on ship may turn its bow away from its target. Held here and not in the request, which is a new one in every tick. rule: m7-space-battle §10.9 (order 234)</summary>
+    public bool TurnsAway { get; set; }
     public int Trials { get; set; }
     /// <summary>The ticks in which it was worked on.</summary>
     public int Turns { get; set; }

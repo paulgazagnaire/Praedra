@@ -227,21 +227,23 @@ internal sealed class AttackFlights
     private IEnumerable<bool> OutOfTheCloud(Search s)
     {
         s.Attack.Approaching = s.Attack.Leaves = true; s.Attack.BackingOff = false;
-        var q = s.Q; s.Q = q with { Attacks = false };
+        bool attacks = s.Q.Attacks; s.TurnsAway = true; s.Q = s.Q with { Attacks = false };
         var ways = new List<(long Ticks, int K, long X, long Y)>();
-        foreach (var (_, k, x, y) in Spots(s, HoldMm(q.Class), q.Class.LongReachMm * ComesToPercent / 100L))
+        foreach (var (_, k, x, y) in Spots(s, HoldMm(s.Q.Class), s.Q.Class.LongReachMm * ComesToPercent / 100L).Take(PlacesOutside))
         {
             if (_planner.FliesFor(s, (x, y), out _) is { } ticks) ways.Add((ticks, k, x, y));
             yield return false;
         }
         ways.Sort();
         if (ways.Count > 0) foreach (var w in _planner.To(s, ways.Take(PointsFlown).Select(p => new[] { (p.X, p.Y) }).ToArray())) yield return w;
-        if (s.Best == null && !s.Kept && !s.OnlyClear && _planner.OutOfGas(q.Class, q.From.Xmm, q.From.Ymm) is var edge) foreach (var w in _planner.To(s, new[] { new[] { edge } })) yield return w; // or by the nearest edge
-        s.Q = q;
+        if (s.Best == null && !s.Kept && !s.OnlyClear && _planner.OutOfGas(s.Q.Class, s.Q.From.Xmm, s.Q.From.Ymm) is var edge) foreach (var w in _planner.To(s, new[] { new[] { edge } })) yield return w; // or by the nearest edge
+        s.TurnsAway = false; s.Q = s.Q with { Attacks = attacks }; // only this: it may have looked for many ticks, and the request is another one by now
         if (s.Best != null || s.Kept || s.OnlyClear) yield break;
         s.Attack.Approaching = s.Attack.Leaves = false;
         foreach (var w in InTheClear(s)) yield return w;
     }
+
+    private const int PlacesOutside = 16; // so many of the nearest places outside the cloud are asked how soon it is there; each takes a trial. rule: m7-space-battle §10.9
 
     private IEnumerable<bool> InTheClear(Search s)
     {
